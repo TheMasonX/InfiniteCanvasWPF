@@ -45,9 +45,10 @@ The active raster path still accepts sample tiles and sample annotations.
 
 - Remove sample tile and sample annotation ownership from reusable rendering contracts.
 - Keep deterministic sample generation in the demo application or a test fixture.
-- Let an external tile adapter provide arbitrary bounds and camera-column metadata.
-- Add explicit left or right preference for horizontal tile overlap.
-- Reject vertical overlap between tiles in one camera column.
+- Let an external tile adapter provide arbitrary world bounds and a `Priority` value.
+- Draw higher-priority tiles on top of lower-priority tiles.
+- Draw the higher tile ID on top when priorities tie.
+- Keep camera geometry, physical offsets, and fields of view outside the canvas contract.
 - Let an annotation adapter map defects, markers, regions, and other host objects to neutral render information.
 - Carry annotation kind, identity, bounds, order, style, label policy, tooltip data, and optional image data through the frame boundary.
 - Keep external domain types outside `InfiniteCanvas.Core`, `InfiniteCanvas.Controls`, and source-neutral rendering contracts.
@@ -56,9 +57,10 @@ The active raster path still accepts sample tiles and sample annotations.
 
 - The reusable canvas and raster contracts contain no `SampleImageTile`, `SampleAnnotation`, or random-data generator dependency.
 - The demo application and test fixtures still create deterministic sample tiles and annotations with explicit seeds.
-- An external tile source can supply two side-by-side camera columns with horizontal overlap.
-- The overlap policy explicitly selects the left or right tile, independent of input list order.
-- Validation rejects vertical overlap between tiles assigned to the same camera column.
+- An external tile source can supply several tiles with arbitrary positions and overlap.
+- Higher `Priority` draws on top, independent of input list order.
+- Equal `Priority` draws the higher tile ID on top, independent of input list order.
+- A consumer-host test proves that camera geometry stays inside the source adapter.
 - One neutral annotation adapter can expose at least defect, marker, and region inputs without generic application types in Core.
 - Annotation settings support type visibility, style, label policy, and draw order.
 - The accepted frame carries tile composition metadata and annotation settings with the same identity and revision rules.

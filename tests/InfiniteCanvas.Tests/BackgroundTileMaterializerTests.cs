@@ -14,10 +14,12 @@ public class BackgroundTileMaterializerTests
         using var materializer = new BackgroundTileMaterializer(source, coordinator, maxBytes: 64);
         var request = CreateRequest("source", "tile", 1, mipLevel: 1);
         var completed = new ManualResetEventSlim();
+        var coalescedCompleted = new ManualResetEventSlim();
 
         Assert.That(materializer.Request(request, new object(), CancellationToken.None, _ => completed.Set()), Is.True);
-        Assert.That(materializer.Request(request, new object(), CancellationToken.None), Is.True);
+        Assert.That(materializer.Request(request, new object(), CancellationToken.None, _ => coalescedCompleted.Set()), Is.True);
         Assert.That(completed.Wait(TimeSpan.FromSeconds(2)), Is.True);
+        Assert.That(coalescedCompleted.Wait(TimeSpan.FromSeconds(2)), Is.True);
         Assert.That(materializer.TryGetResident(request, out var payload), Is.True);
 
         using (Assert.EnterMultipleScope())
@@ -45,6 +47,9 @@ public class BackgroundTileMaterializerTests
         Assert.That(SpinWait.SpinUntil(() => coordinator.GetCounters().PendingCount == 0, TimeSpan.FromSeconds(2)), Is.True);
         Assert.That(materializer.TryGetResident(request, out _), Is.False);
         Assert.That(materializer.UsedBytes, Is.Zero);
+        Assert.That(SpinWait.SpinUntil(
+            () => materializer.GetDiagnosticsSnapshot().CancellationCount == 1,
+            TimeSpan.FromSeconds(2)), Is.True);
     }
 
     [Test]
@@ -62,6 +67,7 @@ public class BackgroundTileMaterializerTests
         Assert.That(SpinWait.SpinUntil(() => materializer.ResidentCount == 2, TimeSpan.FromSeconds(2)), Is.True);
         Assert.That(materializer.Request(CreateRequest("source", "other", 1, 0), new object(), CancellationToken.None), Is.False);
         Assert.That(materializer.TryGetResident(mip0, out _), Is.True);
+        Assert.That(materializer.GetDiagnosticsSnapshot().AdmissionRejectionCount, Is.EqualTo(1));
     }
 
     [Test]
@@ -97,6 +103,77 @@ public class BackgroundTileMaterializerTests
         Assert.That(SpinWait.SpinUntil(() => materializer.TryGetResident(mip1, out _), TimeSpan.FromSeconds(2)), Is.True);
 
         Assert.That(source.RequestCount, Is.EqualTo(2));
+    }
+
+    [Test]
+    public void ClaimantCancellation_ReleasesMaterializerReservation()
+    {
+        var source = new BlockingSource();
+        using var coordinator = new TileWorkCoordinator();
+        using var materializer = new BackgroundTileMaterializer(source, coordinator, maxBytes: 64);
+        using var frame = new CancellationTokenSource();
+        var request = CreateRequest("source", "tile", 1, mipLevel: 0);
+
+        Assert.That(materializer.Request(request, new object(), frame.Token), Is.True);
+        Assert.That(source.Started.Wait(TimeSpan.FromSeconds(2)), Is.True);
+
+        frame.Cancel();
+        source.Release.Set();
+        Assert.That(SpinWait.SpinUntil(
+            () => coordinator.GetCounters().PendingCount == 0,
+            TimeSpan.FromSeconds(2)), Is.True);
+        Assert.That(materializer.UsedBytes, Is.Zero);
+        Assert.That(materializer.GetDiagnosticsSnapshot().CancellationCount, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void QueuedCancellation_ReleasesMaterializerReservation()
+    {
+        var source = new BlockingSource();
+        using var coordinator = new TileWorkCoordinator(maxConcurrency: 1);
+        using var materializer = new BackgroundTileMaterializer(source, coordinator, maxBytes: 64);
+        var firstRequest = CreateRequest("source", "first", 1, mipLevel: 0);
+        var queuedRequest = CreateRequest("source", "queued", 1, mipLevel: 0);
+
+        Assert.That(materializer.Request(firstRequest, new object(), CancellationToken.None), Is.True);
+        Assert.That(source.Started.Wait(TimeSpan.FromSeconds(2)), Is.True);
+        Assert.That(materializer.Request(queuedRequest, new object(), CancellationToken.None), Is.True);
+
+        coordinator.PublishInterestSet(ViewportInterestSet.Empty);
+        source.Release.Set();
+
+        Assert.That(SpinWait.SpinUntil(
+            () => materializer.TryGetResident(firstRequest, out _)
+                && materializer.GetDiagnosticsSnapshot().InFlightCount == 0,
+            TimeSpan.FromSeconds(2)), Is.True);
+        Assert.That(materializer.UsedBytes, Is.EqualTo(32));
+    }
+
+    [Test]
+    public void CancelAndReRequest_PreservesResidentByteAccounting()
+    {
+        var source = new CancelAndReRequestSource();
+        using var coordinator = new TileWorkCoordinator();
+        using var materializer = new BackgroundTileMaterializer(source, coordinator, maxBytes: 64);
+        var firstClaimant = new object();
+        var request = CreateRequest("source", "tile", 1, mipLevel: 0);
+
+        Assert.That(materializer.Request(request, firstClaimant, CancellationToken.None), Is.True);
+        Assert.That(source.FirstStarted.Wait(TimeSpan.FromSeconds(2)), Is.True);
+
+        coordinator.RemoveAllClaimants(firstClaimant);
+
+        Assert.That(materializer.Request(request, new object(), CancellationToken.None), Is.True);
+        Assert.That(source.SecondStarted.Wait(TimeSpan.FromSeconds(2)), Is.True);
+
+        source.ReleaseFirst.Set();
+        Assert.That(source.FirstStopped.Wait(TimeSpan.FromSeconds(2)), Is.True);
+        source.ReleaseSecond.Set();
+
+        Assert.That(SpinWait.SpinUntil(
+            () => materializer.TryGetResident(request, out _),
+            TimeSpan.FromSeconds(2)), Is.True);
+        Assert.That(materializer.UsedBytes, Is.EqualTo(32));
     }
 
     [Test]
@@ -138,7 +215,8 @@ public class BackgroundTileMaterializerTests
         public async ValueTask<BackgroundTilePayload> ResolveAsync(BackgroundTileRequest request, CancellationToken cancellationToken = default)
         {
             Started.Set();
-            await Task.Run(Release.Wait, cancellationToken);
+            await Task.Run(Release.Wait);
+            cancellationToken.ThrowIfCancellationRequested();
             var (width, height) = request.CanonicalDimensions;
             return new BackgroundTilePayload(request, new byte[width * height]);
         }
@@ -153,4 +231,38 @@ public class BackgroundTileMaterializerTests
             return ValueTask.FromResult(new BackgroundTilePayload(mismatchedRequest, new byte[width * height]));
         }
     }
+
+    private sealed class CancelAndReRequestSource : IBackgroundTileSource
+    {
+        private int _requestCount;
+
+        public ManualResetEventSlim FirstStarted { get; } = new();
+        public ManualResetEventSlim FirstStopped { get; } = new();
+        public ManualResetEventSlim ReleaseFirst { get; } = new();
+        public ManualResetEventSlim SecondStarted { get; } = new();
+        public ManualResetEventSlim ReleaseSecond { get; } = new();
+
+        public async ValueTask<BackgroundTilePayload> ResolveAsync(
+            BackgroundTileRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            var invocation = Interlocked.Increment(ref _requestCount);
+            if (invocation == 1)
+            {
+                FirstStarted.Set();
+                await Task.Run(ReleaseFirst.Wait);
+                FirstStopped.Set();
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+            else
+            {
+                SecondStarted.Set();
+                await Task.Run(ReleaseSecond.Wait);
+            }
+
+            var (width, height) = request.CanonicalDimensions;
+            return new BackgroundTilePayload(request, new byte[width * height]);
+        }
+    }
+
 }

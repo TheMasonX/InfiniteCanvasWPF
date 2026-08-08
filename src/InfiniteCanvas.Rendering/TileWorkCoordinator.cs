@@ -152,6 +152,9 @@ public sealed class TileWorkCoordinator : IDisposable
     /// <param name="onFailed">Optional callback invoked (on an unknown thread) when the fill fails.</param>
     /// <param name="tryReserve">Optional reservation function that must return a non-null lease for the work to be admitted.
     /// The lease is disposed on cancellation or failure.</param>
+    /// <param name="onWorkAdmitted">Optional callback invoked when this call creates a new work item.</param>
+    /// <param name="onWorkCompleted">Optional callback invoked once when the work completes, even if all claimants have left.</param>
+    /// <param name="onWorkFailed">Optional callback invoked once when the work fails or is canceled, even if all claimants have left.</param>
     /// <returns>True if the request was admitted or coalesced; false if the reservation was rejected.</returns>
     public bool Request(
         BackgroundTileCacheKey key,
@@ -160,7 +163,10 @@ public sealed class TileWorkCoordinator : IDisposable
         CancellationToken claimantToken,
         Action<BackgroundTileCacheKey, byte[]>? onCompleted = null,
         Action<BackgroundTileCacheKey, Exception>? onFailed = null,
-        Func<BackgroundTileCacheKey, ICacheReservation?>? tryReserve = null)
+        Func<BackgroundTileCacheKey, ICacheReservation?>? tryReserve = null,
+        Action? onWorkAdmitted = null,
+        Action<BackgroundTileCacheKey, byte[]>? onWorkCompleted = null,
+        Action<BackgroundTileCacheKey, Exception>? onWorkFailed = null)
     {
         ArgumentNullException.ThrowIfNull(factory);
         ArgumentNullException.ThrowIfNull(claimantId);
@@ -211,13 +217,21 @@ public sealed class TileWorkCoordinator : IDisposable
                 return false;
             }
 
-            var item = new TileWorkItem(key, factory, reservation, _disposeCts.Token, ShouldCancelWhenNoClaimants)
+            var item = new TileWorkItem(
+                key,
+                factory,
+                reservation,
+                _disposeCts.Token,
+                ShouldCancelWhenNoClaimants,
+                onWorkCompleted,
+                onWorkFailed)
             {
                 Sequence = ++_sequence
             };
             item.AddClaimant(claimantId, claimantToken, onCompleted, onFailed);
             _items[key] = item;
             Interlocked.Increment(ref _admittedCount);
+            onWorkAdmitted?.Invoke();
 
             if (_activeCount < _maxConcurrency)
             {
@@ -244,6 +258,7 @@ public sealed class TileWorkCoordinator : IDisposable
     {
         ArgumentNullException.ThrowIfNull(claimantId);
 
+        TileWorkItem? queuedCancellation = null;
         lock (_lock)
         {
             if (_disposed) return;
@@ -263,8 +278,13 @@ public sealed class TileWorkCoordinator : IDisposable
             {
                 Log.Information("Coord CANCEL {SourceId}/{TileId} mip{MipLevel} rev{Rev} — last claimant {Claimant} removed",
                     key.SourceId, key.TileId, key.MipLevel, key.ContentRevision, claimantId);
-                CancelWorkItem(key, item);
+                queuedCancellation = CancelWorkItem(key, item);
             }
+        }
+
+        if (queuedCancellation is not null)
+        {
+            DispatchQueuedCancellations([queuedCancellation]);
         }
     }
 
@@ -276,6 +296,7 @@ public sealed class TileWorkCoordinator : IDisposable
     {
         ArgumentNullException.ThrowIfNull(claimantId);
 
+        var queuedCancellations = new List<TileWorkItem>();
         lock (_lock)
         {
             if (_disposed) return;
@@ -301,9 +322,15 @@ public sealed class TileWorkCoordinator : IDisposable
 
             foreach (var (key, item) in toCancel)
             {
-                CancelWorkItem(key, item);
+                var queuedCancellation = CancelWorkItem(key, item);
+                if (queuedCancellation is not null)
+                {
+                    queuedCancellations.Add(queuedCancellation);
+                }
             }
         }
+
+        DispatchQueuedCancellations(queuedCancellations);
     }
 
     /// <summary>
@@ -312,6 +339,7 @@ public sealed class TileWorkCoordinator : IDisposable
     /// </summary>
     public void CancelAll()
     {
+        var queuedCancellations = new List<TileWorkItem>();
         lock (_lock)
         {
             if (_disposed) return;
@@ -324,13 +352,19 @@ public sealed class TileWorkCoordinator : IDisposable
             {
                 if (_items.TryGetValue(key, out var item))
                 {
-                    CancelWorkItem(key, item);
+                    var queuedCancellation = CancelWorkItem(key, item);
+                    if (queuedCancellation is not null)
+                    {
+                        queuedCancellations.Add(queuedCancellation);
+                    }
                 }
             }
 
             _queue.Clear();
             _removedKeys.Clear();
         }
+
+        DispatchQueuedCancellations(queuedCancellations);
     }
 
     /// <summary>
@@ -353,6 +387,7 @@ public sealed class TileWorkCoordinator : IDisposable
     /// </remarks>
     public void PublishInterestSet(ViewportInterestSet interestSet)
     {
+        var queuedCancellations = new List<TileWorkItem>();
         lock (_lock)
         {
             if (_disposed) return;
@@ -365,10 +400,10 @@ public sealed class TileWorkCoordinator : IDisposable
             // Only queued (not yet started) items are culled.
             //
             // NOTE: Call CancelWorkItem directly instead of removing claimants
-            // first. CancelWorkItem calls DispatchFailed which snapshots the
-            // claimant list — if we remove claimants first, the failure callback
-            // is never delivered and the tile's _generationQueued flag stays set
-            // permanently (ICW-143 bug fix).
+            // first. The queued-cancellation callbacks run after this lock and
+            // snapshot the claimant list before resetting the tile state. If
+            // claimants are removed first, the tile failure callback is never
+            // delivered and _generationQueued stays set permanently.
             var toCancel = new List<BackgroundTileCacheKey>();
             foreach (var (key, item) in _items)
             {
@@ -385,7 +420,11 @@ public sealed class TileWorkCoordinator : IDisposable
             {
                 if (_items.TryGetValue(key, out var item))
                 {
-                    CancelWorkItem(key, item);
+                    var queuedCancellation = CancelWorkItem(key, item);
+                    if (queuedCancellation is not null)
+                    {
+                        queuedCancellations.Add(queuedCancellation);
+                    }
                 }
             }
 
@@ -393,6 +432,8 @@ public sealed class TileWorkCoordinator : IDisposable
             // set and camera center. Once per published frame.
             RebuildQueue();
         }
+
+        DispatchQueuedCancellations(queuedCancellations);
     }
 
     /// <summary>
@@ -470,6 +511,10 @@ public sealed class TileWorkCoordinator : IDisposable
                         item.CacheKey.ContentRevision, _activeCount);
                 }
 
+                // Release work-level ownership before claimant callbacks. The
+                // claimant callbacks can then observe the completed payload,
+                // while work-level cleanup still runs when no claimant remains.
+                item.DispatchWorkCompleted(pixels);
                 // Always dispatch completion so the tile can reset its
                 // generation-queued flag, even if the item was canceled
                 // (the factory ran to completion). The tile's callback
@@ -483,6 +528,8 @@ public sealed class TileWorkCoordinator : IDisposable
                     item.CacheKey.SourceId, item.CacheKey.TileId, item.CacheKey.MipLevel,
                     item.CacheKey.ContentRevision);
                 HandleWorkStopped(item, TileWorkItemState.Canceled);
+                item.DispatchWorkFailed(new OperationCanceledException(
+                    "Tile work was canceled during generation"));
                 // Notify tile that work was canceled so it can reset flags.
                 item.DispatchFailed(new OperationCanceledException(
                     "Tile work was canceled during generation"));
@@ -494,6 +541,7 @@ public sealed class TileWorkCoordinator : IDisposable
                     item.CacheKey.SourceId, item.CacheKey.TileId, item.CacheKey.MipLevel,
                     item.CacheKey.ContentRevision);
                 HandleWorkStopped(item, TileWorkItemState.Failed);
+                item.DispatchWorkFailed(ex);
                 item.DispatchFailed(ex);
                 DrainQueue();
             }
@@ -553,10 +601,10 @@ public sealed class TileWorkCoordinator : IDisposable
     /// <c>_lock</c> (ICW-330): it mutates shared item state, the queue, and
     /// reservations. Never await inside this method.
     /// </summary>
-    private void CancelWorkItem(BackgroundTileCacheKey key, TileWorkItem item)
+    private TileWorkItem? CancelWorkItem(BackgroundTileCacheKey key, TileWorkItem item)
     {
         if (item.State is TileWorkItemState.Completed or TileWorkItemState.Failed or TileWorkItemState.Canceled)
-            return;
+            return null;
 
         // ICW-330: query prior state with IsRunning(). Reusing the mutating
         // SetRunning() transition purely to query state would flip a queued
@@ -581,23 +629,32 @@ public sealed class TileWorkCoordinator : IDisposable
         }
         else
         {
-            // Queued work: notify the tile so it can reset its generation flag.
             // Tombstone the exact item sequence so a later re-admission of the
             // same cache key is never skipped by this cancellation.
             _removedKeys[key] = item.Sequence;
-            item.DispatchFailed(new OperationCanceledException(
-                "Tile work was canceled before execution"));
 
             // Queued work never reaches HandleWorkStopped, so it owns removal
             // and reservation cleanup on this path.
             _items.Remove(key);
             item.DisposeReservation();
+            return item;
         }
 
         // Running work remains in _items until the worker physically stops.
         // A cancel-and-re-request can therefore admit duplicate work briefly.
         // Epoch guards discard stale results, but the duplicate still costs CPU.
         // The worker termination path owns removal and reservation cleanup.
+        return null;
+    }
+
+    private static void DispatchQueuedCancellations(IEnumerable<TileWorkItem> items)
+    {
+        foreach (var item in items)
+        {
+            var error = new OperationCanceledException("Tile work was canceled before execution");
+            item.DispatchWorkFailed(error);
+            item.DispatchFailed(error);
+        }
     }
 
     /// <summary>
@@ -686,6 +743,7 @@ public sealed class TileWorkCoordinator : IDisposable
     /// </summary>
     public void DrainQueueWithLivenessCheck(CancellationToken claimantToken)
     {
+        var queuedCancellations = new List<TileWorkItem>();
         lock (_lock)
         {
             if (_disposed) return;
@@ -714,7 +772,11 @@ public sealed class TileWorkCoordinator : IDisposable
                 // interest set, cancel and skip rather than promoting stale work.
                 if (!IsItemAlive(item))
                 {
-                    CancelWorkItem(key, item);
+                    var queuedCancellation = CancelWorkItem(key, item);
+                    if (queuedCancellation is not null)
+                    {
+                        queuedCancellations.Add(queuedCancellation);
+                    }
                     continue;
                 }
 
@@ -722,6 +784,8 @@ public sealed class TileWorkCoordinator : IDisposable
                 StartWorkItem(item);
             }
         }
+
+        DispatchQueuedCancellations(queuedCancellations);
     }
 
     /// <summary>
@@ -736,6 +800,8 @@ public sealed class TileWorkCoordinator : IDisposable
         private readonly CancellationTokenSource _workCts;
         private readonly ICacheReservation? _reservation;
         private readonly Func<BackgroundTileCacheKey, bool>? _cancelWhenNoClaimants;
+        private readonly Action<BackgroundTileCacheKey, byte[]>? _onWorkCompleted;
+        private readonly Action<BackgroundTileCacheKey, Exception>? _onWorkFailed;
         private int _running;
         private int _reservationDisposed;
 
@@ -744,13 +810,17 @@ public sealed class TileWorkCoordinator : IDisposable
             Func<CancellationToken, ValueTask<byte[]>> factory,
             ICacheReservation? reservation,
             CancellationToken disposeToken,
-            Func<BackgroundTileCacheKey, bool>? cancelWhenNoClaimants = null)
+            Func<BackgroundTileCacheKey, bool>? cancelWhenNoClaimants,
+            Action<BackgroundTileCacheKey, byte[]>? onWorkCompleted,
+            Action<BackgroundTileCacheKey, Exception>? onWorkFailed)
         {
             CacheKey = cacheKey;
             Factory = factory;
             _reservation = reservation;
             _workCts = CancellationTokenSource.CreateLinkedTokenSource(disposeToken);
             _cancelWhenNoClaimants = cancelWhenNoClaimants;
+            _onWorkCompleted = onWorkCompleted;
+            _onWorkFailed = onWorkFailed;
         }
 
         public BackgroundTileCacheKey CacheKey { get; }
@@ -951,6 +1021,12 @@ public sealed class TileWorkCoordinator : IDisposable
             }
         }
 
+        public void DispatchWorkCompleted(byte[] pixels)
+        {
+            try { _onWorkCompleted?.Invoke(CacheKey, pixels); }
+            catch { }
+        }
+
         /// <summary>
         /// Dispatches failure callbacks to all registered claimants.
         /// </summary>
@@ -971,6 +1047,12 @@ public sealed class TileWorkCoordinator : IDisposable
                 try { cb?.Invoke(CacheKey, ex); }
                 catch { }
             }
+        }
+
+        public void DispatchWorkFailed(Exception ex)
+        {
+            try { _onWorkFailed?.Invoke(CacheKey, ex); }
+            catch { }
         }
 
         /// <summary>

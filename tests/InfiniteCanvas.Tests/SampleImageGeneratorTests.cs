@@ -104,15 +104,36 @@ public class SampleImageGeneratorTests
     {
         var exception = Assert.Throws<ArgumentOutOfRangeException>(() =>
             SampleImageGenerator.GenerateSet(
-                imageCount: CanvasUserSettings.MaxGeneratedTiles + 1,
+                imageCount: 7 * CanvasUserSettings.MaxTileRows,
                 pixelWidth: 1,
                 pixelHeight: 1,
-                columns: 1,
-                rows: CanvasUserSettings.MaxGeneratedTiles + 1,
+                columns: 7,
+                rows: CanvasUserSettings.MaxTileRows,
                 objectsPerTile: 0,
                 defectPoolSize: 1));
 
         Assert.That(exception!.ParamName, Is.EqualTo("imageCount"));
+    }
+
+    [Test]
+    public void GenerateSet_RejectsTileAxesOutsideConfiguredBounds()
+    {
+        var tooManyColumns = new GeneratorOptions(
+            ImageCount: 33,
+            Columns: 33,
+            Rows: 1,
+            DefectPoolSize: 1);
+        var tooManyRows = new GeneratorOptions(
+            ImageCount: 4097,
+            Columns: 1,
+            Rows: 4097,
+            DefectPoolSize: 1);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => SampleImageGenerator.GenerateSet(tooManyColumns));
+            Assert.Throws<ArgumentOutOfRangeException>(() => SampleImageGenerator.GenerateSet(tooManyRows));
+        }
     }
 
     [Test]

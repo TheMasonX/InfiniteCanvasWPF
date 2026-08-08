@@ -24,6 +24,7 @@ public class CanvasUserSettingsTests
             LabelDisplay = 1,
             ShowLabels = false,
             ShowBoxes = false,
+            ShowTileGrid = false,
             ShowSparseImageTiles = false,
             ShowImageTiles = false,
             ShowBackgroundImages = false,
@@ -51,6 +52,7 @@ public class CanvasUserSettingsTests
         var path = Path.Combine(directory, "settings.json");
         var settings = new CanvasUserSettings
         {
+            ShowTileGrid = false,
             ShowSparseImageTiles = false,
             ShowImageTiles = false,
             ShowBackgroundImages = false,
@@ -65,6 +67,7 @@ public class CanvasUserSettingsTests
 
             using (Assert.EnterMultipleScope())
             {
+                Assert.That(loaded.ShowTileGrid, Is.False);
                 Assert.That(loaded.ShowSparseImageTiles, Is.False);
                 Assert.That(loaded.ShowImageTiles, Is.False);
                 Assert.That(loaded.ShowBackgroundImages, Is.False);
@@ -123,9 +126,17 @@ public class CanvasUserSettingsTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(CanvasUserSettings.MaxGeneratedTiles, Is.EqualTo(24_288));
-            Assert.That(CanvasUserSettings.ValidateTileCount(24_288), Is.True);
-            Assert.That(CanvasUserSettings.ValidateTileCount(24_289), Is.False);
+            Assert.That(CanvasUserSettings.MaxGeneratedTiles, Is.EqualTo(24_576));
+            Assert.That(CanvasUserSettings.ValidateTileColumns(1), Is.True);
+            Assert.That(CanvasUserSettings.ValidateTileColumns(CanvasUserSettings.MaxTileColumns), Is.True);
+            Assert.That(CanvasUserSettings.ValidateTileColumns(CanvasUserSettings.MaxTileColumns + 1), Is.False);
+            Assert.That(CanvasUserSettings.ValidateTileRows(1), Is.True);
+            Assert.That(CanvasUserSettings.ValidateTileRows(CanvasUserSettings.MaxTileRows), Is.True);
+            Assert.That(CanvasUserSettings.ValidateTileRows(CanvasUserSettings.MaxTileRows + 1), Is.False);
+            Assert.That(CanvasUserSettings.ValidateTileCount(24_576), Is.True);
+            Assert.That(CanvasUserSettings.ValidateTileCount(24_577), Is.False);
+            Assert.That(new CanvasUserSettings { TileColumns = 6, TileRows = 4096 }.IsValid, Is.True);
+            Assert.That(new CanvasUserSettings { TileColumns = 7, TileRows = 4096 }.IsValid, Is.False);
             Assert.That(settings.TilePixelWidth, Is.EqualTo(8192));
             Assert.That(settings.TilePixelHeight, Is.EqualTo(4096));
             Assert.That(CanvasUserSettings.ValidateTilePixelDimension(1), Is.True);

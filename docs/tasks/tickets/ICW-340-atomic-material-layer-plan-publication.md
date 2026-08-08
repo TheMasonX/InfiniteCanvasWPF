@@ -40,8 +40,9 @@ The current control publishes raster and view-model state before the host compos
 - Define an immutable ordered layer plan with visibility and revision data.
 - Carry complete source, tile, layer, content revision, and mip identity in each material payload input.
 - Include raster, background material, defect imagery, tile grid, annotations, labels, selection, and pixelometer provenance as applicable.
-- Include camera-column identity and explicit left or right precedence for horizontal overlap.
-- Validate no vertical overlap within one camera column.
+- Include tile `Priority` for generic overlap ordering.
+- Draw higher-priority tiles on top, then draw the higher tile ID on top for equal priorities.
+- Keep camera-specific geometry and validation outside the canvas contract.
 - Include neutral annotation kind, order, style, label policy, and optional presentation data.
 - Move frame acceptance and layer publication behind one control boundary.
 - Preserve the persistent shell and composition-fenced buffer lifecycle.
@@ -57,8 +58,8 @@ The current control publishes raster and view-model state before the host compos
 - The plan preserves complete tile identity through raster composition. Equal tile IDs with different source, revision, or mip values remain distinct.
 - Existing zero-copy buffer fencing remains valid through the new publication path.
 - Regression tests prove that colliding tile IDs do not replace each other's payloads.
-- Regression tests prove left and right overlap preferences independently of input order.
-- Regression tests reject vertical overlap within one camera column.
+- Regression tests prove priority ordering independently of input order.
+- Regression tests prove the higher tile ID wins equal-priority overlaps.
 - Regression tests publish defect, marker, and region data through one neutral adapter.
 
 ## Validation
@@ -73,7 +74,7 @@ The external layer list and dirty-layer rules require product confirmation. Keep
 ## Latest Audit Findings
 
 - [F-001, full tile identity is lost before raster composition](../../audits/external-material-inspection-readiness-audit-26-08-08-12-35-58.md)
-- [F-005, scanner overlap has no deterministic policy](../../audits/external-material-source-annotation-readiness-audit-26-08-08.md)
+- [F-005, tile overlap has no generic priority policy](../../audits/external-material-source-annotation-readiness-audit-26-08-08.md)
 - [F-006, external heterogeneous annotations lack an adapter boundary](../../audits/external-material-source-annotation-readiness-audit-26-08-08.md)
 
 ## Related Tasks

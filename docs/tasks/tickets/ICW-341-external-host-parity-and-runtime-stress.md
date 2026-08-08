@@ -43,10 +43,10 @@ The current consumer-host tests prove generic construction and frame publication
 - Stress fast scroll, zoom, resize, scene regeneration, tile failure, and close during generation.
 - Check stale publication, frame stability, resource cleanup, exception reporting, and resident cache behavior.
 - Check colliding tile IDs across sources, revisions, and mip levels.
-- Check two scanner columns with horizontal overlap and both precedence modes.
-- Check vertical non-overlap validation within one camera column.
+- Check several source-provided tiles with arbitrary world offsets and priorities.
+- Check priority ordering and equal-priority tile ID tie breaking independently of input order.
 - Check defect, marker, and region data through one external annotation adapter.
-- Check same-epoch duplicate-worker completion ordering after the focused materializer test passes.
+- Check same-epoch duplicate-worker completion ordering and scene-reset re-request interleaving after the focused materializer tests pass.
 - Archive machine, runtime, build, and result metadata.
 
 ## Acceptance Criteria
@@ -57,7 +57,8 @@ The current consumer-host tests prove generic construction and frame publication
 - Failure and regeneration paths preserve the last valid frame or show the defined fallback.
 - Identity-collision runs show that each requested source, revision, and mip receives its own payload.
 - Same-epoch completion runs show one resident result, one reservation release, and the correct callback after cancel-and-re-request.
-- Adapter runs show no reusable path dependency on `SampleImageGenerator` or `SampleAnnotation`.
+- Scene-reset runs show that a new same-key request cannot coalesce onto pre-reset work or strand its replacement reservation.
+- Adapter runs show no reusable path dependency on `SampleImageGenerator`, `SampleAnnotation`, or camera geometry.
 - Stress results include reproducible commands and target machine metadata.
 - The evidence distinguishes unit, integration, and runtime validation levels.
 
@@ -70,10 +71,13 @@ The current consumer-host tests prove generic construction and frame publication
 
 This task is an evidence gate. It does not claim that a benchmark result alone proves production readiness.
 
+The 2026-08-08 correctness review identified a reset interval between materializer invalidation and coordinator cancellation.
+The runtime stress fixture must force a same-key request through that interval.
+
 ## Latest Audit Findings
 
 - [F-003, same-epoch duplicate completion lacks direct proof](../../audits/external-material-inspection-readiness-audit-26-08-08-12-35-58.md)
-- [F-005, scanner overlap has no deterministic policy](../../audits/external-material-source-annotation-readiness-audit-26-08-08.md)
+- [F-005, tile overlap has no generic priority policy](../../audits/external-material-source-annotation-readiness-audit-26-08-08.md)
 - [F-006, external heterogeneous annotations lack an adapter boundary](../../audits/external-material-source-annotation-readiness-audit-26-08-08.md)
 - [F-007, deterministic demo data is not fully extracted](../../audits/external-material-source-annotation-readiness-audit-26-08-08.md)
 

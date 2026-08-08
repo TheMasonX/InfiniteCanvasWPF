@@ -41,16 +41,19 @@ The current foundation needs semantic source identity, deterministic overlap com
 - Extend ICW-076 without creating a second materializer task.
 - Preserve completed selection, tooltip, buffer fencing, and integer stale-frame work.
 - Keep reusable contracts neutral to the external application's domain types.
-- Keep overlap precedence and camera-column geometry in the accepted material layer plan.
+- Keep tile `Priority` and deterministic tie breaking in the accepted material layer plan.
 - Keep sample generation outside reusable rendering contracts.
 
 ## Acceptance Criteria
 
 - All child tasks have implementation or validation evidence.
 - One external host can publish a source-qualified material frame and its ordered layer plan.
+- Source adapters provide arbitrary tile bounds and `Priority`; higher priority draws on top.
+- Equal-priority overlaps draw the higher tile ID on top, independent of input order.
+- The canvas contract does not expose camera columns, physical offsets, or fields of view.
 - Stale source or layer revisions cannot update any visual layer.
 - The active tile path uses the source-neutral materializer.
-- An external host can supply overlapping scanner columns and heterogeneous annotation data without sample types.
+- An external host can supply arbitrarily positioned overlapping tiles and heterogeneous annotation data without sample types.
 - Windows host stress evidence covers navigation, resize, regeneration, failure, and close.
 
 ## Validation
@@ -60,7 +63,7 @@ The current foundation needs semantic source identity, deterministic overlap com
 
 ## Notes
 
-Existing audit findings identify source contracts, layer parity, semantic revisions, and runtime validation as replacement blockers. The 2026-08-08 delta audit adds overlap precedence, camera-column validation, heterogeneous annotation input, and sample-data extraction. ICW-343 owns the new adapter boundary.
+Existing audit findings identify source contracts, layer parity, semantic revisions, and runtime validation as replacement blockers. The 2026-08-08 delta audit adds generic tile priority ordering, heterogeneous annotation input, and sample-data extraction. ICW-343 owns the new adapter boundary.
 
 Complete ICW-338 item ownership and ICW-076 same-epoch evidence. Define ICW-340 rollback behavior, decide ICW-339 source-event ownership, then run ICW-341 evidence.
 

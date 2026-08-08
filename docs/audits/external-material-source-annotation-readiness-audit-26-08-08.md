@@ -6,7 +6,7 @@
 **ID Hash:** `external-material-source-annotation-readiness-2026-08-08`
 **Author:** GitHub Copilot, InfiniteCanvas Agent
 **Review mode:** Findings only. This audit extends the 2026-08-08 external material readiness audit.
-**Scope:** Background tile source boundaries, horizontal overlap composition, camera-column geometry, annotation inputs, and deterministic demo ownership.
+**Scope:** Background tile source boundaries, generic tile overlap ordering, annotation inputs, and deterministic demo ownership.
 
 ## Executive Summary
 
@@ -16,8 +16,8 @@ It still consumes `SampleImageTile` and `SampleAnnotation`.
 
 The current sample layout uses abutting rectangular tiles.
 The renderer draws intersecting tiles in input order.
-No explicit left or right overlap preference exists.
-No camera-column rule rejects vertical overlap.
+No explicit tile `Priority` ordering exists.
+No deterministic tile ID tie breaker exists.
 
 The generic `ICanvasItem` contract carries identity and bounds only.
 The active raster, tooltip, and defect paths still require sample annotation data.
@@ -39,7 +39,7 @@ Documentation validation is the only validation performed for this audit.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | S-002 | Sample ownership remains in reusable Rendering | Standards | New | Confirmed | P1 | 98% | ICW-343, ICW-076 |
 | F-004 | Active composition is not source agnostic | Spec | New | Confirmed | P0 | 98% | ICW-076, ICW-339, ICW-340, ICW-343 |
-| F-005 | Scanner overlap has no deterministic policy | Spec | New | Confirmed | P0 | 98% | ICW-340, ICW-341, ICW-343 |
+| F-005 | Tile overlap has no generic priority policy | Spec | New | Confirmed | P0 | 98% | ICW-340, ICW-341, ICW-343 |
 | F-006 | External heterogeneous annotations lack an adapter boundary | Spec | New | Confirmed | P0 | 98% | ICW-314, ICW-340, ICW-341, ICW-343 |
 | F-007 | Deterministic demo data is not fully extracted | Spec | New | Confirmed | P1 | 98% | ICW-050, ICW-343 |
 
@@ -98,7 +98,7 @@ Equal tile IDs also remain unsafe when sources, revisions, or mip levels differ.
 **Recommendation:** Preserve complete tile identity through the frame and raster inputs.
 Replace sample-specific render inputs with neutral tile and annotation render records.
 
-### F-005 Scanner Overlap Has No Deterministic Policy
+### F-005 Tile Overlap Has No Generic Priority Policy
 
 **Axis:** Spec
 **Task disposition:** New task extension
@@ -107,24 +107,24 @@ Replace sample-specific render inputs with neutral tile and annotation render re
 **Confidence:** 98%
 
 The sample generator places each tile at a column and row multiple of its native width and height.
-The layout therefore has no horizontal overlap.
+The layout therefore has no overlap.
 The compositor draws every visible tile into the same destination pixels in input order.
-No contract carries camera-column identity, overlap preference, or seam ownership.
+No contract carries a generic `Priority` value or a deterministic tile ID tie breaker.
 
-Two side-by-side scanner cameras cannot define whether the left or right camera wins in shared coverage.
+An external source can provide arbitrary tile bounds, but the renderer has no generic z-order contract for shared coverage.
 The result can change when a source changes enumeration order.
-The code also has no validation that tiles in one camera column do not overlap vertically.
+Camera-specific geometry, including physical offsets and fields of view, also has no adapter boundary in the active path.
 
 **Evidence:**
 
 - [SampleImageGenerator.cs](../../src/InfiniteCanvas.Rendering/SampleImageGenerator.cs) uses `tileX = column * PixelWidth` and `tileY = row * PixelHeight`.
 - [MainWindow.xaml.cs](../../src/InfiniteCanvas.App/MainWindow.xaml.cs) passes all visible tiles to the compositor without an overlap plan.
 - [ZeroCopyBitmapFactory.Windows.cs](../../src/InfiniteCanvas.Rendering/ZeroCopyBitmapFactory.Windows.cs) writes each resident tile directly into the destination.
-- No existing task or requirement defines left preference, right preference, or camera-column vertical validation.
+- No existing task or requirement defines tile `Priority` or the equal-priority tile ID tie breaker.
 
-**Recommendation:** Add camera-column metadata and explicit left or right precedence to the material layer plan.
-Use the same policy for raster composition, pixelometer reads, visibility, selection, and published layer inputs.
-Reject vertical overlap within one camera column.
+**Recommendation:** Add tile `Priority` and a deterministic tile ID tie breaker to the material layer plan.
+Use the same ordering for raster composition, pixelometer reads, visibility, selection, and published layer inputs.
+Keep camera geometry and camera-specific validation inside the source adapter.
 
 ### F-006 External Heterogeneous Annotations Lack an Adapter Boundary
 
@@ -184,7 +184,7 @@ Do not make reusable contracts depend on random sample data.
 | --- | --- | --- |
 | Source-qualified cache identity | Partial | Materializer and cache key preserve source, tile, revision, and mip internally. |
 | External tile composition | Not ready | Active raster inputs use `SampleImageTile` and tile-ID-only payload lookup. |
-| Horizontal scanner overlap | Not ready | No precedence, camera-column identity, or vertical non-overlap validation exists. |
+| Generic tile overlap ordering | Not ready | No `Priority` ordering or deterministic tile ID tie breaker exists. |
 | External annotation input | Not ready | Active raster and tooltip paths require `SampleAnnotation`. |
 | Deterministic demo fixture | Available but coupled | Generator is deterministic, but App and Rendering use it directly. |
 | External host evidence | Not ready | Existing host tests do not cover overlap or heterogeneous annotations. |
@@ -192,14 +192,14 @@ Do not make reusable contracts depend on random sample data.
 ## Recommended Sequence
 
 1. Complete ICW-076 and ICW-339 for source-qualified identity and one materialization owner.
-2. Extend ICW-340 with overlap metadata, explicit precedence, and atomic layer-plan publication.
+2. Extend ICW-340 with tile `Priority`, deterministic tie breaking, and atomic layer-plan publication.
 3. Implement ICW-343 for the neutral annotation adapter and sample-data extraction.
-4. Extend ICW-341 with two overlapping scanner columns and defect, marker, and region fixtures.
+4. Extend ICW-341 with several arbitrarily positioned source tiles and defect, marker, and region fixtures.
 
 ## Validation
 
 - Command: `pwsh -NoProfile -File scripts/Validate-TaskTracker.ps1 -Path docs/tasks`
-- Result: Passed after the initial durable records. Source and runtime tests were not run because this audit makes documentation changes only.
+- Result: Passed. The task tracker validated 234 files, `git diff --check` passed, and relative links passed in 11 changed Markdown files. Source and runtime tests were not run because this audit makes documentation changes only.
 
 ## Related Artifacts
 

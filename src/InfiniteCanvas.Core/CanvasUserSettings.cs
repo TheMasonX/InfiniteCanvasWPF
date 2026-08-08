@@ -13,7 +13,11 @@ public sealed record CanvasUserSettings
     /// </summary>
     public const int MaxObjectsPerTile = 256;
 
-    public const int MaxGeneratedTiles = 24_288;
+    public const int MaxGeneratedTiles = 24_576;
+
+    public const int MaxTileColumns = 32;
+
+    public const int MaxTileRows = 4096;
 
     public const int DefaultTilePixelWidth = 8192;
 
@@ -51,6 +55,8 @@ public sealed record CanvasUserSettings
 
     public bool ShowBoxes { get; init; } = true;
 
+    public bool ShowTileGrid { get; init; } = true;
+
     public bool ShowSparseImageTiles { get; init; } = true;
 
     public bool ShowImageTiles { get; init; } = true;
@@ -79,6 +85,10 @@ public sealed record CanvasUserSettings
 
     public static bool ValidateObjectsPerTile(int value) => value is >= 0 and <= MaxObjectsPerTile;
 
+    public static bool ValidateTileColumns(int value) => value is >= 1 and <= MaxTileColumns;
+
+    public static bool ValidateTileRows(int value) => value is >= 1 and <= MaxTileRows;
+
     public static bool ValidateTileCount(long value) => value is > 0 and <= MaxGeneratedTiles;
 
     public static bool ValidateTilePixelDimension(int value) => value is > 0 and <= MaxTilePixelDimension;
@@ -88,8 +98,8 @@ public sealed record CanvasUserSettings
 
     public bool IsValid =>
         Version == CurrentVersion
-        && TileColumns > 0
-        && TileRows > 0
+        && ValidateTileColumns(TileColumns)
+        && ValidateTileRows(TileRows)
         && ValidateTileCount((long)TileColumns * TileRows)
         && ValidateTilePixelDimension(TilePixelWidth)
         && ValidateTilePixelDimension(TilePixelHeight)

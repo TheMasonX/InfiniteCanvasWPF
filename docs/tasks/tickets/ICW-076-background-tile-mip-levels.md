@@ -95,6 +95,24 @@ The active migration must preserve arbitrary tile bounds and complete source ide
 The materializer is now active in the `MainWindow` request path, so the 2026-08-07 statement about an inactive materializer is no longer current.
 The full migration remains incomplete because `MainWindow` and `ZeroCopyBitmapFactory` reduce resident payload identity to `tile.Id`, and `SampleImageTile` retains legacy tile-owned materialization paths.
 The same-epoch duplicate-worker completion behavior remains an unverified evidence gap because scene epochs reject old scene results and normal claimant cancellation removes callbacks.
+
+## Correctness Review Extension, 2026-08-08
+
+The current working tree adds work-level completion and failure callbacks with attempt-aware reservation release.
+The Release Core suite passes 84/84 selected tests, and the Release App build passes.
+The old committed-HEAD reservation leak after last-claimant cancellation is therefore corrected in the current working tree, but it is not validated in the pinned commit.
+
+One scene-reset race remains. `AdvanceScene` clears materializer reservations before it calls `TileWorkCoordinator.CancelAll`.
+A same-key request can enter that interval and coalesce onto the old coordinator item.
+The old work-level callback then carries the old attempt ID, so the new reservation does not release when the old worker stops.
+The focused tests cover scene invalidation and cancel-and-re-request, but they do not cover this reset and re-request interleaving.
+
+The historical canceled-success callback finding also remains current. A factory that returns pixels after cancellation still reaches `DispatchWorkCompleted`.
+The materializer can then install a resident payload for work with no claimant or interest-set protection.
+This finding is an extension of existing coordinator audit evidence, not a new task.
+
+Add a deterministic reset-and-re-request test. It must block the coordinator cancellation boundary, re-request the same key, release the old worker, and assert zero used bytes after cancellation.
+Define terminal success behavior for a worker that returns after cancellation before closing the materializer migration.
 The current audit is [external-material-inspection-readiness-audit-26-08-08-12-35-58.md](../../audits/external-material-inspection-readiness-audit-26-08-08-12-35-58.md).
 
 ## Wave AF Update, 2026-08-08
@@ -103,18 +121,19 @@ The app now requests the selected mip when its exact payload is missing. The ras
 
 ## Next Step
 
-Remove or isolate the legacy tile-owned materialization path. Add the deterministic same-epoch completion test. Keep item stability and WPF stress work in ICW-338 and ICW-341.
+Remove or isolate the legacy tile-owned materialization path. Coordinate scene reset with coordinator cancellation. Add deterministic same-epoch and reset-and-re-request completion tests. Keep item stability and WPF stress work in ICW-338 and ICW-341.
 
 ## Latest Audit Findings
 
 - [S-001, dual materialization ownership remains](../../audits/external-material-inspection-readiness-audit-26-08-08-12-35-58.md)
-- [F-001, full tile identity is lost before raster composition](../../audits/external-material-inspection-readiness-audit-26-08-08-12-35-58.md)
+- [F-001, full tile identity is fixed in the current working tree and remains part of the migration acceptance contract](../../audits/external-material-inspection-readiness-audit-26-08-08-12-35-58.md)
 - [F-003, same-epoch duplicate completion lacks direct proof](../../audits/external-material-inspection-readiness-audit-26-08-08-12-35-58.md)
+- [Correctness review, scene-reset coalescing can strand a replacement reservation](../../audits/infinitecanvaswpf-correctness-review-26-08-08-13-58-10.md)
 
 ## Source and Annotation Readiness Extension, 2026-08-08
 
 The materializer contracts remain source-neutral internally, but active composition still accepts sample tiles and sample annotations.
-Horizontal overlap has no explicit left or right precedence, and camera-column vertical non-overlap has no validation.
+Tile overlap has no explicit `Priority` ordering or deterministic tile ID tie breaker.
 ICW-343 owns the adapter boundary and sample-data extraction.
 
 ## Related Tasks

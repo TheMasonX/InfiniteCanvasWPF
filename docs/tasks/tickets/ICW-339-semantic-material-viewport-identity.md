@@ -42,7 +42,7 @@ The current integer render revision orders work but does not identify material f
 - Define scene, layer, display, selection, and render sequence identity.
 - Carry the identity through `CanvasFrame` and source change notifications.
 - Preserve source, tile, layer, content revision, and mip identity through accepted frame inputs and raster payload lookup.
-- Preserve camera-column identity and overlap precedence through accepted material inputs.
+- Preserve tile `Priority` and deterministic tile ID tie breaking through accepted material inputs.
 - Replace integer-only stale acceptance with semantic identity checks.
 - Add consumer-host, contract, and colliding-tile identity tests.
 
@@ -56,7 +56,7 @@ The current integer render revision orders work but does not identify material f
 - The accepted frame and raster payload map retain complete tile identity. Equal tile IDs from different sources, revisions, or mip levels cannot replace each other.
 - Tests prove out-of-order source, layer, and render completions are rejected consistently.
 - Tests prove colliding tile IDs select the payload for the requested source, revision, and mip.
-- Tests prove camera-column and overlap metadata remain attached to the accepted source identity.
+- Tests prove tile `Priority` and tie-breaking metadata remain attached to the accepted source identity.
 
 ## Validation
 
@@ -71,7 +71,7 @@ Use small value types for identity and revisions. Do not place external service 
 
 - [F-001, full tile identity is lost before raster composition](../../audits/external-material-inspection-readiness-audit-26-08-08-12-35-58.md)
 - [F-004, active composition is not source agnostic](../../audits/external-material-source-annotation-readiness-audit-26-08-08.md)
-- [F-005, scanner overlap has no deterministic policy](../../audits/external-material-source-annotation-readiness-audit-26-08-08.md)
+- [F-005, tile overlap has no generic priority policy](../../audits/external-material-source-annotation-readiness-audit-26-08-08.md)
 
 ## Related Tasks
 

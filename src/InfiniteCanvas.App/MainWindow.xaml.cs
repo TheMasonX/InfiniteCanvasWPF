@@ -81,6 +81,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
     private bool _showBackgroundImages = true;
     private bool _showImageTiles = true;
     private bool _showSparseImageTiles = true;
+    private bool _showTileGrid = true;
     private IReadOnlyList<FeatureDisplayItem> _selectedAnnotationFeatures = [];
     private TileWorkCoordinator _tileCoordinator = null!;
     private readonly RenderRequestTracker _renderRequestTracker = new();
@@ -221,17 +222,26 @@ public partial class MainWindow : Window, ICanvasSceneSource
         var tile = _tiles[tileIndex];
 
         byte background;
-        var readoutRequest = tile.CreateBackgroundTileRequest(0);
-        if (_backgroundTileMaterializer.TryGetResident(readoutRequest, out var payload))
+        var readoutRequest = tile.CreateBackgroundTileRequest(mipLevel);
+        int readoutMipLevel;
+        int readoutWidth;
+        int readoutHeight;
+        if (_backgroundTileMaterializer.TryGetBestResident(readoutRequest, out var payload))
         {
-            var sourceDimensions = (payload.Width, payload.Height);
-            var sourceX = Math.Clamp((int)((worldX - tile.Bounds.X) * sourceDimensions.Width / tile.Bounds.Width), 0, Math.Max(0, sourceDimensions.Width - 1));
-            var sourceY = Math.Clamp((int)((worldY - tile.Bounds.Y) * sourceDimensions.Height / tile.Bounds.Height), 0, Math.Max(0, sourceDimensions.Height - 1));
-            background = payload.Pixels[(sourceY * sourceDimensions.Width) + sourceX];
+            readoutMipLevel = payload.Request.MipLevel;
+            readoutWidth = payload.Width;
+            readoutHeight = payload.Height;
+            var sourceX = Math.Clamp((int)((worldX - tile.Bounds.X) * readoutWidth / tile.Bounds.Width), 0, Math.Max(0, readoutWidth - 1));
+            var sourceY = Math.Clamp((int)((worldY - tile.Bounds.Y) * readoutHeight / tile.Bounds.Height), 0, Math.Max(0, readoutHeight - 1));
+            background = payload.Pixels[(sourceY * readoutWidth) + sourceX];
         }
         else
         {
             background = tile.PlaceholderValue;
+            readoutMipLevel = mipLevel;
+            var dimensions = BackgroundTileMipPolicy.GetDimensions(tile.PixelWidth, tile.PixelHeight, mipLevel);
+            readoutWidth = dimensions.Width;
+            readoutHeight = dimensions.Height;
         }
 
         // Named point-query contract (ICW-316A F-001): no magic probe box at
@@ -243,12 +253,11 @@ public partial class MainWindow : Window, ICanvasSceneSource
             worldX,
             worldY);
 
-        var dimensions = BackgroundTileMipPolicy.GetDimensions(tile.PixelWidth, tile.PixelHeight, 0);
         sample = new CanvasPixelSample(
             background,
             defect,
             tile.Id,
-            new BackgroundTileReadoutInfo(tile.Id, 0, dimensions.Width, dimensions.Height).Format());
+            new BackgroundTileReadoutInfo(tile.Id, readoutMipLevel, readoutWidth, readoutHeight).Format());
         return true;
     }
 
@@ -330,6 +339,8 @@ public partial class MainWindow : Window, ICanvasSceneSource
         LabelDisplayComboBox.SelectedIndex = settings.LabelDisplay;
         ShowLabelsCheckBox.IsChecked = settings.ShowLabels;
         ShowBoxesCheckBox.IsChecked = settings.ShowBoxes;
+        ShowTileGridCheckBox.IsChecked = settings.ShowTileGrid;
+        _showTileGrid = settings.ShowTileGrid;
         ShowImageTilesCheckBox.IsChecked = settings.ShowImageTiles;
         _showImageTiles = settings.ShowImageTiles;
         ShowSparseImageTilesCheckBox.IsChecked = settings.ShowSparseImageTiles;
@@ -540,9 +551,11 @@ public partial class MainWindow : Window, ICanvasSceneSource
         var centerX = viewport.X + (viewport.Width / 2.0);
         var centerY = viewport.Y + (viewport.Height / 2.0);
         var visibleTiles = _tiles.Where(tile => tile.Bounds.Intersects(viewport)).ToArray();
-        var visibleTileKeys = visibleTiles
-            .Select(tile => tile.CreateBackgroundTileRequest(mipLevel).CacheKey)
-            .ToHashSet();
+        var visibleTileKeys = _showBackgroundImages
+            ? visibleTiles
+                .Select(tile => tile.CreateBackgroundTileRequest(mipLevel).CacheKey)
+                .ToHashSet()
+            : new HashSet<BackgroundTileCacheKey>();
 
         // Squared distance from the camera center to each tile center, so the
         // coordinator drains closest visible tiles first. Returns 0 for keys
@@ -572,21 +585,24 @@ public partial class MainWindow : Window, ICanvasSceneSource
         _backgroundTileMaterializer.SetPinnedKeys(visibleTileKeys);
 
         var frameTileToken = _frameTileCts!.Token;
-        foreach (var tile in visibleTiles)
+        if (_showBackgroundImages)
         {
-            var request = tile.CreateBackgroundTileRequest(mipLevel);
-            if (_backgroundTileMaterializer.TryGetResident(request, out _)
-                || !tile.ShouldGenerateForPixelSize(camera, _minimumSparseTilePixelSize))
+            foreach (var tile in visibleTiles)
             {
-                continue;
-            }
+                var request = tile.CreateBackgroundTileRequest(mipLevel);
+                if (_backgroundTileMaterializer.TryGetResident(request, out _)
+                    || !tile.ShouldGenerateForPixelSize(camera, _minimumSparseTilePixelSize))
+                {
+                    continue;
+                }
 
-            _backgroundTileMaterializer.Request(
-                request,
-                tile,
-                frameTileToken,
-                onCompleted: _ => OnBackgroundTileMaterialized(),
-                onFailed: _ => OnBackgroundTileMaterializationFailed());
+                _backgroundTileMaterializer.Request(
+                    request,
+                    tile,
+                    frameTileToken,
+                    onCompleted: _ => OnBackgroundTileMaterialized(),
+                    onFailed: _ => OnBackgroundTileMaterializationFailed());
+            }
         }
 
         var factory = AcquireBackBuffer(width, height);
@@ -664,6 +680,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
             var avgMs = _totalFrameTicks / (double)_frameCount / TimeSpan.TicksPerMillisecond;
             var totalTiles = _tiles.Count;
             var fetchedTiles = _backgroundTileMaterializer.ResidentCount;
+            var cacheDiagnostics = _backgroundTileMaterializer.GetDiagnosticsSnapshot(queuedTileCount);
             var generatedMs = completedTiles.Length == 0
                 ? 0.0
                 : completedTiles.Average(t => t.GenerationDuration?.TotalMilliseconds ?? 0);
@@ -673,13 +690,19 @@ public partial class MainWindow : Window, ICanvasSceneSource
                 "coord {CoordActive,3}a/{CoordQueued,3}q/{CoordCompleted,6}c/{CoordCanceled,4}x/{CoordFailed,3}f | " +
                 "tiles {FetchedTiles,4}/{TotalTiles,4} fetched | " +
                 "avgGen {AvgGenMs,6:F1}ms | " +
-                "budget {BudgetBytes,10:N0}b",
+                "cache {CacheUsedBytes,10:N0}/{CacheMaxBytes,10:N0}b " +
+                "resident {CacheResidentVariants,4} inFlight {CacheInFlight,4} " +
+                "reject {CacheAdmissionRejections,4} evict {CacheEvictions,4} " +
+                "stale {CacheStaleCompletions,4} cancel {CacheCancellations,4}",
                 _frameCount, avgMs,
                 coordinatorCounters.ActiveCount, coordinatorCounters.QueuedCount,
                 coordinatorCounters.CompletedCount, coordinatorCounters.CanceledCount,
                 coordinatorCounters.FailedCount,
                 fetchedTiles, totalTiles, generatedMs,
-                _backgroundTileMaterializer.MaxBytes);
+                cacheDiagnostics.UsedBytes, cacheDiagnostics.MaxBytes,
+                cacheDiagnostics.ResidentVariants.Count, cacheDiagnostics.InFlightCount,
+                cacheDiagnostics.AdmissionRejectionCount, cacheDiagnostics.EvictionCount,
+                cacheDiagnostics.StaleCompletionCount, cacheDiagnostics.CancellationCount);
 
             LogAnnotationDiagnostics();
 
@@ -773,7 +796,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
             new(CanvasLayerKind.Raster, true, identity.RenderSequence),
             new(CanvasLayerKind.BackgroundMaterial, _showBackgroundImages, identity.LayerRevisions.Background),
             new(CanvasLayerKind.DefectImagery, _showSparseImageTiles, identity.LayerRevisions.Defect),
-            new(CanvasLayerKind.TileGrid, true, identity.LayerRevisions.TileGrid),
+            new(CanvasLayerKind.TileGrid, _showTileGrid, identity.LayerRevisions.TileGrid),
             new(CanvasLayerKind.Annotations, true, identity.LayerRevisions.Annotations),
             new(CanvasLayerKind.Labels, _annotationDisplayOptions.ShowLabels, identity.LayerRevisions.Annotations),
             new(CanvasLayerKind.Selection, _selectedAnnotationId is not null, identity.SelectionRevision),
@@ -783,6 +806,15 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
     private void UpdateTileGridLayer(CameraSnapshot camera, IReadOnlyList<SampleImageTile> visibleTiles, int frameWidth, int frameHeight)
     {
+        var gridLayer = CanvasSurface.GetOverlayHost().TileGridLayer!;
+        if (!_showTileGrid)
+        {
+            gridLayer.Children.Clear();
+            _lastGridCamera = null;
+            _lastGridTileIds = null;
+            return;
+        }
+
         // ICW-326: the grid is built from the camera-visible tile set, not the
         // whole scene. Per-frame cost now scales with the visible tiles in the
         // publish hot path instead of the total scene size.
@@ -805,7 +837,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
         _lastGridCamera = camera;
         _lastGridTileIds = tileIds;
 
-        var gridLayer = CanvasSurface.GetOverlayHost().TileGridLayer!;
         gridLayer.Children.Clear();
         var gridBrush = new SolidColorBrush(Color.FromArgb(180, 40, 210, 190));
         gridBrush.Freeze();
@@ -1202,6 +1233,10 @@ public partial class MainWindow : Window, ICanvasSceneSource
         _showBackgroundImages = ShowBackgroundImagesCheckBox.IsChecked ?? true;
             _displayRevision++;
             _backgroundLayerRevision++;
+        if (!_showBackgroundImages)
+        {
+            _tileCoordinator.CancelAll();
+        }
         CanvasSurface.RasterVisible = _showBackgroundImages || _showImageTiles || _showSparseImageTiles;
         await RequestRenderAsync();
     }
@@ -1576,6 +1611,27 @@ public partial class MainWindow : Window, ICanvasSceneSource
         await RequestRenderAsync();
     }
 
+    private void OnShowTileGridChanged(object sender, RoutedEventArgs e)
+    {
+        SafeAsyncEventHandler.Handle(
+            () => OnShowTileGridChangedAsync(sender, e),
+            ReportAsyncEventFailure,
+            "tile-grid visibility update");
+    }
+
+    private async Task OnShowTileGridChangedAsync(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded)
+        {
+            return;
+        }
+
+        _showTileGrid = ShowTileGridCheckBox.IsChecked ?? true;
+        _displayRevision++;
+        _tileGridLayerRevision++;
+        await RequestRenderAsync();
+    }
+
     private void ApplyDisplayOptionsFromUi()
     {
         var selectedMode = DisplayModeComboBox.SelectedIndex switch
@@ -1771,9 +1827,15 @@ public partial class MainWindow : Window, ICanvasSceneSource
         var minimumSparseTilePixelSize = MinimumSparseTilePixelSizeSliderTextBox.Value;
         var seed = (int)Math.Round(GenerationSeedSliderTextBox.Value);
 
-        if (columns <= 0 || rows <= 0)
+        if (!CanvasUserSettings.ValidateTileColumns(columns))
         {
-            validationError = "Tiles X and Tiles Y must be positive integers.";
+            validationError = $"Tiles X must be between 1 and {CanvasUserSettings.MaxTileColumns:N0}.";
+            return false;
+        }
+
+        if (!CanvasUserSettings.ValidateTileRows(rows))
+        {
+            validationError = $"Tiles Y must be between 1 and {CanvasUserSettings.MaxTileRows:N0}.";
             return false;
         }
 
@@ -1858,6 +1920,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
             LabelDisplay = LabelDisplayComboBox.SelectedIndex,
             ShowLabels = ShowLabelsCheckBox.IsChecked ?? true,
             ShowBoxes = ShowBoxesCheckBox.IsChecked ?? true,
+            ShowTileGrid = _showTileGrid,
             ShowImageTiles = _showImageTiles,
             ShowSparseImageTiles = _showSparseImageTiles,
             ShowBackgroundImages = _showBackgroundImages,

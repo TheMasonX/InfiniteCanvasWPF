@@ -150,7 +150,7 @@ public static class SampleImageGenerator
             throw new ArgumentOutOfRangeException("objectsPerTile");
         }
 
-        if (options.Columns <= 0)
+        if (!CanvasUserSettings.ValidateTileColumns(options.Columns))
         {
             throw new ArgumentOutOfRangeException("columns");
         }
@@ -160,12 +160,17 @@ public static class SampleImageGenerator
             throw new ArgumentOutOfRangeException("defectPoolSize");
         }
 
-        if (options.Rows is <= 0)
+        if (options.Rows is not null && !CanvasUserSettings.ValidateTileRows(options.Rows.Value))
         {
             throw new ArgumentOutOfRangeException("rows");
         }
 
         var rowCount = options.Rows ?? Math.Max(1, (int)Math.Ceiling(options.ImageCount / (double)options.Columns));
+        if (!CanvasUserSettings.ValidateTileRows(rowCount))
+        {
+            throw new ArgumentOutOfRangeException("rows");
+        }
+
         var tileCount = checked(options.Columns * rowCount);
         if (options.Rows.HasValue && options.ImageCount != tileCount)
         {
@@ -174,10 +179,10 @@ public static class SampleImageGenerator
                 "imageCount");
         }
 
-            if (!CanvasUserSettings.ValidateTileCount(tileCount))
-            {
-                throw new ArgumentOutOfRangeException("imageCount");
-            }
+        if (!CanvasUserSettings.ValidateTileCount(tileCount))
+        {
+            throw new ArgumentOutOfRangeException("imageCount");
+        }
 
         var poolSeed = unchecked(options.Seed + 48611);
         var poolRandom = new DeterministicRandom(poolSeed);

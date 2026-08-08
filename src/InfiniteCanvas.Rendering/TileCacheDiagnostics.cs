@@ -12,4 +12,10 @@ public sealed record TileCacheDiagnosticsSnapshot(
     int QueuedWorkCount,
     int ReservationCount,
     int EvictionCount,
-    DateTimeOffset LastResetAtUtc);
+    DateTimeOffset LastResetAtUtc,
+    long UsedBytes = 0,
+    long MaxBytes = 0,
+    int InFlightCount = 0,
+    long AdmissionRejectionCount = 0,
+    long StaleCompletionCount = 0,
+    long CancellationCount = 0);
