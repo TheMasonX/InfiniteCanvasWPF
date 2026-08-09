@@ -369,8 +369,9 @@ public sealed class TileWorkCoordinator : IDisposable
 
     /// <summary>
     /// Publishes the current viewport interest set to the coordinator.
-    /// Any queued or running work whose cache key is not in the interest
-    /// set is canceled, since no current frame or viewport claims it.
+    /// Any queued work whose cache key is not in the interest set is canceled.
+    /// Running work remains protected by the no-flash rule unless the caller
+    /// explicitly requests cancellation for a disabled layer.
     /// The interest set is also used by DrainQueueWithLivenessCheck for
     /// priority ordering (visible items drain before prefetch items).
     /// </summary>
@@ -385,7 +386,9 @@ public sealed class TileWorkCoordinator : IDisposable
     /// generation for the current frame so that stale work from previous
     /// frames is removed.
     /// </remarks>
-    public void PublishInterestSet(ViewportInterestSet interestSet)
+    public void PublishInterestSet(
+        ViewportInterestSet interestSet,
+        bool cancelRunningOutsideInterestSet = false)
     {
         var queuedCancellations = new List<TileWorkItem>();
         lock (_lock)
@@ -394,10 +397,10 @@ public sealed class TileWorkCoordinator : IDisposable
 
             _interestSet = interestSet;
 
-            // Cancel any queued items whose keys are not in the interest set.
-            // Running items are NOT cancelled — they are allowed to complete
-            // since their pixels may still be useful for cache warming.
-            // Only queued (not yet started) items are culled.
+            // Cancel queued items whose keys are not in the interest set.
+            // Running items remain protected by the no-flash rule during normal
+            // viewport changes. A layer disable can opt into running
+            // cancellation because those pixels no longer have a consumer.
             //
             // NOTE: Call CancelWorkItem directly instead of removing claimants
             // first. The queued-cancellation callbacks run after this lock and
@@ -407,10 +410,11 @@ public sealed class TileWorkCoordinator : IDisposable
             var toCancel = new List<BackgroundTileCacheKey>();
             foreach (var (key, item) in _items)
             {
-                if (item.State != TileWorkItemState.Queued)
+                if (item.State != TileWorkItemState.Queued
+                    && !(cancelRunningOutsideInterestSet && item.State == TileWorkItemState.Running))
                     continue;
 
-                if (!interestSet.Contains(key) && item.ClaimantCount > 0)
+                if (!interestSet.Contains(key))
                 {
                     toCancel.Add(key);
                 }

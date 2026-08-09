@@ -170,6 +170,74 @@ public class TileWorkCoordinatorTests
     }
 
     [Test]
+    public void PublishInterestSet_CancelsOrphanedQueuedWorkSoReRequestCanStart()
+    {
+        using var coordinator = new TileWorkCoordinator(maxConcurrency: 1);
+        var started = new ManualResetEventSlim(false);
+        var hold = new ManualResetEventSlim(false);
+        var reRequested = new ManualResetEventSlim(false);
+        var claimant = new object();
+        var reRequestClaimant = new object();
+
+        coordinator.Request(Key1, BlockingFactory(started, hold), ClaimantA, CancellationToken.None);
+        Assert.That(started.Wait(TimeSpan.FromSeconds(2)), Is.True);
+
+        coordinator.PublishInterestSet(new ViewportInterestSet(
+            new HashSet<BackgroundTileCacheKey> { Key2 },
+            new HashSet<BackgroundTileCacheKey>(),
+            centerX: 0,
+            centerY: 0,
+            selectedMipLevel: 1,
+            squaredDistanceFromCenter: _ => 0));
+        coordinator.Request(Key2, _ =>
+        {
+            reRequested.Set();
+            return new ValueTask<byte[]>([20]);
+        }, claimant, CancellationToken.None);
+
+        coordinator.RemoveClaimant(Key2, claimant);
+        coordinator.PublishInterestSet(ViewportInterestSet.Empty);
+
+        coordinator.Request(Key2, _ =>
+        {
+            reRequested.Set();
+            return new ValueTask<byte[]>([21]);
+        }, reRequestClaimant, CancellationToken.None);
+
+        hold.Set();
+
+        Assert.That(reRequested.Wait(TimeSpan.FromSeconds(2)), Is.True,
+            "A re-request must not coalesce onto a queued item whose heap entry was removed.");
+    }
+
+    [Test]
+    public void PublishInterestSet_CanCancelRunningWorkOutsideInterestSet()
+    {
+        using var coordinator = new TileWorkCoordinator(maxConcurrency: 1);
+        var started = new ManualResetEventSlim(false);
+        var release = new ManualResetEventSlim(false);
+
+        coordinator.Request(
+            Key1,
+            BlockingFactory(started, release),
+            ClaimantA,
+            CancellationToken.None,
+            onFailed: (_, _) => { });
+        Assert.That(started.Wait(TimeSpan.FromSeconds(2)), Is.True);
+
+        coordinator.PublishInterestSet(
+            ViewportInterestSet.Empty,
+            cancelRunningOutsideInterestSet: true);
+
+        release.Set();
+
+        Assert.That(() => coordinator.GetCounters().ActiveCount,
+            Is.EqualTo(0).After(2, 100),
+            "Explicit layer disable must stop running work outside the empty interest set.");
+        Assert.That(coordinator.GetCounters().CanceledCount, Is.EqualTo(1));
+    }
+
+    [Test]
     public void FailedWork_DisposesReservationExactlyOnce()
     {
         using var coordinator = new TileWorkCoordinator(maxConcurrency: 1);

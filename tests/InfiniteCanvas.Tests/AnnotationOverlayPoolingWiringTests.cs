@@ -14,12 +14,23 @@ public sealed class AnnotationOverlayPoolingWiringTests
         {
             Assert.That(codeBehind, Does.Contain("Dictionary<string, AnnotationOverlayState>"));
             Assert.That(codeBehind, Does.Contain("MaxDetachedAnnotationOverlayStates = 256"));
+            Assert.That(codeBehind, Does.Contain("AnnotationLabelSelector.SelectTopPriority"));
+            Assert.That(codeBehind, Does.Contain("GetDisplayedLabelItems(items)"));
+            Assert.That(codeBehind, Does.Contain("_lastLabelLimit == _annotationDisplayOptions.LabelLimit"));
             Assert.That(codeBehind, Does.Contain("_detachedAnnotationOverlayStates.TryPop"));
             Assert.That(codeBehind, Does.Contain("AreEquivalentAnnotationItems"));
+            Assert.That(codeBehind, Does.Contain("if (!_annotationDisplayOptions.ShowLabels)"));
+            Assert.That(codeBehind, Does.Contain("annotationLayer.Children.Clear();"));
+            Assert.That(codeBehind, Does.Contain("showAnnotationBoxes: _annotationDisplayOptions.ShowBoxes,"));
+            Assert.That(codeBehind, Does.Contain("annotation.Id == _selectedAnnotationId"));
             Assert.That(codeBehind, Does.Contain("CanvasSurface.UnregisterItemVisual(pair.Value.Element);"));
             Assert.That(codeBehind, Does.Contain("if (!state.IsSelected)"));
             Assert.That(codeBehind, Does.Contain("LogAnnotationDiagnostics();"));
             Assert.That(codeBehind, Does.Contain("AnnotationDiag:"));
+            Assert.That(codeBehind, Does.Contain("_lastAnnotationItems = null;"));
+            Assert.That(codeBehind, Does.Contain("new(\"Consolas\")"));
+            Assert.That(codeBehind, Does.Contain("BorderThickness = new Thickness(0)"));
+            Assert.That(codeBehind, Does.Contain("AnnotationLabelLimit"));
         }
     }
 
@@ -39,6 +50,24 @@ public sealed class AnnotationOverlayPoolingWiringTests
             Assert.That(benchmark, Does.Contain("ApartmentState.STA"));
             Assert.That(benchmark, Does.Contain("Children.Add"));
             Assert.That(benchmark, Does.Contain("Children.Remove"));
+        }
+    }
+
+    [Test]
+    public void WindowsBenchmark_ContainsHighCountRasterCases()
+    {
+        var benchmark = File.ReadAllText(Path.Combine(
+            RepositoryRoot,
+            "benchmarks",
+            "InfiniteCanvas.Benchmarks",
+            "AnnotationRasterBenchmarks.Windows.cs"));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(benchmark, Does.Contain("100_000"));
+            Assert.That(benchmark, Does.Contain("1_000_000"));
+            Assert.That(benchmark, Does.Contain("showAnnotationBoxes: true"));
+            Assert.That(benchmark, Does.Contain("showSparseImageTiles: false"));
         }
     }
 

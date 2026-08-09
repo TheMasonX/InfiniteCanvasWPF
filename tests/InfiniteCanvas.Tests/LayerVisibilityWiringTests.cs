@@ -30,11 +30,14 @@ public class LayerVisibilityWiringTests
             Assert.That(MainWindowCodeBehind, Does.Contain("if (!_showTileGrid)"));
             Assert.That(MainWindowCodeBehind, Does.Contain("ShowSparseImageTiles = _showSparseImageTiles"));
             Assert.That(MainWindowCodeBehind, Does.Contain("showSparseImageTiles: _showSparseImageTiles"));
-            Assert.That(MainWindowCodeBehind, Does.Contain("ShowBoxes ? outlineBrush : null"));
+            Assert.That(MainWindowCodeBehind, Does.Contain("showAnnotationBoxes: _annotationDisplayOptions.ShowBoxes"));
             Assert.That(MainWindowCodeBehind, Does.Contain("ShowSparseImageTilesCheckBox.IsChecked = settings.ShowSparseImageTiles"));
             Assert.That(MainWindowCodeBehind, Does.Contain("ShowBackgroundTileLabels = _mainViewModel.TileBackgroundSettings.ShowTileLabels"));
             Assert.That(MainWindowCodeBehind, Does.Contain("var visibleTileKeys = _showBackgroundImages"));
             Assert.That(MainWindowCodeBehind, Does.Contain("if (_showBackgroundImages)"));
+            Assert.That(MainWindowCodeBehind, Does.Contain("cancelRunningOutsideInterestSet: !_showBackgroundImages"));
+            Assert.That(MainWindowCodeBehind, Does.Contain("var residentPayloads = new Dictionary<BackgroundTileCacheKey, BackgroundTilePayload>()"));
+            Assert.That(MainWindowCodeBehind, Does.Contain("residentPayloads[payload.Request.CacheKey] = payload"));
             Assert.That(MainWindowCodeBehind, Does.Contain("_tileCoordinator.CancelAll()"));
             Assert.That(MainWindowCodeBehind, Does.Contain("TryGetBestResident(readoutRequest, out var payload)"));
             Assert.That(MainWindowCodeBehind, Does.Not.Contain("CreateBackgroundTileRequest(0)"));

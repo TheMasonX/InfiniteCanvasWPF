@@ -54,6 +54,42 @@ public class ZeroCopyBitmapFactoryTests
     }
 
     [Test]
+    public void GenerateFrozenBitmap_ComposesAggregateAnnotationBoxes()
+    {
+        var annotation = new SampleAnnotation(
+            "box",
+            "tile",
+            "object",
+            new SpatialBounds(1, 1, 2, 2),
+            new Bgra32Color(20, 40, 200, 255),
+            "Scratch",
+            static () => new Dictionary<string, object>(),
+            0,
+            0,
+            []);
+        using var factory = new ZeroCopyBitmapFactory(8, 8);
+
+        var bitmap = factory.GenerateFrozenBitmap(
+            [],
+            [annotation],
+            new CameraTransform().Capture(),
+            showBackgroundImages: false,
+            showSparseImageTiles: false,
+            showAnnotationBoxes: true,
+            annotationBoxRenderMode: AnnotationBoxRenderMode.Outline);
+        var pixels = new byte[8 * 8 * 4];
+        bitmap.CopyPixels(pixels, 8 * 4, 0);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ReadGray(pixels, 8, 1, 1), Is.EqualTo(20));
+            Assert.That(pixels[((1 * 8) + 1) * 4 + 1], Is.EqualTo(40));
+            Assert.That(pixels[((1 * 8) + 1) * 4 + 2], Is.EqualTo(200));
+            Assert.That(ReadGray(pixels, 8, 0, 0), Is.EqualTo(0));
+        }
+    }
+
+    [Test]
     public void GenerateFrozenBitmap_GeneratesOnlyTilesWithVisiblePixels()
     {
         var tiles = SampleImageGenerator.GenerateSet(2, 64, 32, objectsPerTile: 0, columns: 2, seed: 42);
@@ -100,6 +136,26 @@ public class ZeroCopyBitmapFactoryTests
             [],
             new CameraTransform().Capture(),
             minimumSparseTilePixelSize: 2);
+
+        Assert.That(tile.IsImageGenerated, Is.False);
+    }
+
+    [Test]
+    public void GenerateFrozenBitmap_DoesNotStartSubPixelTileGeneration()
+    {
+        var tile = new SampleImageTile(
+            "sub-pixel-tile",
+            new SpatialBounds(0, 0, 1, 1),
+            64,
+            32,
+            () => Enumerable.Repeat((byte)77, 64 * 32).ToArray(),
+            []);
+        using var factory = new ZeroCopyBitmapFactory(64, 32);
+
+        factory.GenerateFrozenBitmap(
+            [tile],
+            [],
+            new CameraSnapshot(0.5, 0.5, 0, 0));
 
         Assert.That(tile.IsImageGenerated, Is.False);
     }

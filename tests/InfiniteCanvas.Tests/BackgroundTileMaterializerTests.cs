@@ -106,6 +106,29 @@ public class BackgroundTileMaterializerTests
     }
 
     [Test]
+    public void BestResident_SeparatesTileFamiliesAndReleasesEvictedVariants()
+    {
+        var source = new CountingSource();
+        using var coordinator = new TileWorkCoordinator();
+        using var materializer = new BackgroundTileMaterializer(source, coordinator, maxBytes: 40);
+        var tileA0 = CreateRequest("source", "tile-a", 1, mipLevel: 0);
+        var tileA1 = CreateRequest("source", "tile-a", 1, mipLevel: 1);
+        var tileB0 = CreateRequest("source", "tile-b", 1, mipLevel: 0);
+
+        Assert.That(materializer.Request(tileA0, new object(), CancellationToken.None), Is.True);
+        Assert.That(materializer.Request(tileA1, new object(), CancellationToken.None), Is.True);
+        Assert.That(SpinWait.SpinUntil(() => materializer.ResidentCount == 2, TimeSpan.FromSeconds(2)), Is.True);
+        Assert.That(materializer.TryGetBestResident(tileA1, out var fallback), Is.True);
+        Assert.That(fallback.Request.CacheKey.TileId, Is.EqualTo("tile-a"));
+
+        materializer.SetPinnedKeys([tileA1.CacheKey]);
+        Assert.That(materializer.Request(tileB0, new object(), CancellationToken.None), Is.True);
+        Assert.That(SpinWait.SpinUntil(() => materializer.ResidentCount == 2, TimeSpan.FromSeconds(2)), Is.True);
+        Assert.That(materializer.TryGetBestResident(tileA0, out var remaining), Is.True);
+        Assert.That(remaining.Request.CacheKey, Is.EqualTo(tileA1.CacheKey));
+    }
+
+    [Test]
     public void ClaimantCancellation_ReleasesMaterializerReservation()
     {
         var source = new BlockingSource();

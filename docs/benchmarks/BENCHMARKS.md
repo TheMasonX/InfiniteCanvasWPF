@@ -85,6 +85,21 @@ two-second cadence. The app uses retained annotation visuals in every run.
 `AnnotationDiag` reports overlay update time, equivalent-item fast-path hits,
 state creation, pool reuse, pool size, and visual tree add/remove counts.
 
+Run the aggregate box benchmark with this command:
+
+```powershell
+dotnet run --project benchmarks/InfiniteCanvas.Benchmarks/InfiniteCanvas.Benchmarks.csproj --configuration Release --framework net10.0-windows --no-build -- --filter "*AnnotationRaster*"
+```
+
+`AnnotationRasterBenchmarks` uses a 1920 by 1080 raster, identity camera
+scale, outline boxes, and disabled background plus defect imagery. It measures
+the zero-copy aggregate box layer for 100,000 and 1,000,000 visible boxes.
+The archived 2026-08-08 Release run used two warmup iterations and five measured
+iterations. It averaged 5.523 ms for 100,000 boxes and 45.941 ms for 1,000,000
+boxes on Windows 10 with .NET 10.0.10 and an Intel Core i5-6600K. These values
+measure the box compositor only. They do not prove full application frame rate
+or label throughput.
+
 The app logs diagnostics to
 `%LOCALAPPDATA%\InfiniteCanvas\logs\infinitecanvas-YYYYMMDD.log`.
 

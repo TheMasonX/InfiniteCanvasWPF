@@ -89,7 +89,7 @@ public class ViewportZoomPolicyTests
     [Test]
     public void ComputeWheelDeltas_BothAxesClamped_ChoosesMaxUniformTargetOrFallsBack()
     {
-        // Case: both axes are clamped and requested scale produces uniform target >= minima
+        // Case: both axes share the same floor.
         var deltas1 = ViewportZoomPolicy.ComputeWheelDeltas(
             currentScaleX: 0.5,
             currentScaleY: 0.5,
@@ -103,7 +103,7 @@ public class ViewportZoomPolicyTests
             Assert.That(deltas1.ScaleY, Is.EqualTo(1.2));
         }
 
-        // Case: both clamped but uniform target is below one minimum -> fallback to per-axis minima
+        // Case: the higher floor stays fixed while the lower floor catches up.
         var deltas2 = ViewportZoomPolicy.ComputeWheelDeltas(
             currentScaleX: 0.5,
             currentScaleY: 0.5,
@@ -113,8 +113,34 @@ public class ViewportZoomPolicyTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(Math.Round(deltas2.ScaleX, 3), Is.EqualTo(1.0)); // stays at minX
-            Assert.That(Math.Round(deltas2.ScaleY, 3), Is.EqualTo(1.4)); // raised to minY (0.7 / 0.5)
+            Assert.That(Math.Round(deltas2.ScaleX, 3), Is.EqualTo(1.1));
+            Assert.That(Math.Round(deltas2.ScaleY, 3), Is.EqualTo(1.4));
+        }
+    }
+
+    [Test]
+    public void ComputeWheelDeltas_BothAxesAtDifferentFloors_DoesNotJumpPastOneNotch()
+    {
+        var firstStep = ViewportZoomPolicy.ComputeWheelDeltas(
+            currentScaleX: 0.5,
+            currentScaleY: 0.7,
+            minimumScaleX: 0.5,
+            minimumScaleY: 0.7,
+            requestedScaleDelta: 1.2);
+
+        var recoveredStep = ViewportZoomPolicy.ComputeWheelDeltas(
+            currentScaleX: 0.6,
+            currentScaleY: 0.7,
+            minimumScaleX: 0.5,
+            minimumScaleY: 0.7,
+            requestedScaleDelta: 1.2);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(firstStep.ScaleX, Is.EqualTo(1.2));
+            Assert.That(firstStep.ScaleY, Is.EqualTo(1));
+            Assert.That(recoveredStep.ScaleX, Is.EqualTo(1.2));
+            Assert.That(recoveredStep.ScaleY, Is.EqualTo(0.6 / 0.7 * 1.2).Within(0.0000001));
         }
     }
 }

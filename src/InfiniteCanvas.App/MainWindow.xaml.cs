@@ -50,6 +50,10 @@ public partial class MainWindow : Window, ICanvasSceneSource
     private CameraSnapshot? _lastAnnotationCamera;
     private AnnotationDisplayOptions? _lastAnnotationDisplayOptions;
     private string? _lastAnnotationSelectionId;
+    private IReadOnlyList<ICanvasItem>? _lastLabelItems;
+    private IReadOnlyList<ICanvasItem>? _lastDisplayedLabelItems;
+    private string? _lastLabelSelectionId;
+    private int _lastLabelLimit;
     private int _annotationUpdateVersion;
     private long _annotationUpdateCount;
     private long _annotationFastPathCount;
@@ -63,8 +67,8 @@ public partial class MainWindow : Window, ICanvasSceneSource
     private long _annotationElementRemoveCount;
     private long _annotationLabelAddCount;
     private long _annotationLabelRemoveCount;
-    private static readonly SolidColorBrush AnnotationLabelBackgroundBrush = CreateFrozenBrush(Color.FromArgb(180, 16, 22, 28));
-    private static readonly FontFamily AnnotationLabelFont = new("Cascadia Mono");
+    private static readonly SolidColorBrush AnnotationLabelBackgroundBrush = CreateFrozenBrush(Color.FromArgb(150, 16, 22, 28));
+    private static readonly FontFamily AnnotationLabelFont = new("Consolas");
     private Point? _hoverPointerPosition;
     private string? _selectedAnnotationId;
     private AnnotationDisplayOptions _annotationDisplayOptions = AnnotationDisplayOptions.Default;
@@ -336,6 +340,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         DisplayModeComboBox.SelectedIndex = settings.AnnotationDisplayMode;
         OutlineThicknessSlider.Value = settings.OutlineThickness;
         LabelSizeSlider.Value = settings.LabelSize;
+        LabelLimitSlider.Value = settings.AnnotationLabelLimit;
         LabelDisplayComboBox.SelectedIndex = settings.LabelDisplay;
         ShowLabelsCheckBox.IsChecked = settings.ShowLabels;
         ShowBoxesCheckBox.IsChecked = settings.ShowBoxes;
@@ -350,7 +355,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         _mainViewModel.ApplySettings(settings);
         // The canvas owns the raster Image element; the host drives its
         // visibility from the layer-visibility settings (ICW-315).
-        CanvasSurface.RasterVisible = _showBackgroundImages || _showImageTiles || _showSparseImageTiles;
+        UpdateRasterVisibility();
     }
 
     private async Task RegenerateSceneAsync(bool fitToWidth)
@@ -581,7 +586,8 @@ public partial class MainWindow : Window, ICanvasSceneSource
             centerX,
             centerY,
             mipLevel,
-            squaredDistanceFromCenter));
+            squaredDistanceFromCenter),
+            cancelRunningOutsideInterestSet: !_showBackgroundImages);
         _backgroundTileMaterializer.SetPinnedKeys(visibleTileKeys);
 
         var frameTileToken = _frameTileCts!.Token;
@@ -626,7 +632,10 @@ public partial class MainWindow : Window, ICanvasSceneSource
                 residentPayloads,
                 minimumSparseTilePixelSize: _minimumSparseTilePixelSize,
                 showBackgroundImages: _showBackgroundImages,
-                showSparseImageTiles: _showSparseImageTiles);
+                showSparseImageTiles: _showSparseImageTiles,
+                showAnnotationBoxes: _annotationDisplayOptions.ShowBoxes,
+                annotationBoxRenderMode: ToAnnotationBoxRenderMode(_annotationDisplayOptions.Mode),
+                annotationOutlineThickness: _annotationDisplayOptions.OutlineThickness);
             return (Bitmap: bitmap, VisibleItems: visibleItems, VisibleTiles: visibleTiles, ResidentPayloads: residentPayloads);
         }, cancellationToken);
 
@@ -879,6 +888,14 @@ public partial class MainWindow : Window, ICanvasSceneSource
         var annotationLayer = CanvasSurface.GetOverlayHost().AnnotationLayer!;
         _annotationUpdateCount++;
 
+        if (!_annotationDisplayOptions.ShowLabels)
+        {
+            ClearAnnotationOverlay(annotationLayer);
+            return;
+        }
+
+        var displayedLabelItems = GetDisplayedLabelItems(items);
+
         // CanvasControl clears tooltip registrations before each publication.
         // Re-register retained visuals without touching their WPF structure
         // when the annotation inputs are unchanged.
@@ -898,7 +915,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
         var updateVersion = unchecked(++_annotationUpdateVersion);
 
-        foreach (var item in items)
+        foreach (var item in displayedLabelItems)
         {
             // The host composes app-specific visuals. ICW-314 moves selection
             // and tooltip ownership into the canvas against the item contract.
@@ -937,8 +954,8 @@ public partial class MainWindow : Window, ICanvasSceneSource
             state.Element.Tag = annotation;
             state.Element.Width = width;
             state.Element.Height = height;
-            state.Outline.Stroke = _annotationDisplayOptions.ShowBoxes ? outlineBrush : null;
-            state.Outline.Fill = _annotationDisplayOptions.ShowBoxes ? fillBrush : null;
+            state.Outline.Stroke = annotation.Id == _selectedAnnotationId ? outlineBrush : null;
+            state.Outline.Fill = null;
             state.Outline.StrokeThickness = _annotationDisplayOptions.OutlineThickness;
             if (!ReferenceEquals(state.Annotation, annotation))
             {
@@ -964,7 +981,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
                     state,
                     annotation,
                     topLeft,
-                    outlineBrush,
                     _annotationDisplayOptions.LabelSize,
                     _annotationDisplayOptions.LabelDisplay);
                 if (labelPanel.Parent != annotationLayer)
@@ -1048,6 +1064,77 @@ public partial class MainWindow : Window, ICanvasSceneSource
         _lastAnnotationSelectionId = _selectedAnnotationId;
     }
 
+    private IReadOnlyList<ICanvasItem> GetDisplayedLabelItems(IReadOnlyList<ICanvasItem> items)
+    {
+        if (items.Count <= _annotationDisplayOptions.LabelLimit)
+        {
+            return items;
+        }
+
+        if (_lastLabelItems is not null
+            && AreEquivalentAnnotationItems(_lastLabelItems, items)
+            && _lastLabelSelectionId == _selectedAnnotationId
+            && _lastLabelLimit == _annotationDisplayOptions.LabelLimit)
+        {
+            return _lastDisplayedLabelItems!;
+        }
+
+        var displayed = AnnotationLabelSelector.SelectTopPriority(
+            items,
+            _annotationDisplayOptions.LabelLimit,
+            _selectedAnnotationId);
+        _lastLabelItems = items;
+        _lastDisplayedLabelItems = displayed;
+        _lastLabelSelectionId = _selectedAnnotationId;
+        _lastLabelLimit = _annotationDisplayOptions.LabelLimit;
+        return displayed;
+    }
+
+    private static AnnotationBoxRenderMode ToAnnotationBoxRenderMode(AnnotationDisplayMode mode)
+    {
+        return mode switch
+        {
+            AnnotationDisplayMode.Fill => AnnotationBoxRenderMode.Fill,
+            AnnotationDisplayMode.OutlineAndFill => AnnotationBoxRenderMode.OutlineAndFill,
+            _ => AnnotationBoxRenderMode.Outline
+        };
+    }
+
+    private void ClearAnnotationOverlay(Canvas annotationLayer)
+    {
+        _lastAnnotationItems = null;
+        _lastAnnotationCamera = null;
+        _lastAnnotationDisplayOptions = null;
+        _lastAnnotationSelectionId = null;
+
+        if (_annotationOverlayStates.Count == 0 && annotationLayer.Children.Count == 0)
+        {
+            return;
+        }
+
+        annotationLayer.Children.Clear();
+        foreach (var state in _annotationOverlayStates.Values)
+        {
+            if (state.IsSelected)
+            {
+                _selectionOutlineAnimator.Clear(state.Outline);
+            }
+
+            state.PrepareForPool();
+            if (_detachedAnnotationOverlayStates.Count < MaxDetachedAnnotationOverlayStates)
+            {
+                _detachedAnnotationOverlayStates.Push(state);
+                _annotationPoolReturnCount++;
+            }
+            else
+            {
+                _annotationPoolDropCount++;
+            }
+        }
+
+        _annotationOverlayStates.Clear();
+    }
+
     private static bool AreEquivalentAnnotationItems(
         IReadOnlyList<ICanvasItem>? previous,
         IReadOnlyList<ICanvasItem> current)
@@ -1100,7 +1187,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
         AnnotationOverlayState state,
         SampleAnnotation annotation,
         ScreenPoint topLeft,
-        SolidColorBrush outlineBrush,
         double labelSize,
         AnnotationLabelDisplay labelDisplay)
     {
@@ -1110,13 +1196,20 @@ public partial class MainWindow : Window, ICanvasSceneSource
             {
                 Foreground = Brushes.White,
                 FontFamily = AnnotationLabelFont,
-                FontWeight = FontWeights.SemiBold,
-                TextAlignment = TextAlignment.Left
+                FontWeight = FontWeights.Normal,
+                TextAlignment = TextAlignment.Left,
+                Effect = new System.Windows.Media.Effects.DropShadowEffect
+                {
+                    Color = Colors.Black,
+                    BlurRadius = 1,
+                    ShadowDepth = 0,
+                    Opacity = 0.85
+                }
             };
             state.LabelPanel = new Border
             {
                 Background = AnnotationLabelBackgroundBrush,
-                BorderThickness = new Thickness(1),
+                BorderThickness = new Thickness(0),
                 Padding = new Thickness(4, 1, 4, 1),
                 Child = state.LabelText
             };
@@ -1126,10 +1219,9 @@ public partial class MainWindow : Window, ICanvasSceneSource
             ? annotation.ObjectId
             : annotation.Classification;
         state.LabelText.FontSize = labelSize;
-        state.LabelPanel.BorderBrush = outlineBrush;
         var labelPanel = state.LabelPanel;
         Canvas.SetLeft(labelPanel, topLeft.X);
-        Canvas.SetTop(labelPanel, topLeft.Y - 22);
+        Canvas.SetTop(labelPanel, topLeft.Y - labelSize - 8);
         return labelPanel;
     }
 
@@ -1237,7 +1329,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         {
             _tileCoordinator.CancelAll();
         }
-        CanvasSurface.RasterVisible = _showBackgroundImages || _showImageTiles || _showSparseImageTiles;
+        UpdateRasterVisibility();
         await RequestRenderAsync();
     }
 
@@ -1259,7 +1351,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         _showImageTiles = ShowImageTilesCheckBox.IsChecked ?? true;
             _displayRevision++;
             _annotationLayerRevision++;
-        CanvasSurface.RasterVisible = _showBackgroundImages || _showImageTiles || _showSparseImageTiles;
+        UpdateRasterVisibility();
         await RequestRenderAsync();
     }
 
@@ -1281,7 +1373,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         _showSparseImageTiles = ShowSparseImageTilesCheckBox.IsChecked ?? true;
             _displayRevision++;
             _defectLayerRevision++;
-        CanvasSurface.RasterVisible = _showBackgroundImages || _showImageTiles || _showSparseImageTiles;
+        UpdateRasterVisibility();
         await RequestRenderAsync();
     }
 
@@ -1554,6 +1646,25 @@ public partial class MainWindow : Window, ICanvasSceneSource
         await RequestRenderAsync();
     }
 
+    private void OnAnnotationLabelLimitChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        SafeAsyncEventHandler.Handle(
+            () => OnAnnotationLabelLimitChangedAsync(),
+            ReportAsyncEventFailure,
+            "annotation label limit update");
+    }
+
+    private async Task OnAnnotationLabelLimitChangedAsync()
+    {
+        if (!IsLoaded)
+        {
+            return;
+        }
+
+        ApplyDisplayOptionsFromUi();
+        await RequestRenderAsync();
+    }
+
     private void OnLabelDisplaySelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         SafeAsyncEventHandler.Handle(
@@ -1645,6 +1756,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
             selectedMode,
             Math.Round(OutlineThicknessSlider.Value, 2),
             Math.Round(LabelSizeSlider.Value, 2),
+            Math.Clamp((int)Math.Round(LabelLimitSlider.Value), 1, CanvasUserSettings.MaxAnnotationLabelLimit),
             LabelDisplayComboBox.SelectedIndex == 1 ? AnnotationLabelDisplay.Id : AnnotationLabelDisplay.Class,
             ShowLabelsCheckBox.IsChecked ?? true,
             ShowBoxesCheckBox.IsChecked ?? true);
@@ -1654,6 +1766,16 @@ public partial class MainWindow : Window, ICanvasSceneSource
                 _displayRevision++;
                 _annotationLayerRevision++;
             }
+
+        UpdateRasterVisibility();
+    }
+
+    private void UpdateRasterVisibility()
+    {
+        CanvasSurface.RasterVisible = _showBackgroundImages
+            || _showImageTiles
+            || _showSparseImageTiles
+            || _annotationDisplayOptions.ShowBoxes;
     }
 
     private void OnRegenerateClicked(object sender, RoutedEventArgs e)
@@ -1917,6 +2039,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
             AnnotationDisplayMode = DisplayModeComboBox.SelectedIndex,
             OutlineThickness = OutlineThicknessSlider.Value,
             LabelSize = LabelSizeSlider.Value,
+            AnnotationLabelLimit = (int)Math.Round(LabelLimitSlider.Value),
             LabelDisplay = LabelDisplayComboBox.SelectedIndex,
             ShowLabels = ShowLabelsCheckBox.IsChecked ?? true,
             ShowBoxes = ShowBoxesCheckBox.IsChecked ?? true,
@@ -2022,6 +2145,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         AnnotationDisplayMode Mode,
         double OutlineThickness,
         double LabelSize,
+        int LabelLimit,
         AnnotationLabelDisplay LabelDisplay,
         bool ShowLabels,
         bool ShowBoxes)
@@ -2029,7 +2153,8 @@ public partial class MainWindow : Window, ICanvasSceneSource
         public static AnnotationDisplayOptions Default { get; } = new(
             AnnotationDisplayMode.Outline,
             2,
-                8.5,
+            8.5,
+            CanvasUserSettings.DefaultAnnotationLabelLimit,
                 AnnotationLabelDisplay.Class,
             true,
             true);

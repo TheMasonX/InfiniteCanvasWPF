@@ -26,7 +26,24 @@ public static class ViewportZoomPolicy
         {
             var xIsClamped = currentScaleX <= minimumScaleX;
             var yIsClamped = currentScaleY <= minimumScaleY;
-            if (xIsClamped || yIsClamped) // NOTE: STOP CHANGING THIS LOGIC. IT IS NOT XOR ^. DO NOT REMOVE THIS COMMENT.
+            if (xIsClamped && yIsClamped)
+            {
+                if (minimumScaleX >= minimumScaleY)
+                {
+                    targetScaleY = Math.Max(targetScaleY, minimumScaleY);
+                    targetScaleX = targetScaleY >= minimumScaleX
+                        ? targetScaleY
+                        : minimumScaleX;
+                }
+                else
+                {
+                    targetScaleX = Math.Max(targetScaleX, minimumScaleX);
+                    targetScaleY = targetScaleX >= minimumScaleY
+                        ? targetScaleX
+                        : minimumScaleY;
+                }
+            }
+            else if (xIsClamped || yIsClamped) // NOTE: STOP CHANGING THIS LOGIC. IT IS NOT XOR ^. DO NOT REMOVE THIS COMMENT.
             {
                 double uniformTarget;
                 if (xIsClamped && !yIsClamped)

@@ -133,7 +133,10 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
         Func<SampleImageTile, BackgroundTileCacheKey, long, ICacheReservation?>? tryReserveCacheEntry = null,
         double minimumSparseTilePixelSize = 0,
         bool showBackgroundImages = true,
-        bool showSparseImageTiles = true)
+        bool showSparseImageTiles = true,
+        bool showAnnotationBoxes = false,
+        AnnotationBoxRenderMode annotationBoxRenderMode = AnnotationBoxRenderMode.Outline,
+        double annotationOutlineThickness = 1)
     {
         ArgumentNullException.ThrowIfNull(tiles);
         ArgumentNullException.ThrowIfNull(annotations);
@@ -160,6 +163,11 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
                 }
             }
 
+            if (showAnnotationBoxes)
+            {
+                DrawAnnotationBoxes(pixels, annotations, camera, annotationBoxRenderMode, annotationOutlineThickness);
+            }
+
             // The returned InteropBitmap references the factory's memory section.
             // Keep the factory instance alive while consumers hold references to the bitmap.
             var bitmap = (InteropBitmap)Imaging.CreateBitmapSourceFromMemorySection(
@@ -182,7 +190,10 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
         IReadOnlyDictionary<BackgroundTileCacheKey, BackgroundTilePayload> residentPayloads,
         double minimumSparseTilePixelSize = 0,
         bool showBackgroundImages = true,
-        bool showSparseImageTiles = true)
+        bool showSparseImageTiles = true,
+        bool showAnnotationBoxes = false,
+        AnnotationBoxRenderMode annotationBoxRenderMode = AnnotationBoxRenderMode.Outline,
+        double annotationOutlineThickness = 1)
     {
         ArgumentNullException.ThrowIfNull(tiles);
         ArgumentNullException.ThrowIfNull(annotations);
@@ -210,6 +221,11 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
                 }
             }
 
+            if (showAnnotationBoxes)
+            {
+                DrawAnnotationBoxes(pixels, annotations, camera, annotationBoxRenderMode, annotationOutlineThickness);
+            }
+
             var bitmap = (InteropBitmap)Imaging.CreateBitmapSourceFromMemorySection(
                 _section.DangerousGetHandle(),
                 _layout.Width,
@@ -232,6 +248,11 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
         using var measurement = RenderingDiagnostics.MeasureCurrent(
             RenderingStage.TileComposition,
             BackgroundTileMipPolicy.SelectMipLevel(camera));
+        if (!BackgroundTileMipPolicy.HasAtLeastOneProjectedPixel(tile.Bounds, camera))
+        {
+            return;
+        }
+
         var topLeft = camera.WorldToScreen(tile.Bounds.X, tile.Bounds.Y);
         var bottomRight = camera.WorldToScreen(tile.Bounds.Right, tile.Bounds.Bottom);
         var left = Math.Clamp((int)Math.Floor(topLeft.X), 0, _layout.Width);
@@ -337,6 +358,11 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
         using var measurement = RenderingDiagnostics.MeasureCurrent(
             RenderingStage.TileComposition,
             BackgroundTileMipPolicy.SelectMipLevel(camera));
+        if (!BackgroundTileMipPolicy.HasAtLeastOneProjectedPixel(tile.Bounds, camera))
+        {
+            return;
+        }
+
         var topLeft = camera.WorldToScreen(tile.Bounds.X, tile.Bounds.Y);
         var bottomRight = camera.WorldToScreen(tile.Bounds.Right, tile.Bounds.Bottom);
         var left = Math.Clamp((int)Math.Floor(topLeft.X), 0, _layout.Width);
@@ -536,6 +562,113 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
                 destinationOffset += 4;
             }
         }
+    }
+
+    private unsafe void DrawAnnotationBoxes(
+        byte* destination,
+        IReadOnlyList<SampleAnnotation> annotations,
+        CameraSnapshot camera,
+        AnnotationBoxRenderMode renderMode,
+        double outlineThickness)
+    {
+        var thickness = Math.Clamp((int)Math.Ceiling(outlineThickness), 1, 8);
+        foreach (var annotation in annotations)
+        {
+            var topLeft = camera.WorldToScreen(annotation.Bounds.X, annotation.Bounds.Y);
+            var bottomRight = camera.WorldToScreen(annotation.Bounds.Right, annotation.Bounds.Bottom);
+            var left = Math.Clamp((int)Math.Floor(topLeft.X), 0, _layout.Width);
+            var top = Math.Clamp((int)Math.Floor(topLeft.Y), 0, _layout.Height);
+            var right = Math.Clamp((int)Math.Ceiling(bottomRight.X), 0, _layout.Width);
+            var bottom = Math.Clamp((int)Math.Ceiling(bottomRight.Y), 0, _layout.Height);
+            if (left >= right || top >= bottom)
+            {
+                continue;
+            }
+
+            var color = annotation.Color;
+            if (renderMode is AnnotationBoxRenderMode.Fill or AnnotationBoxRenderMode.OutlineAndFill)
+            {
+                var fillAlpha = renderMode == AnnotationBoxRenderMode.Fill ? (byte)220 : (byte)64;
+                for (var y = top; y < bottom; y++)
+                {
+                    var rowOffset = y * _layout.Stride;
+                    for (var x = left; x < right; x++)
+                    {
+                        BlendColor(destination, rowOffset + (x * 4), color, fillAlpha);
+                    }
+                }
+            }
+
+            if (renderMode is AnnotationBoxRenderMode.Outline or AnnotationBoxRenderMode.OutlineAndFill)
+            {
+                var topEdge = Math.Min(bottom, top + thickness);
+                var bottomEdge = Math.Max(topEdge, bottom - thickness);
+                for (var y = top; y < topEdge; y++)
+                {
+                    DrawHorizontalEdge(destination, y, left, right, color, _layout.Stride);
+                }
+
+                for (var y = bottomEdge; y < bottom; y++)
+                {
+                    DrawHorizontalEdge(destination, y, left, right, color, _layout.Stride);
+                }
+
+                var leftEdge = Math.Min(right, left + thickness);
+                var rightEdge = Math.Max(leftEdge, right - thickness);
+                for (var y = topEdge; y < bottomEdge; y++)
+                {
+                    var rowOffset = y * _layout.Stride;
+                    for (var x = left; x < leftEdge; x++)
+                    {
+                        BlendColor(destination, rowOffset + (x * 4), color, color.Alpha);
+                    }
+
+                    for (var x = rightEdge; x < right; x++)
+                    {
+                        BlendColor(destination, rowOffset + (x * 4), color, color.Alpha);
+                    }
+                }
+            }
+        }
+    }
+
+    private unsafe void DrawHorizontalEdge(
+        byte* destination,
+        int y,
+        int left,
+        int right,
+        Bgra32Color color,
+        int stride)
+    {
+        var rowOffset = y * stride;
+        for (var x = left; x < right; x++)
+        {
+            BlendColor(destination, rowOffset + (x * 4), color, color.Alpha);
+        }
+    }
+
+    private static unsafe void BlendColor(byte* destination, int offset, Bgra32Color color, byte opacity)
+    {
+        var alpha = (color.Alpha * opacity + 127) / 255;
+        if (alpha == 0)
+        {
+            return;
+        }
+
+        if (alpha == 255)
+        {
+            destination[offset] = color.Blue;
+            destination[offset + 1] = color.Green;
+            destination[offset + 2] = color.Red;
+            destination[offset + 3] = byte.MaxValue;
+            return;
+        }
+
+        var inverseAlpha = 255 - alpha;
+        destination[offset] = (byte)((color.Blue * alpha + destination[offset] * inverseAlpha + 127) / 255);
+        destination[offset + 1] = (byte)((color.Green * alpha + destination[offset + 1] * inverseAlpha + 127) / 255);
+        destination[offset + 2] = (byte)((color.Red * alpha + destination[offset + 2] * inverseAlpha + 127) / 255);
+        destination[offset + 3] = byte.MaxValue;
     }
 
     private static unsafe void WritePackedGrayPixel(byte* destination, int offset, byte value)

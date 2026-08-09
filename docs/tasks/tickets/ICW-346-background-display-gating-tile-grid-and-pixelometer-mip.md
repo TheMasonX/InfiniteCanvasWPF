@@ -3,7 +3,7 @@ id: ICW-346-background-display-gating-tile-grid-and-pixelometer-mip
 author: Copilot
 key: ICW-346
 title: Gate hidden background work and expose selected tile mip state
-status: Done
+status: In Review
 type: Bug
 priority: P1
 tags:

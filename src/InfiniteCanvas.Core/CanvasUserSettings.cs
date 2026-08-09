@@ -29,6 +29,10 @@ public sealed record CanvasUserSettings
 
     public const double LegacyDefaultMinimumSparseTilePixelSize = 96;
 
+    public const int DefaultAnnotationLabelLimit = 512;
+
+    public const int MaxAnnotationLabelLimit = 4096;
+
     public int Version { get; init; } = CurrentVersion;
 
     public int TileColumns { get; init; } = 2;
@@ -50,6 +54,8 @@ public sealed record CanvasUserSettings
     public double LabelSize { get; init; } = 8.5;
 
     public int LabelDisplay { get; init; }
+
+    public int AnnotationLabelLimit { get; init; } = DefaultAnnotationLabelLimit;
 
     public bool ShowLabels { get; init; } = true;
 
@@ -96,6 +102,9 @@ public sealed record CanvasUserSettings
     public static bool ValidateMinimumSparseTilePixelSize(double value) =>
         double.IsFinite(value) && value is >= 0 and <= 4096;
 
+    public static bool ValidateAnnotationLabelLimit(int value) =>
+        value is >= 1 and <= MaxAnnotationLabelLimit;
+
     public bool IsValid =>
         Version == CurrentVersion
         && ValidateTileColumns(TileColumns)
@@ -108,6 +117,7 @@ public sealed record CanvasUserSettings
         && OutlineThickness is >= 1 and <= 6
         && LabelSize is >= 8 and <= 20
         && LabelDisplay is >= 0 and <= 1
+        && ValidateAnnotationLabelLimit(AnnotationLabelLimit)
         && BackgroundCircleCount is >= 0 and <= 8
         && BackgroundNoiseScale is >= 0.01 and <= 8
         && BackgroundNoiseOctaves is >= 1 and <= 12

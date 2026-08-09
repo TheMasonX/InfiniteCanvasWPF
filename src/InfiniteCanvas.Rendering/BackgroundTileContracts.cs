@@ -204,6 +204,21 @@ public static class BackgroundTileMipPolicy
         var level = (int)Math.Floor(Math.Log2(1.0 / bindingScale));
         return Math.Clamp(level, 0, clampedMax);
     }
+
+    public static bool HasAtLeastOneProjectedPixel(SpatialBounds bounds, CameraSnapshot camera)
+    {
+        if (!double.IsFinite(camera.ScaleX)
+            || !double.IsFinite(camera.ScaleY)
+            || !double.IsFinite(bounds.Width)
+            || !double.IsFinite(bounds.Height))
+        {
+            return false;
+        }
+
+        var projectedWidth = Math.Abs(bounds.Width * camera.ScaleX);
+        var projectedHeight = Math.Abs(bounds.Height * camera.ScaleY);
+        return projectedWidth >= 1 || projectedHeight >= 1;
+    }
 }
 
 /// <summary>

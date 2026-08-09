@@ -22,6 +22,7 @@ public class CanvasUserSettingsTests
             OutlineThickness = 3.5,
             LabelSize = 9,
             LabelDisplay = 1,
+            AnnotationLabelLimit = 1024,
             ShowLabels = false,
             ShowBoxes = false,
             ShowTileGrid = false,
@@ -153,6 +154,21 @@ public class CanvasUserSettingsTests
             Assert.That(CanvasUserSettings.ValidateMinimumSparseTilePixelSize(double.NaN), Is.False);
             Assert.That(CanvasUserSettings.ValidateMinimumSparseTilePixelSize(double.PositiveInfinity), Is.False);
             Assert.That(CanvasUserSettings.ValidateMinimumSparseTilePixelSize(4096), Is.True);
+        }
+    }
+
+    [Test]
+    public void AnnotationLabelLimit_UsesConfiguredDefaultAndBounds()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(new CanvasUserSettings().AnnotationLabelLimit, Is.EqualTo(512));
+            Assert.That(CanvasUserSettings.DefaultAnnotationLabelLimit, Is.EqualTo(512));
+            Assert.That(CanvasUserSettings.MaxAnnotationLabelLimit, Is.EqualTo(4096));
+            Assert.That(CanvasUserSettings.ValidateAnnotationLabelLimit(1), Is.True);
+            Assert.That(CanvasUserSettings.ValidateAnnotationLabelLimit(4096), Is.True);
+            Assert.That(CanvasUserSettings.ValidateAnnotationLabelLimit(0), Is.False);
+            Assert.That(CanvasUserSettings.ValidateAnnotationLabelLimit(4097), Is.False);
         }
     }
 
