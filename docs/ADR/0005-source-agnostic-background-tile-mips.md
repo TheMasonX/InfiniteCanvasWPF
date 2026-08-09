@@ -25,7 +25,7 @@ Introduce source-neutral background-tile contracts in `InfiniteCanvas.Rendering`
   association, generation delegate, bitmap, or external-client type. Annotation ownership remains
   separate from the background-raster contract.
 - `BackgroundTileRequest` identifies a descriptor and requested canonical mip level. Mip level zero
-  is native resolution. Levels one through seven use `max(1, ceil(nativeDimension / 2^L))` for each
+  is native resolution. Levels one through eight use `max(1, ceil(nativeDimension / 2^L))` for each
   dimension. The descriptor revision and mip level form a `BackgroundTileCacheKey`; an ID alone is
   not globally safe once external sources and refreshes exist.
 - `BackgroundTilePayload` transfers an immutable-by-contract Gray8 buffer, canonical width and
@@ -41,12 +41,15 @@ Introduce source-neutral background-tile contracts in `InfiniteCanvas.Rendering`
   frames.
 
 Keep mip choice a deterministic pure policy that maps the captured camera snapshot and descriptor
-dimensions to the coarsest mip whose canonical texel density remains at or above one texel per
-screen pixel on both axes. For non-uniform scale, the larger camera scale is the binding axis because
-it has the highest texel density. The policy clamps to levels zero through seven and is evaluated
-once per visible tile before rasterization. The materializer/cache receives that request; the
+dimensions to a canonical mip. For non-uniform scale, the policy clamps each per-axis LOD at mip
+zero, then averages the values. This reduces source work relative to the zoomed-in-axis choice
+while remaining finer than the zoomed-out-axis upper bound.
+The policy clamps to levels zero through eight and is evaluated once per visible tile before
+rasterization. The materializer/cache receives that request; the
 renderer only receives an already-resident payload or the descriptor placeholder and samples using
-the payload's validated dimensions. It neither selects a mip nor invokes an asynchronous source.
+the payload's validated dimensions. It uses bilinear interpolation when the resident payload uses a
+mip level above zero. It preserves exact mip-zero sampling. It neither selects a mip nor invokes an
+asynchronous source.
 
 The synthetic source derives every mip from the same deterministic native image definition using a
 deterministic low-pass reduction rule. It must aggregate the covered native texel footprint (box
@@ -90,7 +93,7 @@ Trade-offs:
 ## Implementation Sequence
 
 1. Add the descriptor, cache key, request, payload, source interface, and pure mip-selection policy
-  with core tests for canonical dimensions, the eight-level clamp, non-uniform camera thresholds,
+  with core tests for canonical dimensions, the level-zero-through-eight clamp, non-uniform camera thresholds,
   payload rejection, and source/revision-safe cache keys.
 2. Add a background-tile materializer/cache that coalesces equal requests, preserves non-blocking
   placeholders, pins requested variants, accounts for actual bytes, releases failed reservations,
@@ -103,7 +106,8 @@ Trade-offs:
   an explicit mip-zero materializer request, and migrate renderer sampling to resident payload
   dimensions while preserving placeholders and visible-frame pinning.
 5. Add a narrow Windows raster regression proving a zoomed-out frame samples a coarse payload and a
-  focused benchmark comparing full and coarse materialization, cache residency, and frame timing.
+  bilinear-interpolation regression for a resident coarse payload. Add a focused benchmark comparing
+  full and coarse materialization, cache residency, and frame timing.
 
 ## Follow-ups
 

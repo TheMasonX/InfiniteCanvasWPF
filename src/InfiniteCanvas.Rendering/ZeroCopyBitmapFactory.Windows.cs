@@ -265,6 +265,8 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
         var sourcePixels = hasSourcePixels ? payload!.OwnedPixels : default;
         var sourceWidth = hasSourcePixels ? payload!.Width : 1;
         var sourceHeight = hasSourcePixels ? payload!.Height : 1;
+        var residentMipLevel = payload?.Request.MipLevel ?? 0;
+        var useMipInterpolation = hasSourcePixels && residentMipLevel > 0;
         var maxSourceX = sourceWidth - 1;
         var maxSourceY = sourceHeight - 1;
         var placeholder = tile.PlaceholderValue;
@@ -281,6 +283,31 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
         {
             var rowOffset = y * _layout.Stride;
             var destinationOffset = rowOffset + (left * 4);
+            if (useMipInterpolation)
+            {
+                for (var screenX = left; screenX < right; screenX++)
+                {
+                    var value = GetInterpolatedResidentTilePixelValue(
+                        screenX,
+                        y,
+                        cameraOffsetX,
+                        cameraOffsetY,
+                        cameraScaleX,
+                        cameraScaleY,
+                        tileX,
+                        tileY,
+                        tileWidth,
+                        tileHeight,
+                        sourceWidth,
+                        sourceHeight,
+                        sourcePixels);
+                    WritePackedGrayPixel(destination, destinationOffset, value);
+                    destinationOffset += 4;
+                }
+
+                continue;
+            }
+
             var worldY = (y - cameraOffsetY) / cameraScaleY;
             var sourceY = Math.Clamp(
                 (int)((worldY - tileY) * sourceHeight / tileHeight),
@@ -389,6 +416,7 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
         var tileHeight = tile.Bounds.Height;
         var sourceWidth = sourceDimensions.Width;
         var sourceHeight = sourceDimensions.Height;
+        var useMipInterpolation = hasSourcePixels && residentMipLevel > 0;
         var maxSourceX = sourceWidth - 1;
         var maxSourceY = sourceHeight - 1;
 
@@ -396,6 +424,31 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
         {
             var rowOffset = y * _layout.Stride;
             var destinationOffset = rowOffset + (left * 4);
+            if (useMipInterpolation)
+            {
+                for (var screenX = left; screenX < right; screenX++)
+                {
+                    var value = GetInterpolatedResidentTilePixelValue(
+                        screenX,
+                        y,
+                        cameraOffsetX,
+                        cameraOffsetY,
+                        cameraScaleX,
+                        cameraScaleY,
+                        tileX,
+                        tileY,
+                        tileWidth,
+                        tileHeight,
+                        sourceWidth,
+                        sourceHeight,
+                        sourcePixels);
+                    WritePackedGrayPixel(destination, destinationOffset, value);
+                    destinationOffset += 4;
+                }
+
+                continue;
+            }
+
             var worldY = (y - cameraOffsetY) / cameraScaleY;
             var sourceY = Math.Clamp(
                 (int)((worldY - tileY) * sourceHeight / tileHeight),
@@ -509,6 +562,49 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
             0,
             maxSourceX);
         return sourcePixels.Span[sourceRowOffset + sourceX];
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static byte GetInterpolatedResidentTilePixelValue(
+        int screenX,
+        int screenY,
+        double cameraOffsetX,
+        double cameraOffsetY,
+        double cameraScaleX,
+        double cameraScaleY,
+        double tileX,
+        double tileY,
+        double tileWidth,
+        double tileHeight,
+        int sourceWidth,
+        int sourceHeight,
+        ReadOnlyMemory<byte> sourcePixels)
+    {
+        var sourcePositionX = Math.Clamp(
+            ((((screenX + 0.5) - cameraOffsetX) / cameraScaleX - tileX) * sourceWidth / tileWidth) - 0.5,
+            0.0,
+            sourceWidth - 1.0);
+        var sourcePositionY = Math.Clamp(
+            ((((screenY + 0.5) - cameraOffsetY) / cameraScaleY - tileY) * sourceHeight / tileHeight) - 0.5,
+            0.0,
+            sourceHeight - 1.0);
+        var leftX = (int)sourcePositionX;
+        var topY = (int)sourcePositionY;
+        var rightX = Math.Min(leftX + 1, sourceWidth - 1);
+        var bottomY = Math.Min(topY + 1, sourceHeight - 1);
+        var horizontalFraction = sourcePositionX - leftX;
+        var verticalFraction = sourcePositionY - topY;
+        var pixels = sourcePixels.Span;
+        var topLeft = pixels[(topY * sourceWidth) + leftX];
+        var topRight = pixels[(topY * sourceWidth) + rightX];
+        var bottomLeft = pixels[(bottomY * sourceWidth) + leftX];
+        var bottomRight = pixels[(bottomY * sourceWidth) + rightX];
+        var top = topLeft + ((topRight - topLeft) * horizontalFraction);
+        var bottom = bottomLeft + ((bottomRight - bottomLeft) * horizontalFraction);
+        return (byte)Math.Clamp(
+            (int)Math.Round(top + ((bottom - top) * verticalFraction), MidpointRounding.AwayFromZero),
+            byte.MinValue,
+            byte.MaxValue);
     }
 
     private unsafe void DrawDefectPatch(byte* destination, SampleAnnotation annotation, CameraSnapshot camera)

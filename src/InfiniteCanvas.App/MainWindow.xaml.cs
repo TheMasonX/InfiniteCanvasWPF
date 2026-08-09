@@ -629,7 +629,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
                 minimumSparseTilePixelSize: _minimumSparseTilePixelSize,
                 showBackgroundImages: _showBackgroundImages,
                 showSparseImageTiles: _showSparseImageTiles,
-                showAnnotationBoxes: _annotationDisplayOptions.ShowBoxes && !_annotationDisplayOptions.ShowLabels,
+                showAnnotationBoxes: _annotationDisplayOptions.ShowBoxes,
                 annotationBoxRenderMode: ToAnnotationBoxRenderMode(_annotationDisplayOptions.Mode),
                 annotationOutlineThickness: _annotationDisplayOptions.OutlineThickness);
             return (Bitmap: bitmap, VisibleItems: visibleItems, VisibleTiles: visibleTiles, ResidentPayloads: residentPayloads);
@@ -884,6 +884,12 @@ public partial class MainWindow : Window, ICanvasSceneSource
         var annotationLayer = CanvasSurface.GetOverlayHost().AnnotationLayer!;
         _annotationUpdateCount++;
 
+        if (!_annotationDisplayOptions.ShowLabels)
+        {
+            ClearAnnotationOverlay(annotationLayer);
+            return;
+        }
+
         // CanvasControl clears tooltip registrations before each publication.
         // Re-register retained visuals without touching their WPF structure
         // when the annotation inputs are unchanged.
@@ -903,17 +909,13 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
         var updateVersion = unchecked(++_annotationUpdateVersion);
 
-        var displayedLabelIds = _annotationDisplayOptions.ShowLabels
-            ? AnnotationLabelSelector.SelectTopPriority(
-                    items,
-                    _annotationDisplayOptions.LabelLimit,
-                    _selectedAnnotationId,
-                    CurrentAnnotationLabelProvider)
-                .Select(item => item.Id)
-                .ToHashSet(StringComparer.Ordinal)
-            : new HashSet<string>(StringComparer.Ordinal);
+        var displayedLabelItems = AnnotationLabelSelector.SelectTopPriority(
+            items,
+            _annotationDisplayOptions.LabelLimit,
+            _selectedAnnotationId,
+            CurrentAnnotationLabelProvider);
 
-        foreach (var item in items)
+        foreach (var item in displayedLabelItems)
         {
             // The host composes app-specific visuals. ICW-314 moves selection
             // and tooltip ownership into the canvas against the item contract.
@@ -973,24 +975,16 @@ public partial class MainWindow : Window, ICanvasSceneSource
             Canvas.SetLeft(state.Element, topLeft.X);
             Canvas.SetTop(state.Element, topLeft.Y);
 
-            if (displayedLabelIds.Contains(annotation.Id))
+            var labelPanel = UpdateAnnotationLabel(
+                state,
+                annotation,
+                topLeft,
+                _annotationDisplayOptions.LabelSize,
+                CurrentAnnotationLabelProvider);
+            if (labelPanel.Parent != annotationLayer)
             {
-                var labelPanel = UpdateAnnotationLabel(
-                    state,
-                    annotation,
-                    topLeft,
-                    _annotationDisplayOptions.LabelSize,
-                    CurrentAnnotationLabelProvider);
-                if (labelPanel.Parent != annotationLayer)
-                {
-                    annotationLayer.Children.Add(labelPanel);
-                    _annotationLabelAddCount++;
-                }
-            }
-            else if (state.LabelPanel?.Parent == annotationLayer)
-            {
-                annotationLayer.Children.Remove(state.LabelPanel);
-                _annotationLabelRemoveCount++;
+                annotationLayer.Children.Add(labelPanel);
+                _annotationLabelAddCount++;
             }
 
             if (annotation.Id == _selectedAnnotationId)
@@ -1074,6 +1068,11 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
     private void ClearAnnotationOverlay(Canvas annotationLayer)
     {
+        _lastAnnotationItems = null;
+        _lastAnnotationCamera = null;
+        _lastAnnotationDisplayOptions = null;
+        _lastAnnotationSelectionId = null;
+
         if (_annotationOverlayStates.Count == 0 && annotationLayer.Children.Count == 0)
         {
             return;
@@ -1757,7 +1756,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         CanvasSurface.RasterVisible = _showBackgroundImages
             || _showImageTiles
             || _showSparseImageTiles
-            || (_annotationDisplayOptions.ShowBoxes && !_annotationDisplayOptions.ShowLabels);
+            || _annotationDisplayOptions.ShowBoxes;
     }
 
     private void OnRegenerateClicked(object sender, RoutedEventArgs e)

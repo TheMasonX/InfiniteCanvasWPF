@@ -52,6 +52,7 @@ The app can spend frame time creating, registering, and removing annotation visu
 - Rank the bounded labels by descending `SampleAnnotation.Metrics.Severity`, with a deterministic annotation-ID tie-break.
 - Keep labels additive, anchored above each selected box's top-left corner.
 - Keep all visible defect patches and all visible annotation boxes independent from label selection.
+- Keep aggregate raster boxes enabled when labels are visible. Retain WPF overlay state only for the bounded label set and selected item.
 - Generate the complete initial inspection, including defect pixel payloads, before publishing the scene.
 - Stop and remove stale background work when background imagery is disabled.
 - Skip resident background payload lookup when background imagery is disabled.
@@ -89,7 +90,7 @@ The app can spend frame time creating, registering, and removing annotation visu
 - Command: `dotnet test tests/InfiniteCanvas.Windows.Tests/InfiniteCanvas.Windows.Tests.csproj --configuration Release --no-restore`
 - Command: `dotnet build src/InfiniteCanvas.App/InfiniteCanvas.App.csproj --configuration Release --no-restore`
 - Command: `dotnet run --project benchmarks/InfiniteCanvas.Benchmarks/InfiniteCanvas.Benchmarks.csproj --configuration Release --framework net10.0-windows --no-build -- --filter "*Annotation*"`
-- Result: The focused coordinator, materializer, settings, and overlay wiring tests pass. The full Core suite passes 226/226. The Windows suite passes 40/40. The App Release build passes. Task validation passes with 238 task files validated and 5 legacy files skipped. Whitespace validation passes. The aggregate box benchmark runs on Windows 10, .NET 10.0.10, and an Intel Core i5-6600K at 1920 by 1080 with identity camera scale, outline boxes, and background plus defect imagery disabled. It uses two warmup iterations and five measured iterations. The 100,000 case averages 5.523 ms. The 1,000,000 case averages 45.941 ms. The isolated compositor meets both throughput targets. Full application frame timing and label-heavy mode remain open.
+- Result: The focused coordinator, materializer, settings, and overlay wiring tests pass. The full Core suite passes 228/228. The Windows suite passes 39/39. The App Release build passes. Task validation passes with 239 task files validated and 5 legacy files skipped. Whitespace validation passes. The aggregate box benchmark runs on Windows 10, .NET 10.0.10, and an Intel Core i5-6600K at 1920 by 1080 with identity camera scale, outline boxes, and background plus defect imagery disabled. It uses two warmup iterations and five measured iterations. The current run measures 4.678 ms for 100,000 boxes and 44.535 ms for 1,000,000 boxes, with 584 B allocated. A later label/provider change regressed the path by disabling raster boxes and iterating every visible annotation through WPF overlay state. Recent logs record 132.23 ms average annotation updates and 73,856 created elements. The fix restores raster boxes, keeps the raster visible when boxes are enabled, bounds WPF iteration to the ranked label set, and invalidates the overlay cache when labels are disabled. A matched detached runtime capture remains open.
 
 ## Notes
 
@@ -114,6 +115,8 @@ The label policy has priority-selection, settings, and source-wiring coverage. R
 The latest runtime report exposes a coordinator liveness defect. `PublishInterestSet` can leave a stale queued item in `_items` after `RebuildQueue` drops its heap entry. A later materializer request can then coalesce onto work that cannot start. The label path has a separate cache invalidation defect because clearing the overlay leaves the previous fast-path identity populated.
 
 The extreme zoom-out guard rejects background tiles that project below one pixel on both axes. Focused projection and Windows compositor regressions cover the rule. The guard does not reduce the visible defect or annotation box inputs.
+
+The current regression is localized to the label/provider integration. The fast predecessor kept raster boxes enabled and iterated only the ranked label set. The corrective change restores that ownership split while preserving provider-based label text and priority.
 
 ## Related Tasks
 

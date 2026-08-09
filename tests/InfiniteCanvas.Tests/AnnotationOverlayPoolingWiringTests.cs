@@ -19,11 +19,13 @@ public sealed class AnnotationOverlayPoolingWiringTests
             Assert.That(codeBehind, Does.Contain("_annotationDisplayOptions.LabelLimit"));
             Assert.That(codeBehind, Does.Contain("_detachedAnnotationOverlayStates.TryPop"));
             Assert.That(codeBehind, Does.Contain("AreEquivalentAnnotationItems"));
-            Assert.That(codeBehind, Does.Contain("var displayedLabelIds = _annotationDisplayOptions.ShowLabels"));
-            Assert.That(codeBehind, Does.Contain("foreach (var item in items)"));
-            Assert.That(codeBehind, Does.Contain("displayedLabelIds.Contains(annotation.Id)"));
+            Assert.That(codeBehind, Does.Contain("if (!_annotationDisplayOptions.ShowLabels)"));
+            Assert.That(codeBehind, Does.Contain("var displayedLabelItems = AnnotationLabelSelector.SelectTopPriority"));
+            Assert.That(codeBehind, Does.Contain("foreach (var item in displayedLabelItems)"));
             Assert.That(codeBehind, Does.Contain("annotationLayer.Children.Clear();"));
-            Assert.That(codeBehind, Does.Contain("showAnnotationBoxes: _annotationDisplayOptions.ShowBoxes && !_annotationDisplayOptions.ShowLabels,"));
+            Assert.That(codeBehind, Does.Contain("_lastAnnotationItems = null;"));
+            Assert.That(codeBehind, Does.Contain("showAnnotationBoxes: _annotationDisplayOptions.ShowBoxes,"));
+            Assert.That(codeBehind, Does.Contain("|| _annotationDisplayOptions.ShowBoxes;"));
             Assert.That(codeBehind, Does.Contain("annotation.Id == _selectedAnnotationId"));
             Assert.That(codeBehind, Does.Contain("CanvasSurface.UnregisterItemVisual(pair.Value.Element);"));
             Assert.That(codeBehind, Does.Contain("if (!state.IsSelected)"));

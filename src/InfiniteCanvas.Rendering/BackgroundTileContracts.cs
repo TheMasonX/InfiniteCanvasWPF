@@ -164,7 +164,7 @@ public interface IBackgroundTileSource
 
 public static class BackgroundTileMipPolicy
 {
-    public const int MaxMipLevel = 7;
+    public const int MaxMipLevel = 8;
 
     public static (int Width, int Height) GetDimensions(int nativeWidth, int nativeHeight, int mipLevel)
     {
@@ -198,10 +198,11 @@ public static class BackgroundTileMipPolicy
         }
 
         var clampedMax = Math.Clamp(maxMipLevel, 0, MaxMipLevel);
-        // The larger scale is the binding axis: it has the highest texel
-        // density and must not be under-resolved by a coarser mip.
-        var bindingScale = Math.Max(camera.ScaleX, camera.ScaleY);
-        var level = (int)Math.Floor(Math.Log2(1.0 / bindingScale));
+        // Clamp each axis at native resolution before averaging. A zoomed-in
+        // axis cannot negate the coarse-mip contribution of the other axis.
+        var horizontalLod = Math.Max(0.0, -Math.Log2(camera.ScaleX));
+        var verticalLod = Math.Max(0.0, -Math.Log2(camera.ScaleY));
+        var level = (int)Math.Floor((horizontalLod + verticalLod) / 2.0);
         return Math.Clamp(level, 0, clampedMax);
     }
 }

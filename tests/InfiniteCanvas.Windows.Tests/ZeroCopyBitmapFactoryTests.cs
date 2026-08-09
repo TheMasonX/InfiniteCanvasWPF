@@ -303,6 +303,40 @@ public class ZeroCopyBitmapFactoryTests
     }
 
     [Test]
+    public void GenerateFrozenBitmap_InterpolatesResidentMipPayloadAboveZero()
+    {
+        var tile = new SampleImageTile(
+            "interpolated-mip-tile",
+            new SpatialBounds(0, 0, 4, 4),
+            4,
+            4,
+            () => Enumerable.Repeat((byte)11, 16).ToArray(),
+            []);
+        var mipPayload = new BackgroundTilePayload(
+            tile.CreateBackgroundTileRequest(1),
+            [0, 100, 200, 255]);
+        using var factory = new ZeroCopyBitmapFactory(4, 4);
+
+        var bitmap = factory.GenerateFrozenBitmap(
+            [tile],
+            [],
+            new CameraTransform().Capture(),
+            new Dictionary<BackgroundTileCacheKey, BackgroundTilePayload>
+            {
+                [mipPayload.Request.CacheKey] = mipPayload
+            });
+        var output = new byte[4 * 4 * 4];
+        bitmap.CopyPixels(output, 4 * 4, 0);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ReadGray(output, 4, 1, 0), Is.EqualTo(25));
+            Assert.That(ReadGray(output, 4, 2, 0), Is.EqualTo(75));
+            Assert.That(ReadGray(output, 4, 1, 1), Is.EqualTo(72));
+        }
+    }
+
+    [Test]
     public void GenerateFrozenBitmap_SeparatesResidentPayloadsWithCollidingTileIds()
     {
         var firstTile = new SampleImageTile(

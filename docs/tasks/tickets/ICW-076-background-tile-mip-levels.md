@@ -21,7 +21,7 @@ links:
   - docs/audits/external-material-inspection-readiness-audit-26-08-08-12-35-58.md
   - docs/audits/external-material-source-annotation-readiness-audit-26-08-08.md
 created: 2026-07-25
-updated: 2026-08-08
+updated: 2026-08-09
 ---
 
 # ICW-076 - Add background tile mip-level fetching for zoomed-out views
@@ -34,7 +34,9 @@ Add zoom-dependent mip selection to the background tile path so zoomed-out views
 
 - Define `BackgroundTileDescriptor`, `BackgroundTileCacheKey`, `BackgroundTileRequest`, `BackgroundTilePayload`, and `IBackgroundTileSource` in the rendering boundary; descriptors must carry a source-scoped stable identity and immutable content revision, not synthetic delegates, `System.Drawing.Bitmap`, external API types, or annotation ownership.
 - Add a source-neutral asynchronous materializer/cache between the render coordinator and `IBackgroundTileSource`. It selects the mip from the captured camera, coalesces equal requests, owns reservations and completion, and gives the synchronous rasterizer only a resident payload or placeholder.
-- Support at least eight reduction levels, where each level reduces the source image resolution by half in each dimension (4x fewer pixels).
+- Support canonical mip levels 0 through 8, where each level reduces the source image resolution by half in each dimension (4x fewer pixels).
+- Clamp each per-axis LOD at mip 0, then select anisotropic mips from their average. The selected level must remain between the zoomed-in-axis level and the zoomed-out-axis upper bound.
+- Use bilinear interpolation whenever the rasterizer displays a selected or fallback resident mip above level 0. Preserve exact mip-zero sampling.
 - Require canonical mip dimensions of `max(1, ceil(nativeDimension / 2^level))`; reject payloads that do not match the requested level and dimensions rather than silently caching an API-selected substitute.
 - Key cache entries, reservations, and visible-frame pins by source identity, tile identity, content revision, and mip level, using the payload's actual byte cost rather than the native tile cost.
 - Keep the selection path compatible with both synthetic tile generation and real-world external tile sources.
@@ -45,6 +47,10 @@ Add zoom-dependent mip selection to the background tile path so zoomed-out views
 ## Acceptance Criteria
 
 - The background tile system automatically selects a lower-resolution mip variant when the viewport is zoomed out far enough.
+- The background tile system accepts and generates canonical mip levels 0 through 8.
+- An anisotropic camera selects a weighted mip that reduces work relative to the zoomed-in-axis rule and remains finer than the zoomed-out-axis bound.
+- The rasterizer interpolates a selected or fallback resident mip above level 0.
+- Mip-zero sampling remains byte exact.
 - The implementation supports at least eight reduction levels in the mip chain.
 - Each mip step halves the image resolution in each dimension, reducing the pixel count by approximately 4x.
 - Lower-resolution tiles are generated or fetched from a stable sampling path that remains visually coherent across mip transitions.
@@ -66,7 +72,8 @@ Add zoom-dependent mip selection to the background tile path so zoomed-out views
 ## Notes
 
 - ADR-0005 records the chosen boundary and migration sequence.
-- The pure mip policy chooses the coarsest canonical level that still supplies at least one texel per output pixel on both axes, clamped to levels zero through seven. It is evaluated before rasterization from the captured `CameraSnapshot`.
+- The pure mip policy clamps each per-axis LOD at mip 0, then averages the values. It clamps the result to levels zero through eight and evaluates it before rasterization from the captured `CameraSnapshot`.
+- The rasterizer uses bilinear interpolation for a resident mip above level 0. This applies to selected and fallback payloads.
 - External providers must honor canonical dimensions for a requested mip. A future server-side negotiation API is a separate contract, not an implicit exception to payload validation.
 - Pixelometer reads retain an explicit non-blocking mip-zero inspection path unless a dedicated source-neutral point-sampling capability replaces it.
 
@@ -118,6 +125,22 @@ The current audit is [external-material-inspection-readiness-audit-26-08-08-12-3
 ## Wave AF Update, 2026-08-08
 
 The app now requests the selected mip when its exact payload is missing. The raster path uses a complete `BackgroundTileCacheKey` map and nearest resident fallback. The pixelometer reads an exact materializer mip-zero payload without starting work. `SampleImageTileSource` has focused registration, source, missing-tile, and revision tests.
+
+## Mip Policy Update, 2026-08-09
+
+`BackgroundTileMipPolicy` now supports canonical levels 0 through 8.
+It clamps each axis at mip 0, averages both LOD values, floors the result, and clamps it at level 8.
+The focused policy tests pass 3/3. The Core suite passes 229/229.
+The Release App builds to `artifacts/build-validation/mip-policy`.
+The running App locks the default output DLL, so the default-output build cannot complete its final copy.
+
+## Mip Interpolation Update, 2026-08-09
+
+`ZeroCopyBitmapFactory` now uses bilinear interpolation for every selected or fallback resident mip above level 0.
+Mip-zero sampling retains the existing exact path.
+A `2x2` resident mip regression proves interpolated values in a `4x4` tile.
+The focused interpolation test passes 1/1. The Windows suite passes 40/40.
+The Release App builds to `artifacts/build-validation/mip-interpolation`.
 
 ## Next Step
 

@@ -397,7 +397,7 @@ public class SampleImageGeneratorTests
     }
 
     [Test]
-    public void BackgroundTileMipPolicy_UsesCanonicalCeilingDimensionsAcrossEightLevels()
+    public void BackgroundTileMipPolicy_UsesCanonicalCeilingDimensionsAcrossLevelsZeroThroughEight()
     {
         var dimensions = Enumerable.Range(0, BackgroundTileMipPolicy.MaxMipLevel + 1)
             .Select(level => BackgroundTileMipPolicy.GetDimensions(9, 5, level))
@@ -412,16 +412,25 @@ public class SampleImageGeneratorTests
             (1, 1),
             (1, 1),
             (1, 1),
+            (1, 1),
             (1, 1)
         }));
     }
 
     [Test]
-    public void BackgroundTileMipPolicy_UsesBindingAxisForAnisotropicCamera()
+    public void BackgroundTileMipPolicy_UsesWeightedLodForAnisotropicCamera()
     {
         var camera = new CameraSnapshot(0.25, 2.0, 0, 0);
 
-        Assert.That(BackgroundTileMipPolicy.SelectMipLevel(camera), Is.EqualTo(0));
+        Assert.That(BackgroundTileMipPolicy.SelectMipLevel(camera), Is.EqualTo(1));
+    }
+
+    [Test]
+    public void BackgroundTileMipPolicy_ClampsZoomedOutCameraAtLevelEight()
+    {
+        var camera = new CameraSnapshot(1.0 / 1024.0, 1.0 / 1024.0, 0, 0);
+
+        Assert.That(BackgroundTileMipPolicy.SelectMipLevel(camera), Is.EqualTo(8));
     }
 
     [Test]
