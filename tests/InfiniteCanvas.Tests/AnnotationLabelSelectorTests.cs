@@ -48,15 +48,69 @@ public sealed class AnnotationLabelSelectorTests
             Is.EqualTo(new[] { "A-2", "A-1" }));
     }
 
-    private static SampleAnnotation CreateAnnotation(string id, double severity)
+    [Test]
+    public void SelectTopPriority_UsesProviderSeverityTimesAreaPriority()
+    {
+        var visibleItems = new ICanvasItem[]
+        {
+            CreateAnnotation("small-high", 0.90, new SpatialBounds(0, 0, 1, 1)),
+            CreateAnnotation("large-low", 0.50, new SpatialBounds(0, 0, 4, 4))
+        };
+
+        var selected = AnnotationLabelSelector.SelectTopPriority(
+            visibleItems,
+            maxLabels: 1,
+            selectedAnnotationId: null,
+            SampleAnnotationLabelProvider.Default);
+
+        Assert.That(((SampleAnnotation)selected.Single()).Id, Is.EqualTo("large-low"));
+    }
+
+    [Test]
+    public void SampleProvider_FormatsAllLabelDisplays()
+    {
+        var annotation = CreateAnnotation(
+            "annotation-1",
+            0.90,
+            new SpatialBounds(12.5, 34.75, 10, 10),
+            tileId: "tile-7",
+            classification: "Scratch");
+        var provider = SampleAnnotationLabelProvider.Default;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(provider.GetLabelText(annotation, AnnotationLabelDisplay.Class), Is.EqualTo("Scratch"));
+            Assert.That(provider.GetLabelText(annotation, AnnotationLabelDisplay.Symbol), Is.EqualTo("S"));
+            Assert.That(provider.GetLabelText(annotation, AnnotationLabelDisplay.TileId), Is.EqualTo("tile-7"));
+            Assert.That(provider.GetLabelText(annotation, AnnotationLabelDisplay.Left), Is.EqualTo("12.5"));
+            Assert.That(provider.GetLabelText(annotation, AnnotationLabelDisplay.Top), Is.EqualTo("34.75"));
+            Assert.That(provider.GetLabelText(annotation, AnnotationLabelDisplay.LeftTop), Is.EqualTo("12.5, 34.75"));
+        }
+    }
+
+    [Test]
+    public void SampleProviderSet_ExposesAllHostLabelModes()
+    {
+        var providers = SampleAnnotationLabelProviderSet.Default.AnnotationLabelProviders;
+
+        Assert.That(providers.Select(provider => provider.DisplayName), Is.EqualTo(
+            new[] { "Class", "Symbol", "Tile ID", "Left", "Top", "Left, Top" }));
+    }
+
+    private static SampleAnnotation CreateAnnotation(
+        string id,
+        double severity,
+        SpatialBounds? bounds = null,
+        string tileId = "tile-1",
+        string classification = "Crack")
     {
         return new SampleAnnotation(
             id,
-            "tile-1",
+            tileId,
             id,
-            new SpatialBounds(0, 0, 10, 10),
+            bounds ?? new SpatialBounds(0, 0, 10, 10),
             new Bgra32Color(255, 0, 0, 255),
-            "Crack",
+            classification,
             () => new Dictionary<string, object>(),
             defectPixelWidth: 1,
             defectPixelHeight: 1,

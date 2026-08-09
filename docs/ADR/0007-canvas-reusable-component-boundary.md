@@ -38,6 +38,7 @@ Define the canvas as a component with a stable, app-agnostic boundary. The canva
 3. **Selection and tooltip hover move into the canvas.** The control owns hit testing, selection state, and tooltip display against the item contract.
 4. **Input handlers are abstracted.** Pan, zoom, anchor pan, scrollbar, and wheel handlers become `IInputHandler` implementations registered on the control. This is future work.
 5. **The component ships as a separate assembly.** `CanvasControl` and `CanvasViewModel` move into a WPF control library that depends only on `InfiniteCanvas.Core` (or a new contracts assembly) and WPF.
+6. **Host display providers are injected.** The host supplies an `ICanvasProviderSet` through `CanvasControl.ProviderSet`. The reusable canvas consumes provider contracts and does not define sample label modes, formatting, or priorities.
 
 The existing interaction ownership from ICW-311 stays: the control owns pan, zoom, and scrollbars.
 

@@ -156,13 +156,15 @@ Use the [ste-technical-writing](../skills/ste-technical-writing/SKILL.md) skill 
 
 ## Chat Response Footer
 
-At the end of your response, include a footer with the following format:
+Every chat response must end with exactly one in-chat footer. The footer is response-only metadata. Never write it to repository files, task trackers, tickets, handoff notes, logs, generated documents, source code, commit messages, or tool inputs.
+
+Always include all five lines. Use `Next Steps: None.` when no next step exists. Keep the first line under 100 characters. Do not add a second footer or omit the footer because the task is short.
 
 ```
 === {Status update - less than 100 chars} ===
-Description: {summary of the work done, findings, and next step. 1-3 sentences, no prose.}
+Description: {summary of the work done, findings, and next step. Use 1-3 concise sentences.}
 Progress: {percent complete, e.g., 0%, 25%, 50%, 75%, 100%}
-Next Steps: {next step or question for the user to clarify the task or requirement.} - note: this is optional if none.
+Next Steps: {next step or question for the user to clarify the task or requirement.}
 Status: {Continue, Blocked, Waiting for user input, or Complete}
 ```
 

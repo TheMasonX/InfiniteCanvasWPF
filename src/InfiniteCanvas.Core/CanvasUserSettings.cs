@@ -13,11 +13,11 @@ public sealed record CanvasUserSettings
     /// </summary>
     public const int MaxObjectsPerTile = 256;
 
-    public const int MaxGeneratedTiles = 24_576;
+    public const int MaxGeneratedTiles = 131_072;
 
     public const int MaxTileColumns = 32;
 
-    public const int MaxTileRows = 4096;
+    public const int MaxTileRows = 65_536;
 
     public const int DefaultTilePixelWidth = 8192;
 
@@ -116,7 +116,7 @@ public sealed record CanvasUserSettings
         && AnnotationDisplayMode is >= 0 and <= 2
         && OutlineThickness is >= 1 and <= 6
         && LabelSize is >= 8 and <= 20
-        && LabelDisplay is >= 0 and <= 1
+        && LabelDisplay is >= 0 and <= 5
         && ValidateAnnotationLabelLimit(AnnotationLabelLimit)
         && BackgroundCircleCount is >= 0 and <= 8
         && BackgroundNoiseScale is >= 0.01 and <= 8

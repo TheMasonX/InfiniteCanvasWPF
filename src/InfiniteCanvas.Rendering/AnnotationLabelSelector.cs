@@ -9,7 +9,21 @@ public static class AnnotationLabelSelector
         int maxLabels,
         string? selectedAnnotationId)
     {
+        return SelectTopPriority(
+            visibleItems,
+            maxLabels,
+            selectedAnnotationId,
+            SampleAnnotationLabelProvider.Default);
+    }
+
+    public static IReadOnlyList<ICanvasItem> SelectTopPriority(
+        IReadOnlyList<ICanvasItem> visibleItems,
+        int maxLabels,
+        string? selectedAnnotationId,
+        ICanvasLabelProvider labelProvider)
+    {
         ArgumentNullException.ThrowIfNull(visibleItems);
+        ArgumentNullException.ThrowIfNull(labelProvider);
         if (maxLabels <= 0)
         {
             throw new ArgumentOutOfRangeException(nameof(maxLabels));
@@ -22,17 +36,17 @@ public static class AnnotationLabelSelector
 
         foreach (var item in visibleItems)
         {
-            if (item is not SampleAnnotation annotation)
+            if (!labelProvider.CanProvide(item))
             {
                 continue;
             }
 
-            if (annotation.Id == selectedAnnotationId)
+            if (item.Id == selectedAnnotationId)
             {
                 selectedItem = item;
             }
 
-            var priority = new AnnotationLabelPriority(annotation.Metrics.Severity, annotation.Id);
+            var priority = new AnnotationLabelPriority(labelProvider.GetPriority(item), item.Id);
             if (queue.Count < maxLabels)
             {
                 queue.Enqueue(item, priority);
@@ -55,21 +69,23 @@ public static class AnnotationLabelSelector
             selected.Add(selectedItem);
         }
 
-        selected.Sort(CompareBestFirst);
+        selected.Sort((left, right) => CompareBestFirst(left, right, labelProvider));
         return selected;
     }
 
-    private static int CompareBestFirst(ICanvasItem left, ICanvasItem right)
+    private static int CompareBestFirst(
+        ICanvasItem left,
+        ICanvasItem right,
+        ICanvasLabelProvider labelProvider)
     {
-        var leftAnnotation = (SampleAnnotation)left;
-        var rightAnnotation = (SampleAnnotation)right;
-        var severityComparison = rightAnnotation.Metrics.Severity.CompareTo(leftAnnotation.Metrics.Severity);
-        return severityComparison != 0
-            ? severityComparison
-            : StringComparer.Ordinal.Compare(leftAnnotation.Id, rightAnnotation.Id);
+        var priorityComparison = labelProvider.GetPriority(right)
+            .CompareTo(labelProvider.GetPriority(left));
+        return priorityComparison != 0
+            ? priorityComparison
+            : StringComparer.Ordinal.Compare(left.Id, right.Id);
     }
 
-    private readonly record struct AnnotationLabelPriority(double Severity, string AnnotationId);
+    private readonly record struct AnnotationLabelPriority(double Priority, string AnnotationId);
 
     private sealed class WorstFirstComparer : IComparer<AnnotationLabelPriority>
     {
@@ -77,9 +93,9 @@ public static class AnnotationLabelSelector
 
         public int Compare(AnnotationLabelPriority left, AnnotationLabelPriority right)
         {
-            var severityComparison = left.Severity.CompareTo(right.Severity);
-            return severityComparison != 0
-                ? severityComparison
+            var priorityComparison = left.Priority.CompareTo(right.Priority);
+            return priorityComparison != 0
+                ? priorityComparison
                 : StringComparer.Ordinal.Compare(right.AnnotationId, left.AnnotationId);
         }
     }

@@ -248,11 +248,6 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
         using var measurement = RenderingDiagnostics.MeasureCurrent(
             RenderingStage.TileComposition,
             BackgroundTileMipPolicy.SelectMipLevel(camera));
-        if (!BackgroundTileMipPolicy.HasAtLeastOneProjectedPixel(tile.Bounds, camera))
-        {
-            return;
-        }
-
         var topLeft = camera.WorldToScreen(tile.Bounds.X, tile.Bounds.Y);
         var bottomRight = camera.WorldToScreen(tile.Bounds.Right, tile.Bounds.Bottom);
         var left = Math.Clamp((int)Math.Floor(topLeft.X), 0, _layout.Width);
@@ -358,11 +353,6 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
         using var measurement = RenderingDiagnostics.MeasureCurrent(
             RenderingStage.TileComposition,
             BackgroundTileMipPolicy.SelectMipLevel(camera));
-        if (!BackgroundTileMipPolicy.HasAtLeastOneProjectedPixel(tile.Bounds, camera))
-        {
-            return;
-        }
-
         var topLeft = camera.WorldToScreen(tile.Bounds.X, tile.Bounds.Y);
         var bottomRight = camera.WorldToScreen(tile.Bounds.Right, tile.Bounds.Bottom);
         var left = Math.Clamp((int)Math.Floor(topLeft.X), 0, _layout.Width);

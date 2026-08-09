@@ -29,6 +29,7 @@ The host can provide defects, markers, regions, and other domain types.
 9. Let the annotation adapter provide identity, bounds, kind, draw order, display settings, and optional tooltip or image data.
 10. Keep sample generation and random data in an application or test fixture boundary.
 11. Keep deterministic seeds and sample adapters for regression tests.
+12. Supply label modes and label priority through the host provider set. Do not define sample label modes or formatting in the reusable canvas.
 
 The exact record and interface names remain implementation work under ICW-343.
 The first implementation must preserve the requirements in the registry.

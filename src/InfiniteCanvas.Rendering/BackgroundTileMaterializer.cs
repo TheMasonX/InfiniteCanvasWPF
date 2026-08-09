@@ -11,7 +11,6 @@ public sealed class BackgroundTileMaterializer : IDisposable
     private Guid _activeCacheId = Guid.NewGuid();
     private readonly Lock _gate = new();
     private readonly Dictionary<BackgroundTileCacheKey, CacheEntry> _resident = new();
-    private readonly Dictionary<ResidentTileFamilyKey, SortedDictionary<int, BackgroundTilePayload>> _residentByFamily = new();
     private readonly Dictionary<BackgroundTileCacheKey, int> _inFlightEpochs = new();
     private readonly Dictionary<BackgroundTileCacheKey, long> _inFlightAttemptIds = new();
     private readonly Dictionary<BackgroundTileCacheKey, long> _completedAttemptIds = new();
@@ -117,28 +116,23 @@ public sealed class BackgroundTileMaterializer : IDisposable
     {
         lock (_gate)
         {
-            if (_resident.TryGetValue(request.CacheKey, out var exactEntry))
-            {
-                payload = exactEntry.Payload;
-                return true;
-            }
-
-            if (!_residentByFamily.TryGetValue(GetFamilyKey(request.CacheKey), out var variants))
-            {
-                payload = null!;
-                return false;
-            }
-
             var bestDistance = int.MaxValue;
             BackgroundTilePayload? bestPayload = null;
-            foreach (var (mipLevel, candidate) in variants)
+            foreach (var entry in _resident)
             {
-                var distance = Math.Abs(mipLevel - request.MipLevel);
+                if (!string.Equals(entry.Key.SourceId, request.CacheKey.SourceId, StringComparison.Ordinal)
+                    || !string.Equals(entry.Key.TileId, request.CacheKey.TileId, StringComparison.Ordinal)
+                    || entry.Key.ContentRevision != request.CacheKey.ContentRevision)
+                {
+                    continue;
+                }
+
+                var distance = Math.Abs(entry.Key.MipLevel - request.MipLevel);
                 if (distance < bestDistance
-                    || (distance == bestDistance && mipLevel < (bestPayload?.Request.MipLevel ?? int.MaxValue)))
+                    || (distance == bestDistance && entry.Key.MipLevel < (bestPayload?.Request.MipLevel ?? int.MaxValue)))
                 {
                     bestDistance = distance;
-                    bestPayload = candidate;
+                    bestPayload = entry.Value.Payload;
                 }
             }
 
@@ -267,7 +261,6 @@ public sealed class BackgroundTileMaterializer : IDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
             _sceneEpoch++;
             _resident.Clear();
-            _residentByFamily.Clear();
             _inFlightEpochs.Clear();
             _inFlightAttemptIds.Clear();
             _completedAttemptIds.Clear();
@@ -295,7 +288,6 @@ public sealed class BackgroundTileMaterializer : IDisposable
 
             _disposed = true;
             _resident.Clear();
-            _residentByFamily.Clear();
             _inFlightEpochs.Clear();
             _inFlightAttemptIds.Clear();
             _completedAttemptIds.Clear();
@@ -333,7 +325,7 @@ public sealed class BackgroundTileMaterializer : IDisposable
                 _inFlightEpochs.Remove(request.CacheKey);
                 _inFlightAttemptIds.Remove(request.CacheKey);
                 _inFlightCosts.Remove(request.CacheKey);
-                AddResident(request.CacheKey, payload);
+                _resident[request.CacheKey] = new CacheEntry(payload);
                 _completedAttemptIds[request.CacheKey] = attemptId;
             }
 
@@ -419,52 +411,11 @@ public sealed class BackgroundTileMaterializer : IDisposable
                 return;
             }
 
-            RemoveResident(candidate.Key);
+            _resident.Remove(candidate.Key);
             _completedAttemptIds.Remove(candidate.Key);
             _usedBytes -= candidate.Value.Payload.ByteCost;
             _evictionCount++;
         }
-    }
-
-    private static ResidentTileFamilyKey GetFamilyKey(BackgroundTileCacheKey key) =>
-        new(key.SourceId, key.TileId, key.ContentRevision);
-
-    private void AddResident(BackgroundTileCacheKey key, BackgroundTilePayload payload)
-    {
-        if (_resident.ContainsKey(key))
-        {
-            RemoveResident(key);
-        }
-
-        _resident[key] = new CacheEntry(payload);
-        var familyKey = GetFamilyKey(key);
-        if (!_residentByFamily.TryGetValue(familyKey, out var variants))
-        {
-            variants = new SortedDictionary<int, BackgroundTilePayload>();
-            _residentByFamily.Add(familyKey, variants);
-        }
-
-        variants[key.MipLevel] = payload;
-    }
-
-    private bool RemoveResident(BackgroundTileCacheKey key)
-    {
-        if (!_resident.Remove(key))
-        {
-            return false;
-        }
-
-        var familyKey = GetFamilyKey(key);
-        if (_residentByFamily.TryGetValue(familyKey, out var variants))
-        {
-            variants.Remove(key.MipLevel);
-            if (variants.Count == 0)
-            {
-                _residentByFamily.Remove(familyKey);
-            }
-        }
-
-        return true;
     }
 
     public TileCacheDiagnosticsSnapshot GetDiagnosticsSnapshot(int queuedWorkCount = 0)
@@ -506,11 +457,6 @@ public sealed class BackgroundTileMaterializer : IDisposable
                 + $"{_resident.Count:N0} tiles  |  {reservationCount:N0} variants  |  {_evictionCount:N0} evictions";
         }
     }
-
-    private readonly record struct ResidentTileFamilyKey(
-        string SourceId,
-        string TileId,
-        long ContentRevision);
 
     private sealed record CacheEntry(BackgroundTilePayload Payload);
 }

@@ -141,26 +141,6 @@ public class ZeroCopyBitmapFactoryTests
     }
 
     [Test]
-    public void GenerateFrozenBitmap_DoesNotStartSubPixelTileGeneration()
-    {
-        var tile = new SampleImageTile(
-            "sub-pixel-tile",
-            new SpatialBounds(0, 0, 1, 1),
-            64,
-            32,
-            () => Enumerable.Repeat((byte)77, 64 * 32).ToArray(),
-            []);
-        using var factory = new ZeroCopyBitmapFactory(64, 32);
-
-        factory.GenerateFrozenBitmap(
-            [tile],
-            [],
-            new CameraSnapshot(0.5, 0.5, 0, 0));
-
-        Assert.That(tile.IsImageGenerated, Is.False);
-    }
-
-    [Test]
     public void GenerateSet_BakesTileIndexIntoGray8Payload()
     {
         var tile = SampleImageGenerator.GenerateSet(

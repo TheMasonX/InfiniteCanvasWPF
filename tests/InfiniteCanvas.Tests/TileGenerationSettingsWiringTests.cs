@@ -15,7 +15,7 @@ public class TileGenerationSettingsWiringTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(MainWindowMarkup, Does.Contain("Maximum=\"32\""));
-            Assert.That(MainWindowMarkup, Does.Contain("Maximum=\"4096\""));
+            Assert.That(MainWindowMarkup, Does.Contain("Maximum=\"65536\""));
             Assert.That(MainWindowMarkup, Does.Contain("TilePixelWidthSliderTextBox"));
             Assert.That(MainWindowMarkup, Does.Contain("TilePixelHeightSliderTextBox"));
             Assert.That(MainWindowMarkup, Does.Contain("Value=\"8192\""));

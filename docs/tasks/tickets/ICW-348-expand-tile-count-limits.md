@@ -1,7 +1,7 @@
 ---
 id: ICW-348-expand-tile-count-limits
 key: ICW-348
-title: Expand generated tile count limits
+title: Restore generated tile count limits
 status: Done
 type: Improvement
 priority: P1
@@ -15,19 +15,28 @@ related:
 links:
   - src/InfiniteCanvas.Core/CanvasUserSettings.cs
   - src/InfiniteCanvas.App/MainWindow.xaml
+  - src/InfiniteCanvas.App/MainWindow.xaml.cs
+  - src/InfiniteCanvas.Controls/CanvasControl.xaml.cs
+  - src/InfiniteCanvas.Core/ICanvasProviderSet.cs
+  - src/InfiniteCanvas.Rendering/AnnotationLabelProvider.cs
+  - src/InfiniteCanvas.Rendering/AnnotationLabelSelector.cs
   - tests/InfiniteCanvas.Tests/CanvasUserSettingsTests.cs
+  - tests/InfiniteCanvas.Tests/AnnotationLabelSelectorTests.cs
   - tests/InfiniteCanvas.Tests/SampleImageGeneratorTests.cs
+  - tests/InfiniteCanvas.Tests/TileGenerationSettingsWiringTests.cs
   - docs/requirements/functional-requirements-and-invariants.md
 created: 2026-08-08
 updated: 2026-08-08
 ---
 
-# ICW-348 Expand Generated Tile Count Limits
+# ICW-348 Restore Generated Tile Count Limits
 
 ## Summary
 
-- Raise the maximum tile count Y from 4,096 to 32,768.
+- Raise the maximum tile count Y from 4,096 to 65,536.
 - Raise the maximum generated tile count from 24,576 to 131,072.
+- Inject the host-owned annotation label provider set through the canvas boundary.
+- Support Class, Symbol, Tile ID, Left, Top, and Left, Top label modes.
 - Preserve the tile count X limit of 32 and the default tile dimensions.
 
 ## Scope
@@ -36,21 +45,22 @@ updated: 2026-08-08
 - Update the Tiles Y control maximum.
 - Update settings and generator boundary tests.
 - Update the functional requirements registry and task records.
+- Preserve borderless Consolas labels with a translucent background and light shadow.
 
 ## Acceptance Criteria
 
-- The maximum valid tile count Y is exactly 32,768.
-- A tile count Y of 32,769 is rejected by settings and runtime validation.
+- The maximum valid tile count Y is exactly 65,536.
+- A tile count Y of 65,537 is rejected by settings and runtime validation.
 - The maximum valid generated tile count is exactly 131,072.
 - A generated tile count of 131,073 is rejected by settings and runtime validation.
-- Four columns and 32,768 rows pass the total count check.
-- Five columns and 32,768 rows fail the total count check.
+- Two columns and 65,536 rows pass the total count check.
+- Three columns and 65,536 rows fail the total count check.
 - The default tile dimensions remain 8,192 by 4,096 pixels.
 
 ## Validation
 
 - Command: `dotnet test tests/InfiniteCanvas.Tests/InfiniteCanvas.Tests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~CanvasUserSettingsTests|FullyQualifiedName~SampleImageGeneratorTests"`; `pwsh -NoProfile -File scripts/Validate-TaskTracker.ps1 -Path docs/tasks`
-- Result: Focused Core tests pass 41/41. App Release build passes with zero warnings and errors. Task tracker validation passes with 238 task files checked. Diagnostics report no errors, and whitespace validation passes.
+- Result: Core tests pass 228/228. Windows tests pass 39/39. The App Release build passes. Task tracker validation reports 239 task files and skips 5 legacy files. Whitespace validation passes.
 
 ## Findings
 
@@ -60,7 +70,7 @@ updated: 2026-08-08
 
 ## Next Step
 
-- Keep the axis and total count bounds aligned when future scene controls or generator entry points change.
+- Keep the provider boundary aligned while ICW-349 extracts the remaining demo-owned canvas surfaces.
 
 ## Related Tasks
 

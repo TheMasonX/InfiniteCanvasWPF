@@ -124,9 +124,9 @@ public class SampleImageGeneratorTests
             Rows: 1,
             DefectPoolSize: 1);
         var tooManyRows = new GeneratorOptions(
-            ImageCount: 4097,
+            ImageCount: 65_537,
             Columns: 1,
-            Rows: 4097,
+            Rows: 65_537,
             DefectPoolSize: 1);
 
         using (Assert.EnterMultipleScope())

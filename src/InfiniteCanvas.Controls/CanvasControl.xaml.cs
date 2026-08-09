@@ -58,6 +58,21 @@ public partial class CanvasControl : UserControl
         set => SetValue(SceneSourceProperty, value);
     }
 
+    /// <summary>
+    /// Host-owned providers for annotation labels and related display policy.
+    /// </summary>
+    public static readonly DependencyProperty ProviderSetProperty = DependencyProperty.Register(
+        nameof(ProviderSet),
+        typeof(ICanvasProviderSet),
+        typeof(CanvasControl),
+        new PropertyMetadata(null));
+
+    public ICanvasProviderSet? ProviderSet
+    {
+        get => (ICanvasProviderSet?)GetValue(ProviderSetProperty);
+        set => SetValue(ProviderSetProperty, value);
+    }
+
     // Method-based public surface (ICW-319). No raw element or overlay canvas
     // escapes the control; the host composes visuals through explicit methods.
     // This is the library public face for the ICW-316 extraction.
