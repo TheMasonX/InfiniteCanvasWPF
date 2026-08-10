@@ -195,7 +195,7 @@ public sealed class TileWorkCoordinator : IDisposable
             {
                 existing.AddClaimant(claimantId, claimantToken, onCompleted, onFailed);
                 Interlocked.Increment(ref _coalescedCount);
-                Log.Debug("CoordReq COALESCE {SourceId}/{TileId} mip{MipLevel} rev{Rev} claimant={Claimant} active={Active} queued={Queued}",
+                Log.Verbose("CoordReq COALESCE {SourceId}/{TileId} mip{MipLevel} rev{Rev} claimant={Claimant} active={Active} queued={Queued}",
                     key.SourceId, key.TileId, key.MipLevel, key.ContentRevision, claimantId, _activeCount, _queue.Count);
                 return true;
             }
@@ -235,13 +235,13 @@ public sealed class TileWorkCoordinator : IDisposable
 
             if (_activeCount < _maxConcurrency)
             {
-                Log.Debug("CoordReq START {SourceId}/{TileId} mip{MipLevel} rev{Rev} active={Active}",
+                Log.Verbose("CoordReq START {SourceId}/{TileId} mip{MipLevel} rev{Rev} active={Active}",
                     key.SourceId, key.TileId, key.MipLevel, key.ContentRevision, _activeCount);
                 StartWorkItem(item);
             }
             else
             {
-                Log.Debug("CoordReq QUEUE {SourceId}/{TileId} mip{MipLevel} rev{Rev} queueDepth={QueueDepth}",
+                Log.Verbose("CoordReq QUEUE {SourceId}/{TileId} mip{MipLevel} rev{Rev} queueDepth={QueueDepth}",
                     key.SourceId, key.TileId, key.MipLevel, key.ContentRevision, LiveQueuedCount);
                 _queue.Enqueue(key, ComputePriority(key));
             }
@@ -276,7 +276,7 @@ public sealed class TileWorkCoordinator : IDisposable
             // every frame.
             if (item.ClaimantCount == 0 && !_interestSet.Contains(key))
             {
-                Log.Information("Coord CANCEL {SourceId}/{TileId} mip{MipLevel} rev{Rev} — last claimant {Claimant} removed",
+                Log.Verbose("Coord CANCEL {SourceId}/{TileId} mip{MipLevel} rev{Rev} — last claimant {Claimant} removed",
                     key.SourceId, key.TileId, key.MipLevel, key.ContentRevision, claimantId);
                 queuedCancellation = CancelWorkItem(key, item);
             }
@@ -316,7 +316,7 @@ public sealed class TileWorkCoordinator : IDisposable
 
             if (toCancel.Count > 0)
             {
-                Log.Information("Coord RemoveAllClaimants {Claimant}: canceling {Count} orphaned work items",
+                Log.Debug("Coord RemoveAllClaimants {Claimant}: canceling {Count} orphaned work items",
                     claimantId, toCancel.Count);
             }
 
@@ -481,7 +481,7 @@ public sealed class TileWorkCoordinator : IDisposable
         item.SetRunning(); // Mark as running for atomic cancel detection.
         _activeCount++;
 
-        Log.Debug("Coord START {SourceId}/{TileId} mip{MipLevel} rev{Rev} (active now {Active})",
+        Log.Verbose("Coord START {SourceId}/{TileId} mip{MipLevel} rev{Rev} (active now {Active})",
             item.CacheKey.SourceId, item.CacheKey.TileId, item.CacheKey.MipLevel,
             item.CacheKey.ContentRevision, _activeCount);
 
@@ -510,7 +510,7 @@ public sealed class TileWorkCoordinator : IDisposable
                     // cancellation-request state. If CancelWorkItem ran first, it does
                     // not decrement — only this termination path does.
                     _activeCount--;
-                    Log.Debug("Coord COMPLETE {SourceId}/{TileId} mip{MipLevel} rev{Rev} (active now {Active})",
+                    Log.Verbose("Coord COMPLETE {SourceId}/{TileId} mip{MipLevel} rev{Rev} (active now {Active})",
                         item.CacheKey.SourceId, item.CacheKey.TileId, item.CacheKey.MipLevel,
                         item.CacheKey.ContentRevision, _activeCount);
                 }
@@ -528,7 +528,7 @@ public sealed class TileWorkCoordinator : IDisposable
             }
             catch (OperationCanceledException)
             {
-                Log.Warning("Coord CANCELED (inflight) {SourceId}/{TileId} mip{MipLevel} rev{Rev}",
+                Log.Debug("Coord CANCELED (inflight) {SourceId}/{TileId} mip{MipLevel} rev{Rev}",
                     item.CacheKey.SourceId, item.CacheKey.TileId, item.CacheKey.MipLevel,
                     item.CacheKey.ContentRevision);
                 HandleWorkStopped(item, TileWorkItemState.Canceled);
@@ -617,7 +617,7 @@ public sealed class TileWorkCoordinator : IDisposable
         item.State = TileWorkItemState.Canceled;
         Interlocked.Increment(ref _canceledCount);
 
-        Log.Warning("Coord CANCEL {SourceId}/{TileId} mip{MipLevel} rev{Rev} state={WasRunning}",
+        Log.Verbose("Coord CANCEL {SourceId}/{TileId} mip{MipLevel} rev{Rev} state={WasRunning}",
             key.SourceId, key.TileId, key.MipLevel, key.ContentRevision,
             wasRunning ? "in-flight" : "queued");
 

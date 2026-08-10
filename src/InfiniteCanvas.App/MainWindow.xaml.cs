@@ -94,6 +94,8 @@ public partial class MainWindow : Window, ICanvasSceneSource
     private int _frameCount;
     private int _shutdownStarted;
     private long _lastDiagnosticsExportTicks;
+    private string? _lastCacheSummaryLog;
+    private int _lastCacheSummaryVisibleCount = -1;
     private long _sceneRevision;
     private long _backgroundLayerRevision;
     private long _defectLayerRevision;
@@ -1852,7 +1854,16 @@ public partial class MainWindow : Window, ICanvasSceneSource
         var visibleCount = visibleBackgroundTileCount ?? 0;
         var cacheSummary = _backgroundTileMaterializer.DescribeStatus();
         CacheStatusText.Text = cacheSummary;
-        Serilog.Log.Debug("Cache summary: {Summary} (visible backgrounds {Visible})", cacheSummary, visibleCount);
+        // Throttle the debug log: UpdateCacheStatus runs once per rendered frame
+        // with a summary that rarely changes. Log only on actual change so a
+        // static viewport does not flood the log with identical lines.
+        if (_lastCacheSummaryLog != cacheSummary
+            || _lastCacheSummaryVisibleCount != visibleCount)
+        {
+            _lastCacheSummaryLog = cacheSummary;
+            _lastCacheSummaryVisibleCount = visibleCount;
+            Serilog.Log.Debug("Cache summary: {Summary} (visible backgrounds {Visible})", cacheSummary, visibleCount);
+        }
     }
 
     private void LogAnnotationDiagnostics()
