@@ -23,7 +23,7 @@ links:
   - src/InfiniteCanvas.Rendering/ZeroCopyBitmapFactory.Windows.cs
   - docs/requirements/functional-requirements-and-invariants.md
 created: 2026-07-26
-updated: 2026-08-06
+updated: 2026-08-10
 ---
 
 ## Summary
@@ -49,6 +49,8 @@ Make profiling actionable by attributing rendering cost to native noise generati
 `RenderingDiagnostics` uses an `AsyncLocal` scope. Production rendering performs no diagnostic work unless a scope is active. Stage timings cover native noise, Gray8 normalization, circle rasterization, tile composition, and sparse composition. Mip counters cover requested, generated, reused, rejected, failed, and evicted outcomes.
 
 The diagnostics surface does not yet export a BenchmarkDotNet report. ICW-133 remains responsible for repeated benchmark runs and archived hardware metadata.
+
+Audit synthesis follow-up: `RenderingDiagnostics.Activate` has a current test caller but no benchmark caller. Preserve opt-in activation. ICW-132 owns the activation contract and ICW-133 owns the benchmark consumer decision and evidence.
 
 ## Validation
 

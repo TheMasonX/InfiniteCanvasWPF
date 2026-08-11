@@ -23,6 +23,10 @@ function Get-TaskFiles {
 
     if (Test-Path -LiteralPath $entry -PathType Container) {
       foreach ($file in Get-ChildItem -LiteralPath $entry -Filter '*.md' -Recurse) {
+        if ($file.FullName -match '[\\/]archive[\\/]') {
+          continue
+        }
+
         $relativePath = [System.IO.Path]::GetRelativePath((Resolve-Path -LiteralPath $entry).Path, $file.FullName)
         if ($skipNames -contains $file.Name) {
           continue
@@ -46,7 +50,7 @@ function Get-TaskFiles {
 }
 
 function Get-FrontMatterMap {
-  param([string]$Content)
+  param([string]$Content, [System.Collections.Generic.List[string]]$DuplicateKeys)
 
   $lines = $Content -split "`r?`n"
   if ($lines.Count -lt 3 -or $lines[0].Trim() -ne '---') {
@@ -68,6 +72,9 @@ function Get-FrontMatterMap {
     if ($line -match '^(?<key>[A-Za-z0-9_-]+):\s*(?<value>.*)$') {
       $key = $Matches.key
       $value = $Matches.value.Trim()
+      if ($map.ContainsKey($key)) {
+        $DuplicateKeys.Add($key)
+      }
       if ($value -eq '') {
         $map[$key] = @()
       }
@@ -84,6 +91,8 @@ $taskFiles = Get-TaskFiles -Entries $Path
 $issues = New-Object System.Collections.Generic.List[string]
 $validatedCount = 0
 $skippedCount = 0
+$duplicateKeysByFile = New-Object System.Collections.Generic.List[string]
+$idsByFile = New-Object System.Collections.Generic.List[object]
 
 foreach ($file in $taskFiles) {
   $content = Get-Content -LiteralPath $file -Raw
@@ -92,7 +101,7 @@ foreach ($file in $taskFiles) {
     continue
   }
 
-  $frontMatter = Get-FrontMatterMap -Content $content
+  $frontMatter = Get-FrontMatterMap -Content $content -DuplicateKeys $duplicateKeysByFile
 
   if ($null -eq $frontMatter) {
     $skippedCount++
@@ -105,6 +114,10 @@ foreach ($file in $taskFiles) {
   }
 
   $validatedCount++
+
+  if ($frontMatter.ContainsKey('id')) {
+    $idsByFile.Add([pscustomobject]@{ Id = $frontMatter['id']; File = $file })
+  }
 
   foreach ($field in $requiredFields) {
     if (-not $frontMatter.ContainsKey($field)) {
@@ -123,6 +136,15 @@ foreach ($file in $taskFiles) {
   if ($frontMatter.ContainsKey('priority') -and $frontMatter['priority'] -notin $validPriorities) {
     $issues.Add($file + ': invalid priority ''' + $frontMatter['priority'] + '''')
   }
+}
+
+foreach ($duplicateKey in $duplicateKeysByFile) {
+  $issues.Add($duplicateKey)
+}
+
+foreach ($group in @($idsByFile | Group-Object Id | Where-Object { $_.Count -gt 1 })) {
+  $files = ($group.Group | ForEach-Object { $_.File }) -join ', '
+  $issues.Add("Duplicate task identity '$($group.Name)' in: $files")
 }
 
 if ($issues.Count -gt 0) {

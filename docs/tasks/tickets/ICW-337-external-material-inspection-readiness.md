@@ -27,19 +27,19 @@ links:
   - docs/ADR/0007-canvas-reusable-component-boundary.md
   - docs/requirements/functional-requirements-and-invariants.md
 created: 2026-08-07
-updated: 2026-08-08
+updated: 2026-08-10
 ---
 
 ## Summary
 
 Coordinate the remaining work required before the reusable canvas can replace an external material inspection viewport.
-The current foundation needs semantic source identity, deterministic overlap composition, external annotation adapters, sample-data isolation, atomic layer publication, complete materializer integration, immutable boundary ownership, and application-like runtime evidence.
+The current foundation provides semantic source identity, stale-frame rejection, frozen raster ownership, control-owned selection and tooltip registration, and ordered layer publication. The remaining readiness gates are deterministic overlap composition, external annotation adapters, sample-data isolation, complete materializer integration, callback-failure behavior, immutable item state, and application-like runtime evidence.
 
 ## Scope
 
 - Coordinate ICW-338 through ICW-341 and ICW-343.
 - Extend ICW-076 without creating a second materializer task.
-- Preserve completed selection, tooltip, buffer fencing, and integer stale-frame work.
+- Preserve completed selection, tooltip, buffer fencing, semantic identity, and integer stale-frame work.
 - Keep reusable contracts neutral to the external application's domain types.
 - Keep tile `Priority` and deterministic tie breaking in the accepted material layer plan.
 - Keep sample generation outside reusable rendering contracts.

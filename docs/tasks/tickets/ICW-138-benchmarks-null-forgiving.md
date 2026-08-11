@@ -37,11 +37,6 @@ validation:
   - Run `rg "!\)" benchmarks -n` and review remaining matches (expected 0 after completion).
   - `dotnet build benchmarks/InfiniteCanvas.Benchmarks/InfiniteCanvas.Benchmarks.csproj --configuration Release` should succeed with no nullable-suppression warnings in the benchmark project if nullable is enabled.
 
-next_steps:
-  - Audit benchmark source files for `!` usages and create focused PRs removing each suppression with minimal behavioral change.
-  - If enabling nullable for benchmarks, update `Directory.Build.props` and record the baseline in the task file.
-  - Add a CI lane or analyzer configuration to catch new suppressions.
-
 estimated_effort: 1d
 
 ---

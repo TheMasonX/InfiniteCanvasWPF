@@ -27,7 +27,7 @@ links:
   - docs/benchmarks/BENCHMARKS.md
   - docs/audits/infinitecanvaswpf-render-orchestration-performance-audit-26-08-07-19-11-04.md
 created: 2026-08-07
-updated: 2026-08-07
+updated: 2026-08-10
 ---
 
 # ICW-342, Measure and reduce repeated scene-wide tile scans in RenderFrameAsync
@@ -42,12 +42,14 @@ updated: 2026-08-07
 - Vary total tile count and visible tile count independently.
 - Record elapsed time, managed allocations, tile predicate evaluations, and diagnostic branch state.
 - Compute one frame-local visible tile snapshot and reuse it for interest keys, cache pinning, composition, and publication.
+- Construct one `BackgroundTileRequest` per visible tile and reuse it for interest publication, admission, and resident lookup.
 - Consolidate status and diagnostic tile metrics without changing displayed values or cache lifecycle behavior.
 - Preserve current interest-set epoch identity, stale-frame rejection, and zero-copy bitmap handoff.
 
 ## Acceptance Criteria
 
 - One render request does not repeat visible tile selection across the interest-set and compositor paths.
+- One visible tile does not create three equivalent background requests during one render.
 - Status and periodic diagnostics do not create avoidable scene-wide snapshots on every frame.
 - Cache pinning and bitmap composition receive the same visible tile snapshot used for interest publication.
 - Benchmark output reports orchestration scaling separately from compositor scaling.
@@ -64,7 +66,7 @@ updated: 2026-08-07
 - `pwsh -NoProfile -File scripts/Validate-TaskTracker.ps1 -Path docs/tasks`
 - `git diff --check`
 
-Current outcome: source review confirms the repeated traversal. Runtime measurements and implementation evidence are pending.
+Current outcome at fixed point `267e8c13e5decafa9150d4141067700511139643`: `RenderFrameAsync` creates equivalent background requests while building interest keys, admitting missing work, and reading resident payloads. It also scans `_tiles` for generation and conversion averages after publication. Runtime scaling impact and the correct aggregate metric ownership remain pending.
 
 ## Notes
 

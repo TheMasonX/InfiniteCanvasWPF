@@ -30,16 +30,16 @@ links:
   - docs/ADR/0005-source-agnostic-background-tile-mips.md
   - docs/requirements/functional-requirements-and-invariants.md
 created: 2026-08-03
-updated: 2026-08-03
+updated: 2026-08-10
 ---
 
 # ICW-150-mip-aware-background-cache-accounting-and-generation
 
 ## Summary
 
-The render path selects mip 6 at the reported zoom, but it also schedules mip 0 and reserves a mip-0 tile cost. The cache therefore reports native payload usage even when the viewport needs only coarse tiles.
+The original mip-0 scheduling and accounting claim is historical. Current materializer admission uses the requested canonical mip dimensions and complete variant identity. Remaining work is to remove the parallel legacy tile-owned path and prove reset, cancellation, and replacement release semantics.
 
-For 108 tiles, one native `8192 x 4096` Gray8 payload costs 32 MiB. The current accounting reports `108 x 32 MiB = 3.375 GiB`, displayed as 3.38 GiB. This is consistent with the code and is not a measurement error.
+The historical 108-tile native-cost example remains useful as provenance, but it is not current evidence for the materializer path.
 
 ## Scope
 
@@ -73,10 +73,15 @@ For 108 tiles, one native `8192 x 4096` Gray8 payload costs 32 MiB. The current 
 
 ## Notes
 
-- `BackgroundTileMipPolicy.SelectMipLevel` already returns level 6 for the reported zoom. The defect is downstream scheduling and accounting.
-- `SampleImageTile._pixelCost` is fixed at native dimensions. `TileCacheBudget.TryReserve` tracks only `tile.Id` and charges that value.
+- `BackgroundTileMipPolicy.SelectMipLevel` now clamps each axis before averaging and supports canonical levels zero through eight.
+- `BackgroundTileMaterializer` charges requested payload dimensions and complete cache identity. The legacy `SampleImageTile` path remains a separate migration concern.
 - Existing ADR-0005 requires variant keys and actual payload byte costs. ICW-150 implements the missing materializer/cache portion of that decision.
 - ICW-P0-LEASE-RELEASE and ICW-P1-PIXELCOST-MIPS are now being implemented as part of this bug slice to keep accounting and release semantics consistent.
+
+## Current-State Review Note, 2026-08-10
+
+- Confirmed: complete-key identity, requested-mip byte admission, resident fallback, and bilinear interpolation have focused evidence.
+- Remaining: legacy tile-owned materialization, scene-reset ordering, and deterministic reset-and-re-request evidence. Keep this task In Progress.
 
 ## Related Tasks
 

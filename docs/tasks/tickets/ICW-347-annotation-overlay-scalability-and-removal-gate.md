@@ -36,7 +36,7 @@ links:
   - BenchmarkDotNet.Artifacts/results/InfiniteCanvas.Benchmarks.AnnotationRasterBenchmarks-report-github.md
   - docs/requirements/functional-requirements-and-invariants.md
 created: 2026-08-08
-updated: 2026-08-08
+updated: 2026-08-10
 ---
 
 ## Summary
@@ -74,6 +74,7 @@ The app can spend frame time creating, registering, and removing annotation visu
 - Existing annotation selection and tooltip tests remain valid when their layers are enabled.
 - Label selection never reduces the visible defect or box set.
 - High-count labels retain only the configured top-N priority items, plus the selected item when it falls outside the top-N set.
+- A regression test covers equal-priority candidates on both sides of the maximum-label boundary and records the intended lower-ID selection policy.
 - The application caches the ranked label set while visible annotation references and selection remain unchanged.
 - The initial scene publishes only after every generated annotation owns its defect pixel payload.
 - The current scene mode does not append tiles or annotations after publication.
@@ -109,6 +110,8 @@ The attached `BoxesOnlyThenBGTilesReport20260808-1940.diagsession` provides indi
 The materializer now indexes resident payloads by source, tile, and content revision. Hidden background frames pass an empty resident map to the compositor. Explicit background-layer disablement cancels queued and running work outside the published interest set. Normal viewport publication keeps the no-flash rule.
 
 The previous high-count label policy retained at most 512 screen-space samples. That policy did not express defect priority and coupled label sampling to visual density. The replacement policy retains a smaller configured top-N set ranked by severity, then annotation ID, and always retains the selected item. Aggregate raster boxes and sparse defect patches consume the complete visible annotation set, independent of the label set. Labels remain additive and use the selected box top-left anchor.
+
+The audit synthesis rejected the reported comparator defect. The queue reverses the ID comparison because it removes the worst candidate first. Effective selection and final display both retain and display the lower ID for equal-priority candidates. Add the boundary regression test before changing comparator code.
 
 The label policy has priority-selection, settings, and source-wiring coverage. Ranked label caching now honors every configured limit from 1 through 4,096. A full application frame benchmark and a detached runtime profile remain open.
 

@@ -14,7 +14,6 @@ links:
   - docs/tasks/README.md
 created: 2026-07-25
 updated: 2026-07-26
-status: Done
 ---
 
 Summary:

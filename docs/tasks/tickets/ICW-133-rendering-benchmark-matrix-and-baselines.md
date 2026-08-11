@@ -22,7 +22,7 @@ links:
   - docs/benchmarks/BENCHMARKS.md
   - BenchmarkDotNet.Artifacts/results/InfiniteCanvas.Benchmarks.TileMaterializationBenchmarks-report-github.md
 created: 2026-07-26
-updated: 2026-08-06
+updated: 2026-08-10
 ---
 
 ## Summary
@@ -36,6 +36,7 @@ Replace the current single-iteration Dry smoke measurements with a reproducible 
 - Use stable BenchmarkDotNet jobs with enough warmup and iteration samples for comparisons; retain a Dry job only as a harness smoke test.
 - Expose stage sample counts with stage durations so diagnostics can be correlated with benchmark workloads.
 - Archive CSV/HTML results with CPU, OS, runtime, build configuration, benchmark parameters, and git revision.
+- Decide and document the benchmark activation path for `RenderingDiagnostics`. Use one explicit consumer or record why the matrix remains uninstrumented.
 
 ## Acceptance Criteria
 
@@ -55,6 +56,8 @@ Replace the current single-iteration Dry smoke measurements with a reproducible 
 The current artifact reports 95.41 ms at 2048 and 675.74 ms at 8192 with `IterationCount=1`, `LaunchCount=1`, and `RunStrategy=ColdStart`. Those numbers are useful for scale sanity checks, but they cannot establish a percentage improvement or isolate the native call from the normalization loop. Wave P review confirmed that the old projection benchmark also used a legacy point overload outside the shipped path.
 
 Wave Q completed the matrix and archived repeated evidence in `docs/handoffs/2026-08-06-wave-q-rendering-benchmark-matrix.md`. The run used three warmup and iteration samples through the stable benchmark attributes, with one warmup and three iterations for the focused capture. BenchmarkDotNet warned that small mip workloads run below 100 ms, so the results remain baseline evidence and do not support percentage claims.
+
+Audit synthesis follow-up: no benchmark source currently calls `RenderingDiagnostics.Activate`. The activation decision remains open. Do not enable diagnostics globally because the production contract is opt-in.
 
 ## Related Tasks
 

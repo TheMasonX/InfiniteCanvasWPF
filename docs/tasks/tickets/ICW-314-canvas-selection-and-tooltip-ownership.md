@@ -23,7 +23,7 @@ links:
   - docs/ADR/0007-canvas-reusable-component-boundary.md
   - docs/audits/canvas-data-source-abstraction-council-review-26-08-04.md
 created: 2026-08-04
-updated: 2026-08-07
+updated: 2026-08-10
 ---
 
 # ICW-314-canvas-selection-and-tooltip-ownership
@@ -32,7 +32,7 @@ updated: 2026-08-07
 
 User requirement: the canvas control must be responsible for object selection and tooltip hovers.
 
-Today `MainWindow.BuildFrameVisual` builds the annotation layer against the concrete `SampleAnnotation` type, wires `OnAnnotationMouseLeftButtonDown`, and attaches `DeferredAnnotationToolTip`. The canvas cannot own selection or tooltips while they are built inside the app's frame.
+CanvasControl now owns host-neutral hit testing, selection notifications, tooltip registration, and frame-boundary tooltip cleanup. MainWindow still projects the selected item into application-specific feature and status views, so this task is complete for control ownership but does not remove all sample-specific host presentation.
 
 ## Audit Synthesis Scope Note (2026-08-04)
 
@@ -40,12 +40,18 @@ Today `MainWindow.BuildFrameVisual` builds the annotation layer against the conc
 - `SceneChanged` is declared and raised but has no subscriber; decide event-vs-polling within this ticket's scope (finding C2-031).
 - Item identity and instance lifetime across scene revisions are undefined and must be designed before selection migrates (finding C1-026).
 
+## Current-State Review Note (2026-08-10)
+
+- Wave W and Wave X delivered control-owned selection, tooltip registration, and detached-frame cleanup.
+- The older 2026-08-06 note below is historical. It correctly described the pre-implementation state, but it must not be used as current evidence.
+- Remaining application-specific selection projection belongs to the host boundary and is not a missing CanvasControl ownership gate.
+
 ## Audit Synthesis Scope Note (2026-08-06)
 
 Verified at HEAD c552830 (Wave H landed). This ticket is the next functional slice on the ADR-0007 path to a reusable web-inspection viewport. State of the code:
 
 - `ICanvasItem` exposes only `Id` + `Bounds` (`src/InfiniteCanvas.Core/ICanvasItem.cs`); its own doc comment says ICW-314 extends it with interaction members. The contract must grow (hit testing, tooltip payload, visual template) before selection/tooltip move honestly.
-- `MainWindow` still owns selection state (`_selectedAnnotationId`, `MainWindow.xaml.cs:43`), tooltip creation (`DeferredAnnotationToolTip`, line 793), and selection writeback (line 896). `CanvasViewModel.VisibleItems` (`CanvasViewModel.cs:59`) is the required bridge for the control to hit-test; it is not the destination.
+- Historical state before Wave W: `MainWindow` owned selection state, tooltip creation, and selection writeback. Current control ownership supersedes that observation. MainWindow still owns application-specific selected-item projection.
 - Assembly extraction (ICW-316) and interaction ownership (this ticket) are orthogonal; extraction landed, this ticket remains the behavioral slice.
 - Scope wording should read: "Move selection and tooltip hover into `CanvasControl`, extend `ICanvasItem` with the interaction payloads needed for hit testing and tooltip rendering, and keep `CanvasViewModel` only as the bridge until the control owns the full interaction path."
 - Council 2026-08-04: tooltip half waits on ICW-031 (typed metrics).
@@ -60,10 +66,11 @@ Verified at HEAD c552830 (Wave H landed). This ticket is the next functional sli
 
 ## Acceptance Criteria
 
-- Selection and tooltip logic do not reference `SampleAnnotation`.
+- Canvas selection, hit testing, tooltip registration, and cleanup do not reference `SampleAnnotation`.
 - The control owns tooltip attachment and removes stale tooltip registrations before a new frame.
 - A host visual with no tooltip payload remains valid and has no tooltip.
 - The host receives selection notifications and supplies item visuals.
+- The host may project the selected neutral item into application-specific feature views without transferring control ownership back to the host.
 - The app builds and the full core test suite passes.
 
 ## Validation

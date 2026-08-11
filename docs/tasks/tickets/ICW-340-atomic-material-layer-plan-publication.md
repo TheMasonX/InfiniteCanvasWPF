@@ -27,7 +27,7 @@ links:
   - src/InfiniteCanvas.App/MainWindow.xaml.cs
   - docs/requirements/functional-requirements-and-invariants.md
 created: 2026-08-07
-updated: 2026-08-08
+updated: 2026-08-10
 ---
 
 ## Summary
@@ -61,6 +61,7 @@ The current control publishes raster and view-model state before the host compos
 - Regression tests prove priority ordering independently of input order.
 - Regression tests prove the higher tile ID wins equal-priority overlaps.
 - Regression tests publish defect, marker, and region data through one neutral adapter.
+- A host callback failure has a defined contract. The test either proves transactional rollback of callback-owned visuals or records compensating cleanup and leaves raster and view-model state unchanged.
 
 ## Validation
 
@@ -69,7 +70,7 @@ The current control publishes raster and view-model state before the host compos
 
 ## Notes
 
-The external layer list and dirty-layer rules require product confirmation. Keep the contract source-neutral and avoid application-specific visual classes. The current callback boundary does not provide rollback for partial host visual mutation.
+The external layer list and dirty-layer rules require product confirmation. Keep the contract source-neutral and avoid application-specific visual classes. The current callback boundary does not provide rollback for partial host visual mutation. Add a failure-injection test before marking this task complete.
 
 ## Latest Audit Findings
 

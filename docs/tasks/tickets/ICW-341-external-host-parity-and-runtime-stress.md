@@ -3,7 +3,7 @@ id: ICW-341
 author: Copilot
 key: ICW-341
 title: Prove external host parity and runtime stress behavior
-status: Proposed
+status: In Progress
 type: Spike
 priority: P1
 tags:
@@ -36,6 +36,8 @@ updated: 2026-08-08
 Add application-like Windows evidence for an external material inspection host.
 The current consumer-host tests prove generic construction and frame publication, while existing benchmarks focus on coordinator behavior.
 
+The first vertical slice now uses a neutral external tile source, scene source, item, provider set, materializer, coordinator, and CanvasControl. It proves materialization, resident inspection, identity separation, ordered frame publication, selection, tooltip registration, and disposal during active work.
+
 ## Scope
 
 - Add a neutral external source with source-qualified tile and layer revisions.
@@ -65,7 +67,7 @@ The current consumer-host tests prove generic construction and frame publication
 ## Validation
 
 - Command: `dotnet test tests/InfiniteCanvas.Windows.Tests/InfiniteCanvas.Windows.Tests.csproj --configuration Release`; `dotnet run --project benchmarks/InfiniteCanvas.Benchmarks/InfiniteCanvas.Benchmarks.csproj --configuration Release -- --filter *TileWorkCoordinator*`.
-- Result: Consumer-host coverage now includes semantic stale rejection, source-session replacement, ordered layer plans, frozen raster rejection, and colliding payload identities. ICW-144 still does not cover WPF host lifecycle, same-epoch completion ordering, or runtime stress.
+- Result: The external host fixture proves neutral materialization and frame publication. It does not prove MainWindow regeneration atomicity, legacy tile-owned materialization removal, same-epoch completion ordering, or long-running runtime stress.
 
 ## Notes
 
@@ -73,6 +75,8 @@ This task is an evidence gate. It does not claim that a benchmark result alone p
 
 The 2026-08-08 correctness review identified a reset interval between materializer invalidation and coordinator cancellation.
 The runtime stress fixture must force a same-key request through that interval.
+
+The MVP proof stays in the Windows consumer-host test assembly. It does not add a second renderer, a production host abstraction, or a new executable.
 
 ## Latest Audit Findings
 

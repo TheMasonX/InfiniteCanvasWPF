@@ -16,8 +16,6 @@ created: 2026-07-25
 updated: 2026-07-25
 ---
 
-# ICW-023-low-priority-audit-cleanups
-
 ## Summary
 
 - Status: To Do
@@ -55,3 +53,14 @@ Do NOT add the unused `sourceRow[sourceX * 3]` read here; it belongs to ICW-321 
 ## Related Tasks
 
 - ICW-000
+
+## Implementation Update, 2026-08-10
+
+- Removed the unused `TileWorkItem.GetClaimantIds()` method.
+- Source search found no production, test, or benchmark caller.
+- The method was obsolete after `PublishInterestSet` moved to direct work-item cancellation.
+
+## Validation Update
+
+- Command: `dotnet test tests/InfiniteCanvas.Tests/InfiniteCanvas.Tests.csproj --configuration Release --filter TileWorkCoordinatorTests`
+- Result: 39 tests passed.

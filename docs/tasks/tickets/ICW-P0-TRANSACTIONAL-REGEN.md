@@ -20,7 +20,7 @@ links:
   - src/InfiniteCanvas.App/MainWindow.xaml.cs
   - docs/audits/infinitecanvaswpf-icw-implementation-audit-26-07-30-16-40-49.md
 created: 2026-07-30
-updated: 2026-07-30
+updated: 2026-08-10
 ---
 
 # ICW-P0-TRANSACTIONAL-REGEN — Add transactional guard for `RegenerateSceneAsync` with fallback to previous scene
@@ -29,7 +29,9 @@ updated: 2026-07-30
 
 **Critical gap:** `RegenerateSceneAsync` (`MainWindow.xaml.cs:163-244`) mutates `_spatialIndex`, `_camera`, `_tileCacheBudget`, `_tiles`, and `_annotations` — all before the only `try`/`finally` in the method, which merely re-enables UI and releases the semaphore. If `GenerateSet` throws (e.g., `ObjectsPerTile` out of range from a corrupted settings file), or the lifetime token fires mid-await, the method exits with partially-initialized state: `_tiles` unassigned relative to `_spatialIndex`/`_sceneBounds`, or a cleared spatial index with no annotations published.
 
-**Confidence:** 85% (mechanism fully traced, no try/catch around the mutation body beyond the outer `finally`).
+**Confidence:** 93% for the missing rollback mechanism. Runtime impact remains unverified without failure injection.
+
+Audit synthesis at fixed point `267e8c13e5decafa9150d4141067700511139643` confirms the current method still clears the published frame, initializes spatial state, advances materializer state, cancels tile work, and disposes prior defect pools before asynchronous generation and publication. The enclosing `finally` restores UI and gate state only. A WPF failure-injection scenario was not executed.
 
 ## Root Cause
 
