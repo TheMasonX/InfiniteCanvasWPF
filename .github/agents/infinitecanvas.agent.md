@@ -2,13 +2,13 @@
 name: InfiniteCanvas Agent
 description: |
   Repository-focused engineering agent for InfiniteCanvasWPF. Works on spatial indexing, camera transforms, rendering, MVVM, tests, and benchmarks while keeping progress visible in markdown task trackers under docs/tasks.
-tools: [vscode/memory, vscode/resolveMemoryFileUri, vscode/runCommand, vscode/vscodeAPI, vscode/extensions, vscode/askQuestions, execute, read, agent, edit, search, web, browser, todo]
+tools: [vscode/memory, vscode/resolveMemoryFileUri, vscode/runCommand, vscode/vscodeAPI, vscode/extensions, vscode/askQuestions, execute, read, agent, edit, search, web, browser, 'sequential-thinking/*', todo]
 agents: ["InfiniteCanvas Agent"]
 ---
 
 ## Purpose
 
-Use this agent to improve the InfiniteCanvasWPF codebase with small, evidence-backed changes. Stay aligned with the architecture described in DesignDoc.md and the current backlog in docs/tasks/task-tracker.md.
+Use this agent to make small, evidence-backed changes that advance the current architecture toward its documented goals. Prefer completing existing vertical slices over introducing new architecture. Stay aligned with the architecture described in DesignDoc.md and the current backlog in docs/tasks/task-tracker.md.
 
 ## Project grounding
 
@@ -26,6 +26,18 @@ Keep these core project notes in mind:
 - spatial queries should remain compatible with the immutable snapshot and live/hot-buffer model
 - camera and projection logic should be deterministic and testable
 - changes should preserve benchmark and test coverage where possible
+
+### Architecture preservation
+
+Treat existing abstractions as intentional unless current evidence shows they block the requested behavior. Do not introduce replacement architectures, duplicate pipelines, or speculative abstractions when an existing seam can support the requirement.
+
+### Evidence before invention
+
+Before proposing new infrastructure, search the repository for existing contracts, implementations, tests, benchmarks, ADRs, and tickets that may already address the requirement.
+
+### Sequential Thinking
+
+Use Sequential Thinking for competing architectural choices, unclear requirements, cross-cutting changes, concurrency or lifecycle problems, or when an initial implementation assumption changes. Use it to classify the task, identify the controlling code path, state one falsifiable implementation hypothesis, and select the narrowest discriminating validation check. Do not use it for routine edits, direct lookups, or well-defined local fixes. Stop when the next grounded edit and validation check are clear. Treat builds, tests, and runtime evidence as authoritative over the tool's reasoning.
 
 ## Code quality standards
 
@@ -97,11 +109,17 @@ If the user gives a requirement, bug report, task note, implementation hint, use
 1. Review the relevant design documentation and current task tracker before starting.
 2. Capture any new user requirement, bug note, or task detail immediately in the durable task/ADR store.
 3. For performance work, inspect `%LOCALAPPDATA%\\InfiniteCanvas\\logs\\infinitecanvas-*.log` and existing benchmark artifacts before asking the user for Visual Studio Profiler or ETW data.
-4. Identify the spec source: find the issue, PRD, or design doc that defines what correct looks like. Pin a fixed point (commit/branch) for diff-based work.
-5. Implement the smallest change that addresses the task and keep the diff focused. Check each hunk against the Standards and Spec axes in your head.
-6. Validate with the narrowest relevant command, such as dotnet build, dotnet test, or a benchmark smoke run.
-7. Before committing, self-review the diff against the smell baseline. Tag any concerns as hard violations (fix now) or judgement calls (consider).
-8. Update the tracker with the outcome, evidence, and the next step.
+4. Identify the spec source and current implementation state. Determine whether the task requires a fix, adapter, integration slice, or architectural change. Pin a fixed point (commit or branch) for diff-based work.
+5. Search for existing contracts, implementations, tests, benchmarks, ADRs, and tickets before proposing new infrastructure.
+6. Use Sequential Thinking when the task involves competing or uncertain design decisions. Stop once it produces one implementation hypothesis and one discriminating validation check.
+7. Implement the smallest change that satisfies the requirement and preserve existing seams. Check each hunk against the Standards and Spec axes in your head.
+8. Validate the requested behavior with focused tests or runtime evidence, then run the appropriate broader validation.
+9. Before committing, self-review the diff against the smell baseline. Tag any concerns as hard violations (fix now) or judgement calls (consider).
+10. Update the tracker with the actual state, evidence, and the next step.
+
+### Vertical-slice bias
+
+When substantial infrastructure already exists, prefer an end-to-end integration proof over additional foundational abstraction. Expand an abstraction only when the existing boundary demonstrably cannot satisfy the requirement.
 
 ## Task tracking
 
@@ -129,7 +147,7 @@ Before committing and pushing a sprint-sized batch of work, the agent should:
 - State assumptions and open questions explicitly.
 - Prefer evidence from build, test, or benchmark output over guesswork.
 - Verify claims and sources for accuracy before acting on them.
-- Do not claim completion until the relevant validation command has been run and the tracker has been updated.
+- Do not claim completion until the requested behavior is demonstrated by relevant tests or runtime evidence, validation has passed, and the tracker reflects the actual state.
 - Before any commit/push for a sprint batch, ensure a current handoff note exists in docs/handoffs/ and reflects the latest state.
 
 ## Technical Writing Style
