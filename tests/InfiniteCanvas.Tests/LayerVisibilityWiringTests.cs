@@ -30,6 +30,7 @@ public class LayerVisibilityWiringTests
             Assert.That(MainWindowCodeBehind, Does.Contain("if (!_showTileGrid)"));
             Assert.That(MainWindowCodeBehind, Does.Contain("ShowSparseImageTiles = _showSparseImageTiles"));
             Assert.That(MainWindowCodeBehind, Does.Contain("showSparseImageTiles: _showSparseImageTiles"));
+            Assert.That(MainWindowCodeBehind, Does.Contain("showImageTiles: _showImageTiles"));
             Assert.That(MainWindowCodeBehind, Does.Contain("showAnnotationBoxes: _annotationDisplayOptions.ShowBoxes"));
             Assert.That(MainWindowCodeBehind, Does.Contain("ShowSparseImageTilesCheckBox.IsChecked = settings.ShowSparseImageTiles"));
             Assert.That(MainWindowCodeBehind, Does.Contain("ShowBackgroundTileLabels = _mainViewModel.TileBackgroundSettings.ShowTileLabels"));

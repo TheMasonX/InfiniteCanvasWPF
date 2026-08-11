@@ -13,7 +13,7 @@ related: []
 links:
   - docs/tasks/README.md
 created: 2026-07-25
-updated: 2026-07-25
+updated: 2026-08-10
 ---
 
 # ICW-073 Separate show settings for labels, boxes, and image layers
@@ -39,7 +39,7 @@ Add per-layer show/hide settings for labels, boxes, sparse image tiles, and back
 
 - Manual: Toggle each layer, restart app, verify persisted state.
 - Add a unit/integration test for settings serialization if practical.
-- Current evidence: labels, boxes, and sparse image tiles have settings fields; background-image visibility remains unverified and is tracked by ICW-082.
+- Current evidence: labels, boxes, sparse image tiles, and background image tiles have independent settings fields and render arguments. The `ShowImageTiles` control now reaches background tile composition. Focused layer wiring and Windows renderer tests pass.
 
 ## Notes
 

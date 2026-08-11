@@ -604,6 +604,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
                 camera,
                 residentPayloads,
                 minimumSparseTilePixelSize: _minimumSparseTilePixelSize,
+                showImageTiles: _showImageTiles,
                 showBackgroundImages: _showBackgroundImages,
                 showSparseImageTiles: _showSparseImageTiles,
                 showAnnotationBoxes: _annotationDisplayOptions.ShowBoxes,

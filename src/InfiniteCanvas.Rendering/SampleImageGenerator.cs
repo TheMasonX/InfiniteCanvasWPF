@@ -211,12 +211,12 @@ public static class SampleImageGenerator
                 bounds,
                 options.PixelWidth,
                 options.PixelHeight,
-                () => GenerateMonochromeMipPixelsSeeded(options.PixelWidth, options.PixelHeight, options.TargetValue, options.Noise, 0, pixelSeed, options.CircleCount, noiseSettings, (float)bounds.X, (float)bounds.Y, options.ShowTileLabels ? tileId : null),
+                () => GenerateMonochromeMipPixelsSeeded(options.PixelWidth, options.PixelHeight, options.TargetValue, options.Noise, 0, pixelSeed, options.CircleCount, noiseSettings, (float)bounds.X, (float)bounds.Y, options.ShowTileLabels ? tileId : null, noiseSeed: options.Seed),
                 annotations,
                 options.TargetValue,
-                mipLevel => GenerateMonochromeMipPixelsSeeded(options.PixelWidth, options.PixelHeight, options.TargetValue, options.Noise, mipLevel, pixelSeed, options.CircleCount, noiseSettings, (float)bounds.X, (float)bounds.Y, options.ShowTileLabels ? tileId : null),
-                cancellablePixelFactory: token => GenerateMonochromeMipPixelsSeeded(options.PixelWidth, options.PixelHeight, options.TargetValue, options.Noise, 0, pixelSeed, options.CircleCount, noiseSettings, (float)bounds.X, (float)bounds.Y, options.ShowTileLabels ? tileId : null, token),
-                cancellableMipPixelFactory: (mipLevel, token) => GenerateMonochromeMipPixelsSeeded(options.PixelWidth, options.PixelHeight, options.TargetValue, options.Noise, mipLevel, pixelSeed, options.CircleCount, noiseSettings, (float)bounds.X, (float)bounds.Y, options.ShowTileLabels ? tileId : null, token));
+                mipLevel => GenerateMonochromeMipPixelsSeeded(options.PixelWidth, options.PixelHeight, options.TargetValue, options.Noise, mipLevel, pixelSeed, options.CircleCount, noiseSettings, (float)bounds.X, (float)bounds.Y, options.ShowTileLabels ? tileId : null, noiseSeed: options.Seed),
+                cancellablePixelFactory: token => GenerateMonochromeMipPixelsSeeded(options.PixelWidth, options.PixelHeight, options.TargetValue, options.Noise, 0, pixelSeed, options.CircleCount, noiseSettings, (float)bounds.X, (float)bounds.Y, options.ShowTileLabels ? tileId : null, token, options.Seed),
+                cancellableMipPixelFactory: (mipLevel, token) => GenerateMonochromeMipPixelsSeeded(options.PixelWidth, options.PixelHeight, options.TargetValue, options.Noise, mipLevel, pixelSeed, options.CircleCount, noiseSettings, (float)bounds.X, (float)bounds.Y, options.ShowTileLabels ? tileId : null, token, options.Seed));
             // Attach a reference to the shared defect template pool so eviction paths
             // can dispose platform bitmaps when the tile's images are evicted/regenerated.
             tiles[tileIndex].DefectTemplatePool = defectTemplatePool;
@@ -239,7 +239,8 @@ public static class SampleImageGenerator
         float worldOriginX = 0f,
         float worldOriginY = 0f,
         string? tileLabel = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? noiseSeed = null)
     {
         return GenerateMonochromeMipPixels(
             nativeWidth,
@@ -253,7 +254,8 @@ public static class SampleImageGenerator
             worldOriginX,
             worldOriginY,
             tileLabel,
-            cancellationToken);
+            cancellationToken,
+            noiseSeed);
     }
 
     // Overload that defaults to mip level 0 for callers that omit the mip.
@@ -268,9 +270,10 @@ public static class SampleImageGenerator
         float worldOriginX = 0f,
         float worldOriginY = 0f,
         string? tileLabel = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? noiseSeed = null)
     {
-        return GenerateMonochromeMipPixelsSeeded(nativeWidth, nativeHeight, targetValue, noise, 0, seed, circleCount, noiseSettings, worldOriginX, worldOriginY, tileLabel, cancellationToken);
+        return GenerateMonochromeMipPixelsSeeded(nativeWidth, nativeHeight, targetValue, noise, 0, seed, circleCount, noiseSettings, worldOriginX, worldOriginY, tileLabel, cancellationToken, noiseSeed);
     }
 
     public static byte[] GenerateMonochromeMipPixels(
@@ -285,7 +288,8 @@ public static class SampleImageGenerator
         float worldOriginX = 0f,
         float worldOriginY = 0f,
         string? tileLabel = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? noiseSeed = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (nativeWidth <= 0 || nativeHeight <= 0)
@@ -303,8 +307,22 @@ public static class SampleImageGenerator
         else
         {
             var mipScale = 1 << mipLevel;
-            var stepSize = mipScale * (float)(noiseSettings?.Scale ?? NoiseSettings.Default.Scale);
-            GenerateNoisePixelsCore(pixels, width, height, targetValue, noise, seed, noiseSettings ?? NoiseSettings.Default, worldOriginX, worldOriginY, stepSize, cancellationToken, mipLevel);
+            var resolvedNoiseSettings = noiseSettings ?? NoiseSettings.Default;
+            var noiseCoordinateScale = Math.Max(0.01f, (float)resolvedNoiseSettings.Scale);
+            var stepSize = mipScale / noiseCoordinateScale;
+            GenerateNoisePixelsCore(
+                pixels,
+                width,
+                height,
+                targetValue,
+                noise,
+                noiseSeed ?? seed,
+                resolvedNoiseSettings,
+                worldOriginX / noiseCoordinateScale,
+                worldOriginY / noiseCoordinateScale,
+                stepSize,
+                cancellationToken,
+                mipLevel);
         }
 
         if (circleCount > 0 || !string.IsNullOrWhiteSpace(tileLabel))
@@ -570,28 +588,45 @@ public static class SampleImageGenerator
             return;
         }
 
-        var noiseSpread = Math.Clamp(noise + 8, 8, 24);
+        var noiseSpread = Math.Clamp(noise + 8, 8, CanvasUserSettings.MaxBackgroundNoise);
+        const float noiseMin = -1.0f;
+        const float noiseMax = 1.0f;
         var pixelCount = checked(width * height);
         var noiseBuffer = ArrayPool<float>.Shared.Rent(pixelCount);
+        var positionBatchHeight = Math.Min(height, NoiseBlockSize);
+        var positionBatchCount = checked(width * positionBatchHeight);
+        var xPositions = ArrayPool<float>.Shared.Rent(positionBatchCount);
+        var yPositions = ArrayPool<float>.Shared.Rent(positionBatchCount);
         try
         {
             using var fastNoise = CreateFastNoise(noiseSettings);
             cancellationToken.ThrowIfCancellationRequested();
-            float noiseMin;
-            float noiseMax;
             using (RenderingDiagnostics.MeasureCurrent(RenderingStage.NativeNoiseGeneration, mipLevel))
             {
-                var outputMinMax = fastNoise.GenUniformGrid2D(
-                    noiseBuffer.AsSpan(0, pixelCount),
-                    worldOriginX,
-                    worldOriginY,
-                    width,
-                    height,
-                    stepSize,
-                    stepSize,
-                    seed);
-                noiseMin = outputMinMax.min;
-                noiseMax = outputMinMax.max;
+                for (var batchStartRow = 0; batchStartRow < height; batchStartRow += positionBatchHeight)
+                {
+                    var batchHeight = Math.Min(positionBatchHeight, height - batchStartRow);
+                    var batchCount = checked(width * batchHeight);
+                    for (var row = 0; row < batchHeight; row++)
+                    {
+                        var rowOffset = row * width;
+                        var localWorldY = row * stepSize;
+                        for (var column = 0; column < width; column++)
+                        {
+                            var index = rowOffset + column;
+                            xPositions[index] = column * stepSize;
+                            yPositions[index] = localWorldY;
+                        }
+                    }
+
+                    fastNoise.GenPositionArray2D(
+                        noiseBuffer.AsSpan(batchStartRow * width, batchCount),
+                        xPositions.AsSpan(0, batchCount),
+                        yPositions.AsSpan(0, batchCount),
+                        worldOriginX,
+                        worldOriginY + (batchStartRow * stepSize),
+                        seed);
+                }
             }
 
             var range = noiseMax - noiseMin;
@@ -623,6 +658,8 @@ public static class SampleImageGenerator
         finally
         {
             ArrayPool<float>.Shared.Return(noiseBuffer);
+            ArrayPool<float>.Shared.Return(xPositions);
+            ArrayPool<float>.Shared.Return(yPositions);
         }
     }
 

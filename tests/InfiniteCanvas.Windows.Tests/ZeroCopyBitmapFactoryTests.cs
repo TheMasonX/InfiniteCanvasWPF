@@ -337,6 +337,64 @@ public class ZeroCopyBitmapFactoryTests
     }
 
     [Test]
+    public void GenerateFrozenBitmap_ComposesAdjacentMipPayloadsLikeOneWidePayload()
+    {
+        var leftTile = new SampleImageTile(
+            "left-mip-tile",
+            new SpatialBounds(0, 0, 4, 4),
+            4,
+            4,
+            () => Enumerable.Repeat((byte)11, 16).ToArray(),
+            []);
+        var rightTile = new SampleImageTile(
+            "right-mip-tile",
+            new SpatialBounds(4, 0, 4, 4),
+            4,
+            4,
+            () => Enumerable.Repeat((byte)11, 16).ToArray(),
+            []);
+        var leftPayload = new BackgroundTilePayload(leftTile.CreateBackgroundTileRequest(1), [0, 10, 20, 30]);
+        var rightPayload = new BackgroundTilePayload(rightTile.CreateBackgroundTileRequest(1), [40, 50, 60, 70]);
+        var wideTile = new SampleImageTile(
+            "wide-mip-tile",
+            new SpatialBounds(0, 0, 8, 4),
+            8,
+            4,
+            () => Enumerable.Repeat((byte)11, 32).ToArray(),
+            []);
+        var widePayload = new BackgroundTilePayload(wideTile.CreateBackgroundTileRequest(1), [0, 10, 40, 50, 20, 30, 60, 70]);
+        var camera = new CameraTransform();
+        Assert.That(camera.Zoom(0.5, new ScreenPoint(0, 0)), Is.True);
+
+        using var tiledFactory = new ZeroCopyBitmapFactory(4, 2);
+        var tiledBitmap = tiledFactory.GenerateFrozenBitmap(
+            [leftTile, rightTile],
+            [],
+            camera.Capture(),
+            new Dictionary<BackgroundTileCacheKey, BackgroundTilePayload>
+            {
+                [leftPayload.Request.CacheKey] = leftPayload,
+                [rightPayload.Request.CacheKey] = rightPayload
+            });
+        var tiledPixels = new byte[4 * 2 * 4];
+        tiledBitmap.CopyPixels(tiledPixels, 4 * 4, 0);
+
+        using var wideFactory = new ZeroCopyBitmapFactory(4, 2);
+        var wideBitmap = wideFactory.GenerateFrozenBitmap(
+            [wideTile],
+            [],
+            camera.Capture(),
+            new Dictionary<BackgroundTileCacheKey, BackgroundTilePayload>
+            {
+                [widePayload.Request.CacheKey] = widePayload
+            });
+        var widePixels = new byte[4 * 2 * 4];
+        wideBitmap.CopyPixels(widePixels, 4 * 4, 0);
+
+        Assert.That(tiledPixels, Is.EqualTo(widePixels));
+    }
+
+    [Test]
     public void GenerateFrozenBitmap_SeparatesResidentPayloadsWithCollidingTileIds()
     {
         var firstTile = new SampleImageTile(

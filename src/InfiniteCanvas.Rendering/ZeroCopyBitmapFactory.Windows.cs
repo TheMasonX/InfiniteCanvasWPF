@@ -132,6 +132,7 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
         CameraSnapshot camera,
         Func<SampleImageTile, BackgroundTileCacheKey, long, ICacheReservation?>? tryReserveCacheEntry = null,
         double minimumSparseTilePixelSize = 0,
+        bool showImageTiles = true,
         bool showBackgroundImages = true,
         bool showSparseImageTiles = true,
         bool showAnnotationBoxes = false,
@@ -147,7 +148,7 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
             NativeMemory.Clear((void*)_view, (nuint)_layout.ByteCount);
 
             var pixels = (byte*)_view;
-            if (showBackgroundImages)
+            if (showImageTiles && showBackgroundImages)
             {
                 foreach (var tile in tiles)
                 {
@@ -189,6 +190,7 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
         CameraSnapshot camera,
         IReadOnlyDictionary<BackgroundTileCacheKey, BackgroundTilePayload> residentPayloads,
         double minimumSparseTilePixelSize = 0,
+        bool showImageTiles = true,
         bool showBackgroundImages = true,
         bool showSparseImageTiles = true,
         bool showAnnotationBoxes = false,
@@ -205,11 +207,11 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
             NativeMemory.Clear((void*)_view, (nuint)_layout.ByteCount);
 
             var pixels = (byte*)_view;
-            if (showBackgroundImages)
+            if (showImageTiles && showBackgroundImages)
             {
                 foreach (var tile in tiles)
                 {
-                    DrawResidentTile(pixels, tile, camera, residentPayloads);
+                    DrawResidentTile(pixels, tile, tiles, camera, residentPayloads);
                 }
             }
 
@@ -242,6 +244,7 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
     private unsafe void DrawResidentTile(
         byte* destination,
         SampleImageTile tile,
+        IReadOnlyList<SampleImageTile> tiles,
         CameraSnapshot camera,
         IReadOnlyDictionary<BackgroundTileCacheKey, BackgroundTilePayload> residentPayloads)
     {
@@ -300,7 +303,11 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
                         tileHeight,
                         sourceWidth,
                         sourceHeight,
-                        sourcePixels);
+                        sourcePixels,
+                        tile,
+                        tiles,
+                        residentPayloads,
+                        residentMipLevel);
                     WritePackedGrayPixel(destination, destinationOffset, value);
                     destinationOffset += 4;
                 }
@@ -605,6 +612,106 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
             (int)Math.Round(top + ((bottom - top) * verticalFraction), MidpointRounding.AwayFromZero),
             byte.MinValue,
             byte.MaxValue);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static byte GetInterpolatedResidentTilePixelValue(
+        int screenX,
+        int screenY,
+        double cameraOffsetX,
+        double cameraOffsetY,
+        double cameraScaleX,
+        double cameraScaleY,
+        double tileX,
+        double tileY,
+        double tileWidth,
+        double tileHeight,
+        int sourceWidth,
+        int sourceHeight,
+        ReadOnlyMemory<byte> sourcePixels,
+        SampleImageTile tile,
+        IReadOnlyList<SampleImageTile> tiles,
+        IReadOnlyDictionary<BackgroundTileCacheKey, BackgroundTilePayload> residentPayloads,
+        int residentMipLevel)
+    {
+        var sourcePositionX =
+            ((((screenX + 0.5) - cameraOffsetX) / cameraScaleX - tileX) * sourceWidth / tileWidth) - 0.5;
+        var sourcePositionY =
+            ((((screenY + 0.5) - cameraOffsetY) / cameraScaleY - tileY) * sourceHeight / tileHeight) - 0.5;
+        if (tiles.Count <= 1)
+        {
+            sourcePositionX = Math.Clamp(sourcePositionX, 0.0, sourceWidth - 1.0);
+            sourcePositionY = Math.Clamp(sourcePositionY, 0.0, sourceHeight - 1.0);
+        }
+        var leftX = (int)sourcePositionX;
+        var topY = (int)sourcePositionY;
+        var rightX = Math.Min(leftX + 1, sourceWidth - 1);
+        var bottomY = Math.Min(topY + 1, sourceHeight - 1);
+        var horizontalFraction = sourcePositionX - leftX;
+        var verticalFraction = sourcePositionY - topY;
+        var topLeft = GetMipPixelAcrossTileBoundary(tile, tileX, tileY, tileWidth, tileHeight, sourceWidth, sourceHeight, leftX, topY, sourcePixels, tiles, residentPayloads, residentMipLevel);
+        var topRight = GetMipPixelAcrossTileBoundary(tile, tileX, tileY, tileWidth, tileHeight, sourceWidth, sourceHeight, rightX, topY, sourcePixels, tiles, residentPayloads, residentMipLevel);
+        var bottomLeft = GetMipPixelAcrossTileBoundary(tile, tileX, tileY, tileWidth, tileHeight, sourceWidth, sourceHeight, leftX, bottomY, sourcePixels, tiles, residentPayloads, residentMipLevel);
+        var bottomRight = GetMipPixelAcrossTileBoundary(tile, tileX, tileY, tileWidth, tileHeight, sourceWidth, sourceHeight, rightX, bottomY, sourcePixels, tiles, residentPayloads, residentMipLevel);
+        var top = topLeft + ((topRight - topLeft) * horizontalFraction);
+        var bottom = bottomLeft + ((bottomRight - bottomLeft) * horizontalFraction);
+        return (byte)Math.Clamp(
+            (int)Math.Round(top + ((bottom - top) * verticalFraction), MidpointRounding.AwayFromZero),
+            byte.MinValue,
+            byte.MaxValue);
+    }
+
+    private static byte GetMipPixelAcrossTileBoundary(
+        SampleImageTile tile,
+        double tileX,
+        double tileY,
+        double tileWidth,
+        double tileHeight,
+        int sourceWidth,
+        int sourceHeight,
+        int sourceX,
+        int sourceY,
+        ReadOnlyMemory<byte> sourcePixels,
+        IReadOnlyList<SampleImageTile> tiles,
+        IReadOnlyDictionary<BackgroundTileCacheKey, BackgroundTilePayload> residentPayloads,
+        int residentMipLevel)
+    {
+        if (sourceX >= 0 && sourceX < sourceWidth && sourceY >= 0 && sourceY < sourceHeight)
+        {
+            return sourcePixels.Span[(sourceY * sourceWidth) + sourceX];
+        }
+
+        var worldX = tileX + (sourceX * tileWidth / sourceWidth);
+        var worldY = tileY + (sourceY * tileHeight / sourceHeight);
+        var adjacentTile = tiles.FirstOrDefault(candidate =>
+            candidate.Bounds.X <= worldX
+            && worldX < candidate.Bounds.Right
+            && candidate.Bounds.Y <= worldY
+            && worldY < candidate.Bounds.Bottom);
+        if (adjacentTile is null)
+        {
+            return sourcePixels.Span[
+                (Math.Clamp(sourceY, 0, sourceHeight - 1) * sourceWidth)
+                + Math.Clamp(sourceX, 0, sourceWidth - 1)];
+        }
+
+        var request = adjacentTile.CreateBackgroundTileRequest(residentMipLevel);
+        if (!residentPayloads.TryGetValue(request.CacheKey, out var adjacentPayload))
+        {
+            return sourcePixels.Span[
+                (Math.Clamp(sourceY, 0, sourceHeight - 1) * sourceWidth)
+                + Math.Clamp(sourceX, 0, sourceWidth - 1)];
+        }
+
+        var adjacentX = Math.Clamp(
+            (int)Math.Round((worldX - adjacentTile.Bounds.X) * adjacentPayload.Width / adjacentTile.Bounds.Width),
+            0,
+            adjacentPayload.Width - 1);
+        var adjacentY = Math.Clamp(
+            (int)Math.Round((worldY - adjacentTile.Bounds.Y) * adjacentPayload.Height / adjacentTile.Bounds.Height),
+            0,
+            adjacentPayload.Height - 1);
+        return adjacentPayload.OwnedPixels.Span[(adjacentY * adjacentPayload.Width) + adjacentX];
     }
 
     private unsafe void DrawDefectPatch(byte* destination, SampleAnnotation annotation, CameraSnapshot camera)

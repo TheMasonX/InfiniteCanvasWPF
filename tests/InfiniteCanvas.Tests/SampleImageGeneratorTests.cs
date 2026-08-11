@@ -339,6 +339,16 @@ public class SampleImageGeneratorTests
     }
 
     [Test]
+    public void GenerateMonochromePixels_ClampsNoiseAmplitudeTo128()
+    {
+        var settings = SampleImageGenerator.NoiseSettings.Default;
+        var atMaximum = SampleImageGenerator.GenerateMonochromeMipPixels(32, 32, 128, 128, seed: 42, circleCount: 0, settings);
+        var aboveMaximum = SampleImageGenerator.GenerateMonochromeMipPixels(32, 32, 128, byte.MaxValue, seed: 42, circleCount: 0, settings);
+
+        Assert.That(aboveMaximum, Is.EqualTo(atMaximum));
+    }
+
+    [Test]
     public void GenerateSet_UsesWorldspaceOriginsForDeterministicTileVariation()
     {
         var firstSet = SampleImageGenerator.GenerateSet(2, 32, 32, targetValue: 128, noise: 8, objectsPerTile: 0, columns: 2, rows: 1, seed: 42);
@@ -348,6 +358,174 @@ public class SampleImageGeneratorTests
         {
             Assert.That(firstSet[0].Pixels, Is.EqualTo(secondSet[0].Pixels));
             Assert.That(firstSet[1].Pixels, Is.Not.EqualTo(firstSet[0].Pixels));
+        }
+    }
+
+    [Test]
+    public void GenerateSet_BackgroundNoiseMatchesOneContinuousWorldspaceField()
+    {
+        const int tileWidth = 32;
+        const int tileHeight = 16;
+        const int seed = 42;
+        var tiles = SampleImageGenerator.GenerateSet(
+            imageCount: 4,
+            pixelWidth: tileWidth,
+            pixelHeight: tileHeight,
+            targetValue: 128,
+            noise: 8,
+            objectsPerTile: 0,
+            columns: 2,
+            rows: 2,
+            seed: seed,
+            circleCount: 0,
+            showTileLabels: false);
+        var reference = SampleImageGenerator.GenerateMonochromeMipPixels(
+            tileWidth * 2,
+            tileHeight * 2,
+            128,
+            8,
+            mipLevel: 0,
+            seed: seed,
+            circleCount: 0,
+            noiseSettings: new SampleImageGenerator.NoiseSettings(1, 5, 2.5, 0.6, 1.0));
+
+        for (var tileIndex = 0; tileIndex < tiles.Count; tileIndex++)
+        {
+            var tileX = (tileIndex % 2) * tileWidth;
+            var tileY = (tileIndex / 2) * tileHeight;
+            var expected = new byte[tileWidth * tileHeight];
+            for (var row = 0; row < tileHeight; row++)
+            {
+                Array.Copy(reference, ((tileY + row) * tileWidth * 2) + tileX, expected, row * tileWidth, tileWidth);
+            }
+
+            Assert.That(tiles[tileIndex].Pixels, Is.EqualTo(expected), $"Tile {tileIndex} does not match the continuous world-space field.");
+        }
+    }
+
+    [Test]
+    public async Task GenerateSet_BackgroundNoiseMipsMatchOneContinuousWorldspaceField()
+    {
+        const int tileWidth = 32;
+        const int tileHeight = 16;
+        const int seed = 42;
+        var tiles = SampleImageGenerator.GenerateSet(
+            imageCount: 2,
+            pixelWidth: tileWidth,
+            pixelHeight: tileHeight,
+            targetValue: 128,
+            noise: 8,
+            objectsPerTile: 0,
+            columns: 2,
+            rows: 1,
+            seed: seed,
+            circleCount: 0,
+            showTileLabels: false);
+        var reference = SampleImageGenerator.GenerateMonochromeMipPixels(
+            tileWidth * 2,
+            tileHeight,
+            128,
+            8,
+            mipLevel: 1,
+            seed: seed,
+            circleCount: 0,
+            noiseSettings: new SampleImageGenerator.NoiseSettings(1, 5, 2.5, 0.6, 1.0));
+
+        var source = new SampleImageTileSource();
+        source.SetTiles(tiles);
+        for (var tileIndex = 0; tileIndex < tiles.Count; tileIndex++)
+        {
+            var mipPayload = await source.ResolveAsync(tiles[tileIndex].CreateBackgroundTileRequest(1));
+            var mipPixels = mipPayload.Pixels;
+            var mipWidth = (tileWidth + 1) / 2;
+            var mipHeight = (tileHeight + 1) / 2;
+            var expected = new byte[mipWidth * mipHeight];
+            for (var row = 0; row < mipHeight; row++)
+            {
+                Array.Copy(reference, (row * mipWidth * 2) + (tileIndex * mipWidth), expected, row * mipWidth, mipWidth);
+            }
+
+            Assert.That(mipPixels, Is.EqualTo(expected), $"Mip payload for tile {tileIndex} does not match the continuous world-space field.");
+        }
+    }
+
+    [Test]
+    public void GenerateSet_HighAmplitudeBordersMatchTheContinuousWorldspaceField()
+    {
+        const int tileWidth = 48;
+        const int tileHeight = 40;
+        const int columns = 2;
+        const int rows = 2;
+        const int seed = 8127;
+            var noiseSettings = new SampleImageGenerator.NoiseSettings(32.0, 6, 2.25, 0.72, 3.0);
+        var tiles = SampleImageGenerator.GenerateSet(
+            imageCount: columns * rows,
+            pixelWidth: tileWidth,
+            pixelHeight: tileHeight,
+            targetValue: 128,
+            noise: 16,
+            objectsPerTile: 0,
+            columns: columns,
+            rows: rows,
+            seed: seed,
+            circleCount: 0,
+            showTileLabels: false,
+            noiseScale: noiseSettings.Scale,
+            noiseOctaves: noiseSettings.Octaves,
+            noiseLacunarity: noiseSettings.Lacunarity,
+            noiseGain: noiseSettings.Gain,
+            noiseAmplitude: noiseSettings.Amplitude);
+        var mismatches = new List<string>();
+        for (var tileIndex = 0; tileIndex < tiles.Count; tileIndex++)
+        {
+            var tileX = (tileIndex % columns) * tileWidth;
+            var tileY = (tileIndex / columns) * tileHeight;
+            var expected = SampleImageGenerator.GenerateMonochromeMipPixels(
+                tileWidth,
+                tileHeight,
+                128,
+                16,
+                mipLevel: 0,
+                seed: seed,
+                circleCount: 0,
+                noiseSettings: noiseSettings,
+                worldOriginX: tileX,
+                worldOriginY: tileY);
+            for (var row = 0; row < tileHeight; row++)
+            {
+                for (var column = 0; column < tileWidth; column++)
+                {
+                    var actual = tiles[tileIndex].Pixels[(row * tileWidth) + column];
+                        if (actual != expected[(row * tileWidth) + column])
+                    {
+                            mismatches.Add($"tile={tileIndex}, x={column}, y={row}, actual={actual}, expected={expected[(row * tileWidth) + column]}");
+                    }
+                }
+            }
+        }
+
+        Assert.That(mismatches, Is.Empty, string.Join(Environment.NewLine, mismatches.Take(12)));
+
+        var verticalSeamDifferences = Enumerable.Range(0, tileHeight)
+            .Select(row => Math.Abs(tiles[0].Pixels[(row * tileWidth) + (tileWidth - 1)] - tiles[1].Pixels[row * tileWidth]))
+            .ToArray();
+        var horizontalSeamDifferences = Enumerable.Range(0, tileWidth)
+            .Select(column => Math.Abs(tiles[0].Pixels[((tileHeight - 1) * tileWidth) + column] - tiles[2].Pixels[column]))
+            .ToArray();
+        var interiorDifferences = tiles
+            .SelectMany(tile => Enumerable.Range(0, tileHeight)
+                .SelectMany(row => Enumerable.Range(0, tileWidth - 1)
+                    .Select(column => Math.Abs(tile.Pixels[(row * tileWidth) + column] - tile.Pixels[(row * tileWidth) + column + 1]))))
+            .OrderBy(value => value)
+            .ToArray();
+        var interiorReference = interiorDifferences[(int)(interiorDifferences.Length * 0.9)];
+        var verticalSeamReference = verticalSeamDifferences.OrderBy(value => value).ElementAt((int)(verticalSeamDifferences.Length * 0.9));
+        var horizontalSeamReference = horizontalSeamDifferences.OrderBy(value => value).ElementAt((int)(horizontalSeamDifferences.Length * 0.9));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(verticalSeamReference, Is.LessThanOrEqualTo(interiorReference + 24), "Vertical border samples contain a major discontinuity.");
+            Assert.That(horizontalSeamReference, Is.LessThanOrEqualTo(interiorReference + 24), "Horizontal border samples contain a major discontinuity.");
         }
     }
 
