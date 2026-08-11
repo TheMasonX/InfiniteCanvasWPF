@@ -121,6 +121,10 @@ public sealed class SampleAnnotationVisualProvider : ICanvasItemVisualProvider
 
     public int MaxItems { get; private set; } = 512;
 
+    public bool IsEnabled => ShowLabels || ShowBoxes;
+
+    public long Revision { get; private set; }
+
     public AnnotationBoxRenderMode FillMode { get; private set; } = AnnotationBoxRenderMode.Outline;
 
     public double OutlineThickness { get; private set; } = 2;
@@ -179,5 +183,6 @@ public sealed class SampleAnnotationVisualProvider : ICanvasItemVisualProvider
         LabelSize = labelSize;
         ShowLabels = showLabels;
         ShowBoxes = showBoxes;
+        Revision++;
     }
 }

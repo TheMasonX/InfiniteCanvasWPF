@@ -44,7 +44,9 @@ canvas boundary must receive these behaviors through interfaces and provider set
 The first slice injects the host-owned annotation label provider set through
 `CanvasControl.ProviderSet`. This slice moves retained annotation visual
 ownership into the reusable control through a neutral visual provider. The
-app continues to supply sample labels, colors, and tooltip text.
+app continues to supply sample labels, colors, and tooltip text. The council
+review added provider revision invalidation, hidden-layer suppression, nullable
+tooltip payloads, and neutral selection lookup.
 
 ## Surface Inventory
 
@@ -108,12 +110,13 @@ app continues to supply sample labels, colors, and tooltip text.
 - Existing ADR-0007 and ADR-0008 define the target boundary and several linked slices.
 - ICW-348 injects annotation label providers through `CanvasControl.ProviderSet`.
 - The current host still owns retained annotation WPF elements and skips non-sample items.
+- The council review found stale provider output, hidden-layer visual work, optional-tooltip representation, and sample-specific selection lookup. The follow-up fixes address these findings.
 
 ## Next Step
 
-The neutral annotation visual provider slice is complete. Run the full Core and
-Windows test suites, validate the task tracker, then extract tile geometry and grid
-composition under the linked extraction tasks.
+The neutral annotation visual provider slice is complete after the council fixes. Run
+the full Core and Windows suites, validate the task tracker, then extract tile
+geometry and grid composition under the linked extraction tasks.
 
 ## Related Tasks
 

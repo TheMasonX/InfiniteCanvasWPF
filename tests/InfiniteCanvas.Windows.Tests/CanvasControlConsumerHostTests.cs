@@ -67,6 +67,36 @@ public sealed class CanvasControlConsumerHostTests
     }
 
     [Test]
+    public void ConsumerHost_ProviderRevisionRefreshesRetainedVisualAndCanDisableLayer()
+    {
+        var providerSet = new NeutralProviderSet();
+        var control = new CanvasControl
+        {
+            ProviderSet = providerSet
+        };
+        var frame = CreateFrame(new HostItem("neutral", new SpatialBounds(10, 20, 30, 40)), 1);
+
+        control.PublishFrame(frame);
+        var annotationLayer = control.GetOverlayHost().AnnotationLayer!;
+        var retainedElement = annotationLayer.Children.OfType<Border>()
+            .Single(element => element.Tag is HostItem);
+
+        providerSet.VisualProvider.ApplyOptions("updated", tooltip: null, enabled: true);
+        control.PublishFrame(frame);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(annotationLayer.Children.OfType<Border>().Single(element => element.Tag is HostItem), Is.SameAs(retainedElement));
+            Assert.That(retainedElement.ToolTip, Is.Null);
+        });
+
+        providerSet.VisualProvider.ApplyOptions("hidden", tooltip: null, enabled: false);
+        control.PublishFrame(frame);
+
+        Assert.That(annotationLayer.Children, Is.Empty);
+    }
+
+    [Test]
     public void ConsumerHost_StaleFrameRevision_IsDiscarded()
     {
         // ICW-329: the canvas discards a frame whose revision is older than
@@ -444,11 +474,20 @@ public sealed class CanvasControlConsumerHostTests
     {
         public IReadOnlyList<ICanvasLabelProvider> AnnotationLabelProviders { get; } = [];
 
-        public ICanvasItemVisualProvider AnnotationVisualProvider { get; } = new NeutralVisualProvider();
+        public NeutralVisualProvider VisualProvider { get; } = new();
+
+        public ICanvasItemVisualProvider AnnotationVisualProvider => VisualProvider;
     }
 
     private sealed class NeutralVisualProvider : ICanvasItemVisualProvider
     {
+        private string _label = "neutral";
+        private string? _tooltip = "neutral tooltip";
+
+        public bool IsEnabled { get; private set; } = true;
+
+        public long Revision { get; private set; }
+
         public int MaxItems => 8;
 
         public bool CanProvide(ICanvasItem item) => item is HostItem;
@@ -460,11 +499,19 @@ public sealed class CanvasControlConsumerHostTests
             Green: 160,
             Red: 220,
             Alpha: 255,
-            Label: "neutral",
-            Tooltip: "neutral tooltip",
+            Label: _label,
+            Tooltip: _tooltip,
             FillMode: CanvasItemFillMode.OutlineAndFill,
             OutlineThickness: 1,
             LabelSize: 10);
+
+        public void ApplyOptions(string label, string? tooltip, bool enabled)
+        {
+            _label = label;
+            _tooltip = tooltip;
+            IsEnabled = enabled;
+            Revision++;
+        }
     }
 
     private sealed class HostSceneSource : ICanvasSceneSource

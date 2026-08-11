@@ -2,7 +2,7 @@
 
 ## Status
 
-The annotation visual ownership slice is complete and pushed before council review.
+The annotation visual ownership slice is complete after the council review fixes.
 
 ## Scope
 
@@ -12,6 +12,7 @@ The annotation visual ownership slice is complete and pushed before council revi
 - Keep sample annotation conversion and display settings in the rendering provider.
 - Remove annotation WPF ownership from `MainWindow.xaml.cs`.
 - Add a consumer-host test for a non-sample item.
+- Add provider revision invalidation and hidden-layer regression coverage.
 
 ## Evidence
 
@@ -26,6 +27,13 @@ The annotation visual ownership slice is complete and pushed before council revi
 
 `CanvasControl` owns the retained annotation visual lifecycle without sample type casts. The sample provider supplies labels, colors, tooltip content, and display options through Core contracts.
 
+## Council Outcome
+
+The council accepted the scoped slice after four fixes. It deferred the Controls to
+ViewModels dependency decision, aggregate high-count control rendering, heterogeneous
+external adapters, and runtime lifecycle evidence.
+
 ## Next Step
 
-Run a three-seat council review of the extraction. Apply accepted findings in a follow-up commit.
+Run full validation, then extract tile geometry and grid composition. Keep the deferred
+external-host work under ICW-337, ICW-341, and ICW-343.

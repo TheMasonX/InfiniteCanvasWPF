@@ -16,7 +16,7 @@ public readonly record struct CanvasItemVisual(
     byte Red,
     byte Alpha,
     string Label,
-    string Tooltip,
+    string? Tooltip,
     CanvasItemFillMode FillMode,
     double OutlineThickness,
     double LabelSize);
@@ -26,6 +26,10 @@ public readonly record struct CanvasItemVisual(
 /// </summary>
 public interface ICanvasItemVisualProvider
 {
+    bool IsEnabled => true;
+
+    long Revision => 0;
+
     int MaxItems { get; }
 
     bool CanProvide(ICanvasItem item);

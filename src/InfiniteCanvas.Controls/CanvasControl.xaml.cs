@@ -33,6 +33,7 @@ public partial class CanvasControl : UserControl
     private IReadOnlyList<ICanvasItem>? _lastAnnotationItems;
     private SpatialBounds? _lastAnnotationViewport;
     private string? _lastAnnotationSelectionId;
+    private long _lastAnnotationProviderRevision;
     private int _annotationUpdateVersion;
 
     private const int MaxDetachedAnnotationOverlayStates = 256;
@@ -336,6 +337,13 @@ public partial class CanvasControl : UserControl
             return;
         }
 
+        if (!provider.IsEnabled)
+        {
+            ClearAnnotationLayer();
+            _lastAnnotationProviderRevision = provider.Revision;
+            return;
+        }
+
         var displayedItems = items
             .Where(provider.CanProvide)
             .OrderByDescending(provider.GetPriority)
@@ -345,7 +353,8 @@ public partial class CanvasControl : UserControl
 
         if (AreEquivalentAnnotationItems(_lastAnnotationItems, displayedItems)
             && _lastAnnotationViewport == viewport
-            && _lastAnnotationSelectionId == SelectedItem?.Id)
+            && _lastAnnotationSelectionId == SelectedItem?.Id
+            && _lastAnnotationProviderRevision == provider.Revision)
         {
             foreach (var state in _annotationOverlayStates.Values)
             {
@@ -452,6 +461,7 @@ public partial class CanvasControl : UserControl
         _lastAnnotationItems = displayedItems;
         _lastAnnotationViewport = viewport;
         _lastAnnotationSelectionId = SelectedItem?.Id;
+        _lastAnnotationProviderRevision = provider.Revision;
     }
 
     private void ClearAnnotationLayer()
@@ -459,6 +469,7 @@ public partial class CanvasControl : UserControl
         _lastAnnotationItems = null;
         _lastAnnotationViewport = null;
         _lastAnnotationSelectionId = null;
+        _lastAnnotationProviderRevision = 0;
         if (_annotationLayer is null)
         {
             return;
@@ -1014,7 +1025,7 @@ internal sealed class CanvasAnnotationOverlayState(Border element, Rectangle out
 
     public ICanvasItem Item { get; set; } = item;
 
-    public string TooltipContent { get; set; } = string.Empty;
+    public string? TooltipContent { get; set; }
 
     public Border? LabelPanel { get; set; }
 
@@ -1040,7 +1051,7 @@ internal sealed class CanvasAnnotationOverlayState(Border element, Rectangle out
     public void PrepareForPool()
     {
         Item = null!;
-        TooltipContent = string.Empty;
+        TooltipContent = null;
         Element.Tag = null;
         Element.Width = 0;
         Element.Height = 0;
