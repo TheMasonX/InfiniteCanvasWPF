@@ -51,6 +51,22 @@ public sealed class CanvasControlConsumerHostTests
     }
 
     [Test]
+    public void ConsumerHost_ComposesNeutralVisualForNonSampleItem()
+    {
+        var control = new CanvasControl
+        {
+            ProviderSet = new NeutralProviderSet()
+        };
+
+        control.PublishFrame(CreateFrame(new HostItem("neutral", new SpatialBounds(10, 20, 30, 40)), 1));
+
+        var annotationLayer = control.GetOverlayHost().AnnotationLayer;
+        Assert.That(annotationLayer, Is.Not.Null);
+        Assert.That(annotationLayer!.Children.OfType<Border>(), Has.Some.Matches<Border>(item =>
+            item.Tag is HostItem hostItem && hostItem.Id == "neutral"));
+    }
+
+    [Test]
     public void ConsumerHost_StaleFrameRevision_IsDiscarded()
     {
         // ICW-329: the canvas discards a frame whose revision is older than
@@ -422,6 +438,33 @@ public sealed class CanvasControlConsumerHostTests
         public string Id { get; }
 
         public SpatialBounds Bounds { get; }
+    }
+
+    private sealed class NeutralProviderSet : ICanvasProviderSet
+    {
+        public IReadOnlyList<ICanvasLabelProvider> AnnotationLabelProviders { get; } = [];
+
+        public ICanvasItemVisualProvider AnnotationVisualProvider { get; } = new NeutralVisualProvider();
+    }
+
+    private sealed class NeutralVisualProvider : ICanvasItemVisualProvider
+    {
+        public int MaxItems => 8;
+
+        public bool CanProvide(ICanvasItem item) => item is HostItem;
+
+        public double GetPriority(ICanvasItem item) => 1;
+
+        public CanvasItemVisual GetVisual(ICanvasItem item) => new(
+            Blue: 32,
+            Green: 160,
+            Red: 220,
+            Alpha: 255,
+            Label: "neutral",
+            Tooltip: "neutral tooltip",
+            FillMode: CanvasItemFillMode.OutlineAndFill,
+            OutlineThickness: 1,
+            LabelSize: 10);
     }
 
     private sealed class HostSceneSource : ICanvasSceneSource

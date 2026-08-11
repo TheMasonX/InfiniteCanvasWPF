@@ -31,7 +31,7 @@ links:
   - docs/ADR/0007-canvas-reusable-component-boundary.md
   - docs/ADR/0008-external-material-and-annotation-adapters.md
 created: 2026-08-08
-updated: 2026-08-08
+updated: 2026-08-10
 ---
 
 # ICW-349 Extract Demo-Owned Canvas Host Services
@@ -42,7 +42,9 @@ The demo host still owns several sample-specific canvas behaviors. The reusable
 canvas boundary must receive these behaviors through interfaces and provider sets.
 
 The first slice injects the host-owned annotation label provider set through
-`CanvasControl.ProviderSet`. The remaining surfaces stay tracked below.
+`CanvasControl.ProviderSet`. This slice moves retained annotation visual
+ownership into the reusable control through a neutral visual provider. The
+app continues to supply sample labels, colors, and tooltip text.
 
 ## Surface Inventory
 
@@ -75,7 +77,9 @@ The first slice injects the host-owned annotation label provider set through
 
 ## New Follow-up Slices
 
-- Define a neutral annotation visual provider for box style, selection style, and defect imagery.
+- Define a neutral annotation visual provider for box style, selection style, and tooltip content.
+- Move retained annotation visual creation, pooling, and selection animation into `CanvasControl`.
+- Keep sample annotation conversion and feature formatting in the app provider.
 - Define a tile geometry and grid provider that returns world bounds and stable tile identity.
 - Define a resident pixel and defect inspection service without sample tile downcasts.
 - Move sample scene generation and spatial-index construction behind a host scene adapter.
@@ -86,6 +90,7 @@ The first slice injects the host-owned annotation label provider set through
 
 - `CanvasControl` depends only on Core contracts and host-provided provider sets.
 - The reusable canvas does not reference `SampleImageTile`, `SampleAnnotation`, or sample generators.
+- The reusable canvas owns WPF annotation visual lifetime and does not cast `ICanvasItem` to a sample type.
 - Each listed demo-owned surface has one implementation task or an explicit existing-task link.
 - The app remains the owner of sample data, sample display names, and sample formatting.
 - Provider replacement works without changing the reusable canvas assembly.
@@ -102,10 +107,13 @@ The first slice injects the host-owned annotation label provider set through
 - The current host owns the listed behavior in `MainWindow.xaml.cs`.
 - Existing ADR-0007 and ADR-0008 define the target boundary and several linked slices.
 - ICW-348 injects annotation label providers through `CanvasControl.ProviderSet`.
+- The current host still owns retained annotation WPF elements and skips non-sample items.
 
 ## Next Step
 
-Create the neutral annotation visual provider and tile geometry provider under the linked extraction tasks.
+The neutral annotation visual provider slice is complete. Run the full Core and
+Windows test suites, validate the task tracker, then extract tile geometry and grid
+composition under the linked extraction tasks.
 
 ## Related Tasks
 

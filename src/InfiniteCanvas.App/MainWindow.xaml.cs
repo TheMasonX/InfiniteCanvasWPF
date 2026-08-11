@@ -23,7 +23,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
     private CameraTransform _camera = null!;
     private readonly CoalescingAsyncAction _renderAction;
     private readonly DispatcherTimer _resizeTimer;
-    private readonly ISelectionOutlineAnimator _selectionOutlineAnimator;
+    private readonly SampleAnnotationLabelProviderSet _sampleProviderSet = new();
     private MainViewModel _mainViewModel = new();
     private readonly CancellationTokenSource _lifetime = new();
     private readonly SemaphoreSlim _generationGate = new(1, 1);
@@ -41,30 +41,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
     private IReadOnlyList<SampleImageTile> _lastPublishedVisibleTiles = [];
     private CameraSnapshot? _lastGridCamera;
     private string[]? _lastGridTileIds;
-    private const int MaxDetachedAnnotationOverlayStates = 256;
-    private readonly Dictionary<string, AnnotationOverlayState> _annotationOverlayStates = new(StringComparer.Ordinal);
-    private readonly Stack<AnnotationOverlayState> _detachedAnnotationOverlayStates = [];
-    private readonly Dictionary<Bgra32Color, SolidColorBrush> _annotationOutlineBrushes = new();
-    private readonly Dictionary<(AnnotationDisplayMode Mode, Bgra32Color Color), Brush> _annotationFillBrushes = new();
-    private IReadOnlyList<ICanvasItem>? _lastAnnotationItems;
-    private CameraSnapshot? _lastAnnotationCamera;
-    private AnnotationDisplayOptions? _lastAnnotationDisplayOptions;
-    private string? _lastAnnotationSelectionId;
-    private int _annotationUpdateVersion;
-    private long _annotationUpdateCount;
-    private long _annotationFastPathCount;
-    private long _annotationUpdateTicks;
-    private long _annotationMaxUpdateTicks;
-    private long _annotationStateCreatedCount;
-    private long _annotationPoolHitCount;
-    private long _annotationPoolReturnCount;
-    private long _annotationPoolDropCount;
-    private long _annotationElementAddCount;
-    private long _annotationElementRemoveCount;
-    private long _annotationLabelAddCount;
-    private long _annotationLabelRemoveCount;
-    private static readonly SolidColorBrush AnnotationLabelBackgroundBrush = CreateFrozenBrush(Color.FromArgb(180, 16, 22, 28));
-    private static readonly FontFamily AnnotationLabelFont = new("Consolas");
     private Point? _hoverPointerPosition;
     private string? _selectedAnnotationId;
     private AnnotationDisplayOptions _annotationDisplayOptions = AnnotationDisplayOptions.Default;
@@ -120,7 +96,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         // The canvas owns the frame shell and raster display (ICW-315). The
         // host keeps overlay composition and populates it per published frame.
         CanvasSurface.FrameLayersPublishing += OnCanvasFrameLayersPublishing;
-        CanvasSurface.ProviderSet = SampleAnnotationLabelProviderSet.Default;
+        CanvasSurface.ProviderSet = _sampleProviderSet;
         // The window is the concrete data-source implementation behind the
         // canvas boundary (ICW-312, ADR-0007). The control consumes content
         // only through this contract, never through app types. The scene
@@ -137,7 +113,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
             _tileCoordinator,
             TileCacheBudget.DefaultMaxBytes);
         _renderAction = new CoalescingAsyncAction(DispatchRenderFrameAsync, OnRenderActionFaulted);
-        _selectionOutlineAnimator = SelectionOutlineAnimatorFactory.Create(SelectionOutlineAnimationMode.MarchingDash);
 
         _resizeTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(150), DispatcherPriority.Background, OnResizeElapsed, Dispatcher)
         {
@@ -711,7 +686,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
                 cacheDiagnostics.AdmissionRejectionCount, cacheDiagnostics.EvictionCount,
                 cacheDiagnostics.StaleCompletionCount, cacheDiagnostics.CancellationCount);
 
-            LogAnnotationDiagnostics();
 
             _diagnosticsFrameCount = 0;
             _diagnosticsStopwatch.Restart();
@@ -769,15 +743,9 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
     private void OnCanvasFrameLayersPublishing(object? sender, CanvasFrame frame)
     {
-        // Host-composed overlays stay camera-synchronized with the raster that
-        // was published for this frame (ICW-315; overlay layering invariant).
-        // The grid scales to the camera-visible tile set (ICW-326).
+        // The reusable canvas owns annotation visuals. The host retains only
+        // the sample-specific tile-grid composition until its adapter slice.
         UpdateTileGridLayer(_lastPublishedCamera, _lastPublishedVisibleTiles, frame.Width, frame.Height);
-        var annotationUpdateStarted = Stopwatch.GetTimestamp();
-        UpdateAnnotationLayer(frame.Items, _lastPublishedCamera);
-        var annotationUpdateTicks = Stopwatch.GetTimestamp() - annotationUpdateStarted;
-        _annotationUpdateTicks += annotationUpdateTicks;
-        _annotationMaxUpdateTicks = Math.Max(_annotationMaxUpdateTicks, annotationUpdateTicks);
     }
 
     private CanvasFrameIdentity CaptureFrameIdentity(long renderSequence)
@@ -881,183 +849,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
         }
     }
 
-    private void UpdateAnnotationLayer(IReadOnlyList<ICanvasItem> items, CameraSnapshot camera)
-    {
-        var annotationLayer = CanvasSurface.GetOverlayHost().AnnotationLayer!;
-        _annotationUpdateCount++;
-
-        if (!_annotationDisplayOptions.ShowLabels)
-        {
-            ClearAnnotationOverlay(annotationLayer);
-            return;
-        }
-
-        // CanvasControl clears tooltip registrations before each publication.
-        // Re-register retained visuals without touching their WPF structure
-        // when the annotation inputs are unchanged.
-        if (AreEquivalentAnnotationItems(_lastAnnotationItems, items)
-            && _lastAnnotationCamera == camera
-            && _lastAnnotationDisplayOptions == _annotationDisplayOptions
-            && _lastAnnotationSelectionId == _selectedAnnotationId)
-        {
-            _annotationFastPathCount++;
-            foreach (var state in _annotationOverlayStates.Values)
-            {
-                CanvasSurface.RegisterItemVisual(state.Element, state.TooltipContent);
-            }
-
-            return;
-        }
-
-        var updateVersion = unchecked(++_annotationUpdateVersion);
-
-        var displayedLabelItems = AnnotationLabelSelector.SelectTopPriority(
-            items,
-            _annotationDisplayOptions.LabelLimit,
-            _selectedAnnotationId,
-            CurrentAnnotationLabelProvider);
-
-        foreach (var item in displayedLabelItems)
-        {
-            // The host composes app-specific visuals. ICW-314 moves selection
-            // and tooltip ownership into the canvas against the item contract.
-            if (item is not SampleAnnotation annotation)
-            {
-                continue;
-            }
-
-            var topLeft = camera.WorldToScreen(annotation.Bounds.X, annotation.Bounds.Y);
-            var width = annotation.Bounds.Width * camera.ScaleX;
-            var height = annotation.Bounds.Height * camera.ScaleY;
-            if (width <= 0 || height <= 0)
-            {
-                continue;
-            }
-
-            if (!_annotationOverlayStates.TryGetValue(annotation.Id, out var state))
-            {
-                if (_detachedAnnotationOverlayStates.TryPop(out state))
-                {
-                    state.Rebind(annotation);
-                    _annotationPoolHitCount++;
-                }
-                else
-                {
-                    state = CreateAnnotationOverlayState(annotation);
-                    _annotationStateCreatedCount++;
-                }
-
-                _annotationOverlayStates.Add(annotation.Id, state);
-            }
-
-            var outlineBrush = GetOutlineBrush(annotation.Color);
-            var fillBrush = GetFillBrush(_annotationDisplayOptions.Mode, annotation.Color);
-            state.LastSeenVersion = updateVersion;
-            state.Element.Tag = annotation;
-            state.Element.Width = width;
-            state.Element.Height = height;
-            state.Outline.Stroke = _annotationDisplayOptions.ShowBoxes ? outlineBrush : null;
-            state.Outline.Fill = _annotationDisplayOptions.ShowBoxes ? fillBrush : null;
-            state.Outline.StrokeThickness = _annotationDisplayOptions.OutlineThickness;
-            if (!ReferenceEquals(state.Annotation, annotation))
-            {
-                state.Annotation = annotation;
-                state.TooltipContent = AnnotationFeaturePresenter.BuildTooltipContent(annotation);
-            }
-
-            if (state.Element.Parent != annotationLayer)
-            {
-                annotationLayer.Children.Add(state.Element);
-                _annotationElementAddCount++;
-            }
-
-            CanvasSurface.RegisterItemVisual(
-                state.Element,
-                state.TooltipContent);
-            Canvas.SetLeft(state.Element, topLeft.X);
-            Canvas.SetTop(state.Element, topLeft.Y);
-
-            var labelPanel = UpdateAnnotationLabel(
-                state,
-                annotation,
-                topLeft,
-                _annotationDisplayOptions.LabelSize,
-                CurrentAnnotationLabelProvider);
-            if (labelPanel.Parent != annotationLayer)
-            {
-                annotationLayer.Children.Add(labelPanel);
-                _annotationLabelAddCount++;
-            }
-
-            if (annotation.Id == _selectedAnnotationId)
-            {
-                if (!state.IsSelected)
-                {
-                    _selectionOutlineAnimator.Apply(state.Outline);
-                    state.IsSelected = true;
-                }
-            }
-            else if (state.IsSelected)
-            {
-                _selectionOutlineAnimator.Clear(state.Outline);
-                state.IsSelected = false;
-            }
-        }
-
-        List<string>? staleIds = null;
-        foreach (var pair in _annotationOverlayStates)
-        {
-            if (pair.Value.LastSeenVersion == updateVersion)
-            {
-                continue;
-            }
-
-            staleIds ??= [];
-            staleIds.Add(pair.Key);
-            CanvasSurface.UnregisterItemVisual(pair.Value.Element);
-            if (pair.Value.IsSelected)
-            {
-                _selectionOutlineAnimator.Clear(pair.Value.Outline);
-            }
-
-            if (pair.Value.Element.Parent == annotationLayer)
-            {
-                annotationLayer.Children.Remove(pair.Value.Element);
-                _annotationElementRemoveCount++;
-            }
-
-            if (pair.Value.LabelPanel?.Parent == annotationLayer)
-            {
-                annotationLayer.Children.Remove(pair.Value.LabelPanel);
-                _annotationLabelRemoveCount++;
-            }
-
-            pair.Value.PrepareForPool();
-            if (_detachedAnnotationOverlayStates.Count < MaxDetachedAnnotationOverlayStates)
-            {
-                _detachedAnnotationOverlayStates.Push(pair.Value);
-                _annotationPoolReturnCount++;
-            }
-            else
-            {
-                _annotationPoolDropCount++;
-            }
-        }
-
-        if (staleIds is not null)
-        {
-            foreach (var staleId in staleIds)
-            {
-                _annotationOverlayStates.Remove(staleId);
-            }
-        }
-
-        _lastAnnotationItems = items;
-        _lastAnnotationCamera = camera;
-        _lastAnnotationDisplayOptions = _annotationDisplayOptions;
-        _lastAnnotationSelectionId = _selectedAnnotationId;
-    }
-
     private static AnnotationBoxRenderMode ToAnnotationBoxRenderMode(AnnotationDisplayMode mode)
     {
         return mode switch
@@ -1068,189 +859,10 @@ public partial class MainWindow : Window, ICanvasSceneSource
         };
     }
 
-    private void ClearAnnotationOverlay(Canvas annotationLayer)
-    {
-        _lastAnnotationItems = null;
-        _lastAnnotationCamera = null;
-        _lastAnnotationDisplayOptions = null;
-        _lastAnnotationSelectionId = null;
-
-        if (_annotationOverlayStates.Count == 0 && annotationLayer.Children.Count == 0)
-        {
-            return;
-        }
-
-        annotationLayer.Children.Clear();
-        foreach (var state in _annotationOverlayStates.Values)
-        {
-            if (state.IsSelected)
-            {
-                _selectionOutlineAnimator.Clear(state.Outline);
-            }
-
-            state.PrepareForPool();
-            if (_detachedAnnotationOverlayStates.Count < MaxDetachedAnnotationOverlayStates)
-            {
-                _detachedAnnotationOverlayStates.Push(state);
-                _annotationPoolReturnCount++;
-            }
-            else
-            {
-                _annotationPoolDropCount++;
-            }
-        }
-
-        _annotationOverlayStates.Clear();
-    }
-
-    private static bool AreEquivalentAnnotationItems(
-        IReadOnlyList<ICanvasItem>? previous,
-        IReadOnlyList<ICanvasItem> current)
-    {
-        if (ReferenceEquals(previous, current))
-        {
-            return true;
-        }
-
-        if (previous is null || previous.Count != current.Count)
-        {
-            return false;
-        }
-
-        for (var i = 0; i < current.Count; i++)
-        {
-            if (!ReferenceEquals(previous[i], current[i]))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     private void FitSceneToWidth()
     {
         ApplyFitToWidthZoom();
         ClampCameraToScene();
-    }
-
-    private AnnotationOverlayState CreateAnnotationOverlayState(SampleAnnotation annotation)
-    {
-        var outline = new Rectangle
-        {
-            SnapsToDevicePixels = true,
-            StrokeDashCap = PenLineCap.Round,
-            StrokeLineJoin = PenLineJoin.Round
-        };
-        var annotationElement = new Border
-        {
-            Background = Brushes.Transparent,
-            Child = outline,
-            Tag = annotation
-        };
-        return new AnnotationOverlayState(annotationElement, outline, annotation);
-    }
-
-    private static Border UpdateAnnotationLabel(
-        AnnotationOverlayState state,
-        SampleAnnotation annotation,
-        ScreenPoint topLeft,
-        double labelSize,
-        ICanvasLabelProvider labelProvider)
-    {
-        if (state.LabelPanel is null || state.LabelText is null)
-        {
-            state.LabelText = new TextBlock
-            {
-                Foreground = Brushes.White,
-                FontFamily = AnnotationLabelFont,
-                FontWeight = FontWeights.SemiBold,
-                TextAlignment = TextAlignment.Left
-            };
-            state.LabelPanel = new Border
-            {
-                Background = AnnotationLabelBackgroundBrush,
-                BorderThickness = new Thickness(0),
-                Padding = new Thickness(4, 1, 4, 1),
-                Effect = new System.Windows.Media.Effects.DropShadowEffect
-                {
-                    Color = Colors.Black,
-                    BlurRadius = 4,
-                    Direction = 270,
-                    ShadowDepth = 1,
-                    Opacity = 0.65
-                },
-                Child = state.LabelText
-            };
-        }
-
-        state.LabelText.Text = labelProvider.GetLabelText(annotation);
-        state.LabelText.FontSize = labelSize;
-        state.LabelPanel.BorderBrush = null;
-        var labelPanel = state.LabelPanel;
-        Canvas.SetLeft(labelPanel, topLeft.X);
-        Canvas.SetTop(labelPanel, topLeft.Y - 22);
-        return labelPanel;
-    }
-
-    private SolidColorBrush GetOutlineBrush(Bgra32Color color)
-    {
-        if (_annotationOutlineBrushes.TryGetValue(color, out var brush))
-        {
-            return brush;
-        }
-
-        brush = new SolidColorBrush(ToMediaColor(color));
-        brush.Freeze();
-        _annotationOutlineBrushes.Add(color, brush);
-        return brush;
-    }
-
-    private Brush GetFillBrush(AnnotationDisplayMode mode, Bgra32Color classColor)
-    {
-        if (mode == AnnotationDisplayMode.Outline)
-        {
-            return Brushes.Transparent;
-        }
-
-        var key = (mode, classColor);
-        if (_annotationFillBrushes.TryGetValue(key, out var brush))
-        {
-            return brush;
-        }
-
-        var alpha = mode == AnnotationDisplayMode.Fill ? (byte)220 : (byte)64;
-        brush = new SolidColorBrush(Color.FromArgb(alpha, classColor.Red, classColor.Green, classColor.Blue));
-        brush.Freeze();
-        _annotationFillBrushes.Add(key, brush);
-        return brush;
-    }
-
-    private static SolidColorBrush CreateFrozenBrush(Color color)
-    {
-        var brush = new SolidColorBrush(color);
-        brush.Freeze();
-        return brush;
-    }
-
-    private static Color ToMediaColor(Bgra32Color color)
-    {
-        return Color.FromArgb(color.Alpha, color.Red, color.Green, color.Blue);
-    }
-
-    private ICanvasLabelProvider CurrentAnnotationLabelProvider
-    {
-        get
-        {
-            var providers = CanvasSurface.ProviderSet?.AnnotationLabelProviders;
-            if (providers is null || providers.Count == 0)
-            {
-                return SampleAnnotationLabelProviderSet.Default.AnnotationLabelProviders[0];
-            }
-
-            var index = Math.Clamp((int)_annotationDisplayOptions.LabelDisplay, 0, providers.Count - 1);
-            return providers[index];
-        }
     }
 
     private static SpatialBounds GetSceneBounds(IReadOnlyList<SampleImageTile> tiles)
@@ -1750,6 +1362,15 @@ public partial class MainWindow : Window, ICanvasSceneSource
                 _annotationLayerRevision++;
             }
 
+        _sampleProviderSet.VisualProvider.ApplyOptions(
+            (int)_annotationDisplayOptions.LabelDisplay,
+            _annotationDisplayOptions.LabelLimit,
+            ToAnnotationBoxRenderMode(_annotationDisplayOptions.Mode),
+            _annotationDisplayOptions.OutlineThickness,
+            _annotationDisplayOptions.LabelSize,
+            _annotationDisplayOptions.ShowLabels,
+            _annotationDisplayOptions.ShowBoxes);
+
         UpdateRasterVisibility();
     }
 
@@ -1864,52 +1485,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
             _lastCacheSummaryVisibleCount = visibleCount;
             Serilog.Log.Debug("Cache summary: {Summary} (visible backgrounds {Visible})", cacheSummary, visibleCount);
         }
-    }
-
-    private void LogAnnotationDiagnostics()
-    {
-        if (_annotationUpdateCount == 0)
-        {
-            return;
-        }
-
-        var averageMilliseconds = _annotationUpdateTicks * 1000.0
-            / Stopwatch.Frequency
-            / _annotationUpdateCount;
-        var maximumMilliseconds = _annotationMaxUpdateTicks * 1000.0 / Stopwatch.Frequency;
-
-        Serilog.Log.Information(
-            "AnnotationDiag: {Updates,4}u | avg {AverageMs,6:F2}ms max {MaximumMs,6:F2}ms | " +
-            "fast {FastPath,4} | created {Created,4} pool-hit {PoolHit,4} return {PoolReturn,4} drop {PoolDrop,4} " +
-            "pool-size {PoolSize,3}/{PoolCapacity,3} | " +
-            "element +{ElementAdds,4}/-{ElementRemoves,4} label +{LabelAdds,4}/-{LabelRemoves,4}",
-            _annotationUpdateCount,
-            averageMilliseconds,
-            maximumMilliseconds,
-            _annotationFastPathCount,
-            _annotationStateCreatedCount,
-            _annotationPoolHitCount,
-            _annotationPoolReturnCount,
-            _annotationPoolDropCount,
-            _detachedAnnotationOverlayStates.Count,
-            MaxDetachedAnnotationOverlayStates,
-            _annotationElementAddCount,
-            _annotationElementRemoveCount,
-            _annotationLabelAddCount,
-            _annotationLabelRemoveCount);
-
-        _annotationUpdateCount = 0;
-        _annotationFastPathCount = 0;
-        _annotationUpdateTicks = 0;
-        _annotationMaxUpdateTicks = 0;
-        _annotationStateCreatedCount = 0;
-        _annotationPoolHitCount = 0;
-        _annotationPoolReturnCount = 0;
-        _annotationPoolDropCount = 0;
-        _annotationElementAddCount = 0;
-        _annotationElementRemoveCount = 0;
-        _annotationLabelAddCount = 0;
-        _annotationLabelRemoveCount = 0;
     }
 
     private void UpdateSelectedAnnotationFeatures(SampleAnnotation? annotation = null)
@@ -2151,75 +1726,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
             true);
     }
 
-    private sealed class AnnotationOverlayState(Border element, Rectangle outline, SampleAnnotation annotation)
-    {
-        public Border Element { get; } = element;
-
-        public Rectangle Outline { get; } = outline;
-
-        public SampleAnnotation? Annotation { get; set; } = annotation;
-
-        public string TooltipContent { get; set; } = AnnotationFeaturePresenter.BuildTooltipContent(annotation);
-
-        public Border? LabelPanel { get; set; }
-
-        public TextBlock? LabelText { get; set; }
-
-        public int LastSeenVersion { get; set; }
-
-        public bool IsSelected { get; set; }
-
-        public void Rebind(SampleAnnotation annotation)
-        {
-            Annotation = annotation;
-            TooltipContent = AnnotationFeaturePresenter.BuildTooltipContent(annotation);
-            Element.Tag = annotation;
-            Element.Width = 0;
-            Element.Height = 0;
-            Outline.Stroke = null;
-            Outline.Fill = null;
-            Outline.StrokeThickness = 0;
-            LastSeenVersion = 0;
-            IsSelected = false;
-            if (LabelText is not null)
-            {
-                LabelText.Text = string.Empty;
-            }
-
-            if (LabelPanel is not null)
-            {
-                LabelPanel.BorderBrush = null;
-                Canvas.SetLeft(LabelPanel, 0);
-                Canvas.SetTop(LabelPanel, 0);
-            }
-        }
-
-        public void PrepareForPool()
-        {
-            Annotation = null;
-            TooltipContent = string.Empty;
-            Element.Tag = null;
-            Element.Width = 0;
-            Element.Height = 0;
-            Outline.Stroke = null;
-            Outline.Fill = null;
-            Outline.StrokeThickness = 0;
-            LastSeenVersion = 0;
-            IsSelected = false;
-            if (LabelText is not null)
-            {
-                LabelText.Text = string.Empty;
-            }
-
-            if (LabelPanel is not null)
-            {
-                LabelPanel.BorderBrush = null;
-                Canvas.SetLeft(LabelPanel, 0);
-                Canvas.SetTop(LabelPanel, 0);
-            }
-        }
-    }
-
     private enum AnnotationDisplayMode
     {
         Outline,
@@ -2227,66 +1733,4 @@ public partial class MainWindow : Window, ICanvasSceneSource
         OutlineAndFill
     }
 
-    private interface ISelectionOutlineAnimator
-    {
-        void Apply(Shape outline);
-
-        void Clear(Shape outline);
-    }
-
-    private sealed class MarchingDashSelectionOutlineAnimator : ISelectionOutlineAnimator
-    {
-        public void Apply(Shape outline)
-        {
-            outline.StrokeDashArray = [4, 3];
-            var animation = new DoubleAnimation(0, -14, TimeSpan.FromMilliseconds(420))
-            {
-                RepeatBehavior = RepeatBehavior.Forever
-            };
-            outline.BeginAnimation(Shape.StrokeDashOffsetProperty, animation);
-        }
-
-        public void Clear(Shape outline)
-        {
-            outline.BeginAnimation(Shape.StrokeDashOffsetProperty, null);
-            outline.StrokeDashArray = null;
-        }
-    }
-
-    private sealed class PulseOpacitySelectionOutlineAnimator : ISelectionOutlineAnimator
-    {
-        public void Apply(Shape outline)
-        {
-            var animation = new DoubleAnimation(1, 0.35, TimeSpan.FromMilliseconds(360))
-            {
-                AutoReverse = true,
-                RepeatBehavior = RepeatBehavior.Forever
-            };
-            outline.BeginAnimation(OpacityProperty, animation);
-        }
-
-        public void Clear(Shape outline)
-        {
-            outline.BeginAnimation(OpacityProperty, null);
-            outline.Opacity = 1;
-        }
-    }
-
-    private enum SelectionOutlineAnimationMode
-    {
-        MarchingDash,
-        PulseOpacity
-    }
-
-    private static class SelectionOutlineAnimatorFactory
-    {
-        public static ISelectionOutlineAnimator Create(SelectionOutlineAnimationMode mode)
-        {
-            return mode switch
-            {
-                SelectionOutlineAnimationMode.PulseOpacity => new PulseOpacitySelectionOutlineAnimator(),
-                _ => new MarchingDashSelectionOutlineAnimator()
-            };
-        }
-    }
 }

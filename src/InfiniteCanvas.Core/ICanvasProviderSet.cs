@@ -6,6 +6,8 @@ namespace InfiniteCanvas.Core;
 public interface ICanvasProviderSet
 {
     IReadOnlyList<ICanvasLabelProvider> AnnotationLabelProviders { get; }
+
+    ICanvasItemVisualProvider? AnnotationVisualProvider { get; }
 }
 
 /// <summary>

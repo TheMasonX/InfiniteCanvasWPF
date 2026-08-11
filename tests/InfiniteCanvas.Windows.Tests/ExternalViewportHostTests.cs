@@ -219,5 +219,7 @@ public sealed class ExternalViewportHostTests
     private sealed class ExternalProviderSet : ICanvasProviderSet
     {
         public IReadOnlyList<ICanvasLabelProvider> AnnotationLabelProviders { get; } = [];
+
+        public ICanvasItemVisualProvider? AnnotationVisualProvider => null;
     }
 }

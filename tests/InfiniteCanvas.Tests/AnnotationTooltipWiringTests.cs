@@ -9,11 +9,12 @@ public class AnnotationTooltipWiringTests
     public void MainWindow_UsesDeferredPresenterBackedTooltipSource()
     {
         var codeBehind = File.ReadAllText(Path.Combine(RepositoryRoot, "src", "InfiniteCanvas.App", "MainWindow.xaml.cs"));
+        var visualProvider = File.ReadAllText(Path.Combine(RepositoryRoot, "src", "InfiniteCanvas.Rendering", "AnnotationLabelProvider.cs"));
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(codeBehind, Does.Contain("CanvasSurface.RegisterItemVisual("));
-            Assert.That(codeBehind, Does.Contain("AnnotationFeaturePresenter.BuildTooltipContent(annotation)"));
+            Assert.That(codeBehind, Does.Not.Contain("CanvasSurface.RegisterItemVisual("));
+            Assert.That(visualProvider, Does.Contain("AnnotationFeaturePresenter.BuildTooltipContent(annotation)"));
             Assert.That(codeBehind, Does.Not.Contain("ToolTip = new DeferredAnnotationToolTip(annotation)"));
             Assert.That(codeBehind, Does.Not.Contain("ToolTip = CreateAnnotationToolTip(annotation)"));
             Assert.That(codeBehind, Does.Not.Contain("annotation.Features[\"Confidence\"]"));

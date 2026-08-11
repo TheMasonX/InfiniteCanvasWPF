@@ -6,35 +6,28 @@ public sealed class AnnotationOverlayPoolingWiringTests
     private static readonly string RepositoryRoot = FindRepositoryRoot();
 
     [Test]
-    public void MainWindow_UsesRetainedAnnotationVisualsAndUnregistersStaleEntries()
+    public void CanvasControl_UsesRetainedAnnotationVisualsAndUnregistersStaleEntries()
     {
-        var codeBehind = File.ReadAllText(Path.Combine(RepositoryRoot, "src", "InfiniteCanvas.App", "MainWindow.xaml.cs"));
+        var controlCode = File.ReadAllText(Path.Combine(RepositoryRoot, "src", "InfiniteCanvas.Controls", "CanvasControl.xaml.cs"));
+        var providerCode = File.ReadAllText(Path.Combine(RepositoryRoot, "src", "InfiniteCanvas.Rendering", "AnnotationLabelProvider.cs"));
+        var appCode = File.ReadAllText(Path.Combine(RepositoryRoot, "src", "InfiniteCanvas.App", "MainWindow.xaml.cs"));
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(codeBehind, Does.Contain("Dictionary<string, AnnotationOverlayState>"));
-            Assert.That(codeBehind, Does.Contain("MaxDetachedAnnotationOverlayStates = 256"));
-            Assert.That(codeBehind, Does.Contain("AnnotationLabelSelector.SelectTopPriority"));
-            Assert.That(codeBehind, Does.Contain("AnnotationLabelProvider"));
-            Assert.That(codeBehind, Does.Contain("_annotationDisplayOptions.LabelLimit"));
-            Assert.That(codeBehind, Does.Contain("_detachedAnnotationOverlayStates.TryPop"));
-            Assert.That(codeBehind, Does.Contain("AreEquivalentAnnotationItems"));
-            Assert.That(codeBehind, Does.Contain("if (!_annotationDisplayOptions.ShowLabels)"));
-            Assert.That(codeBehind, Does.Contain("var displayedLabelItems = AnnotationLabelSelector.SelectTopPriority"));
-            Assert.That(codeBehind, Does.Contain("foreach (var item in displayedLabelItems)"));
-            Assert.That(codeBehind, Does.Contain("annotationLayer.Children.Clear();"));
-            Assert.That(codeBehind, Does.Contain("_lastAnnotationItems = null;"));
-            Assert.That(codeBehind, Does.Contain("showAnnotationBoxes: _annotationDisplayOptions.ShowBoxes,"));
-            Assert.That(codeBehind, Does.Contain("|| _annotationDisplayOptions.ShowBoxes;"));
-            Assert.That(codeBehind, Does.Contain("annotation.Id == _selectedAnnotationId"));
-            Assert.That(codeBehind, Does.Contain("CanvasSurface.UnregisterItemVisual(pair.Value.Element);"));
-            Assert.That(codeBehind, Does.Contain("if (!state.IsSelected)"));
-            Assert.That(codeBehind, Does.Contain("LogAnnotationDiagnostics();"));
-            Assert.That(codeBehind, Does.Contain("AnnotationDiag:"));
-            Assert.That(codeBehind, Does.Contain("_lastAnnotationItems = items;"));
-            Assert.That(codeBehind, Does.Contain("new(\"Consolas\")"));
-            Assert.That(codeBehind, Does.Contain("BorderThickness = new Thickness(0)"));
-            Assert.That(codeBehind, Does.Contain("AnnotationLabelLimit"));
+            Assert.That(controlCode, Does.Contain("Dictionary<string, CanvasAnnotationOverlayState>"));
+            Assert.That(controlCode, Does.Contain("MaxDetachedAnnotationOverlayStates = 256"));
+            Assert.That(controlCode, Does.Contain("_detachedAnnotationOverlayStates.TryPop"));
+            Assert.That(controlCode, Does.Contain("AreEquivalentAnnotationItems"));
+            Assert.That(controlCode, Does.Contain("annotationLayer.Children.Clear();"));
+            Assert.That(controlCode, Does.Contain("_lastAnnotationItems = null;"));
+            Assert.That(controlCode, Does.Contain("_selectionOutlineAnimator.Apply"));
+            Assert.That(controlCode, Does.Contain("UnregisterItemVisual(pair.Value.Element)"));
+            Assert.That(controlCode, Does.Contain("new FontFamily(\"Consolas\")"));
+            Assert.That(providerCode, Does.Contain("AnnotationLabelProvider"));
+            Assert.That(providerCode, Does.Contain("AnnotationFeaturePresenter.BuildTooltipContent(annotation)"));
+            Assert.That(appCode, Does.Contain("showAnnotationBoxes: _annotationDisplayOptions.ShowBoxes,"));
+            Assert.That(appCode, Does.Contain("|| _annotationDisplayOptions.ShowBoxes;"));
+            Assert.That(appCode, Does.Not.Contain("UpdateAnnotationLayer(frame.Items"));
         }
     }
 
