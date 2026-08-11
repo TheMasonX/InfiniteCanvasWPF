@@ -1059,18 +1059,6 @@ public sealed class TileWorkCoordinator : IDisposable
             catch { }
         }
 
-        /// <summary>
-        /// Returns a snapshot of all registered claimant IDs.
-        /// Used by PublishInterestSet to remove claimants for non-interest tiles.
-        /// </summary>
-        public object[] GetClaimantIds()
-        {
-            lock (_claimantLock)
-            {
-                return _claimants.Select(c => c.Id).ToArray();
-            }
-        }
-
         private sealed record ClaimantEntry(
             object Id,
             Action<BackgroundTileCacheKey, byte[]>? OnCompleted,
