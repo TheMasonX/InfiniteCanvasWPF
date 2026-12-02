@@ -152,6 +152,8 @@
                         <CheckBox x:Name="ShowBoxesCheckBox" Content="Show boxes" IsChecked="True"
                                   Margin="0,8,0,0" Checked="OnAnnotationOptionsChanged" Unchecked="OnAnnotationOptionsChanged" />
 
+                        <CheckBox x:Name="ShowSlitsCheckBox" Content="Show slit reports" IsChecked="True" Margin="0,8,0,0" />
+
                         <CheckBox x:Name="ShowTileGridCheckBox" Content="Show tile grid" IsChecked="False"
                                   Margin="0,8,0,0" Checked="OnShowTileGridChanged" Unchecked="OnShowTileGridChanged" />
 

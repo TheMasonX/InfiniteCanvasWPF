@@ -36,6 +36,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
     private IReadOnlyDictionary<string, SpatialBounds> _tileBoundsById = new Dictionary<string, SpatialBounds>();
     private SpatialBounds _sceneBounds;
     private ZeroCopyBitmapFactory? _scratchBuffer;
+    private readonly SlitOverlay _slits = new() { IsHitTestVisible = false };
     private readonly Canvas _tileGridOverlay = new() { IsHitTestVisible = false };
     private CameraSnapshot _lastPublishedCamera;
     private IReadOnlyList<SampleImageTile> _lastPublishedVisibleTiles = [];
@@ -84,7 +85,12 @@ public partial class MainWindow : Window, ICanvasSceneSource
     public MainWindow()
     {
         InitializeComponent();
-        CanvasSurface.BackgroundOverlay = _tileGridOverlay;
+        CanvasSurface.BackgroundOverlay = new Grid { Children = { _tileGridOverlay, _slits } };
+        _slits.SetBinding(VisibilityProperty, new System.Windows.Data.Binding("IsChecked")
+        {
+            Source = ShowSlitsCheckBox,
+            Converter = new BooleanToVisibilityConverter()
+        });
 
         _camera = CanvasSurface.ViewModel.Camera;
         CanvasSurface.ViewportChanged += OnCanvasViewportChanged;
@@ -384,6 +390,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
             _tileBoundsById = tileBoundsById;
 
             _sceneBounds = GetSceneBounds(_tiles);
+            _slits.LoadDemoReports(_sceneBounds, _tilePixelHeight);
             CanvasSurface.SetSceneBounds(_sceneBounds);
 
             _spatialIndex.AddRange(_tiles.SelectMany(tile => tile.Annotations));
@@ -697,8 +704,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
     private void OnCanvasFramePublished(object? sender, CanvasFrame frame)
     {
-        // The reusable canvas owns annotation visuals. The host retains only
-        // the sample-specific tile-grid composition until its adapter slice.
+        _slits.SetViewport(frame.Viewport);
         UpdateTileGridLayer(_lastPublishedCamera, _lastPublishedVisibleTiles, frame.Width, frame.Height);
     }
 
