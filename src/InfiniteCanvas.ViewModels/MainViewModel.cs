@@ -26,7 +26,7 @@ public partial class MainViewModel : ObservableObject
         return new TileBackgroundSettingsSnapshot(
             ShowTileLabels: TileBackgroundSettings.ShowTileLabels,
             TargetValue: (byte)Math.Clamp(Math.Round(TileBackgroundSettings.TargetValue), 0, 255),
-            Noise: (byte)Math.Clamp(Math.Round(TileBackgroundSettings.Noise), 0, 24),
+            Noise: (byte)Math.Clamp(Math.Round(TileBackgroundSettings.Noise), 0, CanvasUserSettings.MaxBackgroundNoise),
             CircleCount: Math.Clamp((int)Math.Round(TileBackgroundSettings.CircleCount), 0, 8),
             NoiseScale: Math.Clamp(TileBackgroundSettings.Scale, 0.01, 8),
             NoiseOctaves: Math.Clamp((int)Math.Round(TileBackgroundSettings.Octaves), 1, 12),

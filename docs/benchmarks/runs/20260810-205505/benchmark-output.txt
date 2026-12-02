@@ -1,0 +1,1901 @@
+// Validating benchmarks:
+// ***** BenchmarkRunner: Start   *****
+// ***** Found 18 benchmark(s) in total *****
+// ***** Building 1 exe(s) in Parallel: Start   *****
+// start dotnet  restore --nodeReuse:false /p:UseSharedCompilation=false /p:Deterministic=true /p:Optimize=true /p:ArtifactsPath="D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1/" /p:OutDir="D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1\bin\Release\net10.0-Windows7.0/" /p:OutputPath="D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1\bin\Release\net10.0-Windows7.0/" /p:PublishDir="D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1\publish/" in D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1
+// command took 3.41 sec and exited with 0
+// start dotnet  build -c Release --no-restore --nodeReuse:false /p:UseSharedCompilation=false /p:Deterministic=true /p:Optimize=true /p:ArtifactsPath="D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1/" /p:OutDir="D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1\bin\Release\net10.0-Windows7.0/" /p:OutputPath="D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1\bin\Release\net10.0-Windows7.0/" /p:PublishDir="D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1\publish/" --output "D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1\bin\Release\net10.0-Windows7.0/" in D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1
+// command took 15.75 sec and exited with 0
+// ***** Done, took 00:00:19 (19.36 sec)   *****
+// Found 18 benchmarks:
+//   TileWorkCoordinatorBenchmarks.PublishInterestSet_EmptyQueue: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+//   TileWorkCoordinatorBenchmarks.PublishInterestSet_AllVisible: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+//   TileWorkCoordinatorBenchmarks.PublishInterestSet_NoneVisible: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+//   TileWorkCoordinatorBenchmarks.PublishInterestSet_MixedVisibility: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+//   TileWorkCoordinatorBenchmarks.DrainQueue_FifoFallback: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+//   TileWorkCoordinatorBenchmarks.DrainQueue_VisiblePromoted: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+//   TileWorkCoordinatorBenchmarks.FastScrollStress_ThreeCycles: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+//   TileWorkCoordinatorBenchmarks.DrainQueue_PriorityDistanceOrdered: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+//   TileWorkCoordinatorBenchmarks.FastScrollStress_PriorityCenterChange: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+//   TileWorkCoordinatorBenchmarks.PublishInterestSet_EmptyQueue: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+//   TileWorkCoordinatorBenchmarks.PublishInterestSet_AllVisible: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+//   TileWorkCoordinatorBenchmarks.PublishInterestSet_NoneVisible: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+//   TileWorkCoordinatorBenchmarks.PublishInterestSet_MixedVisibility: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+//   TileWorkCoordinatorBenchmarks.DrainQueue_FifoFallback: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+//   TileWorkCoordinatorBenchmarks.DrainQueue_VisiblePromoted: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+//   TileWorkCoordinatorBenchmarks.FastScrollStress_ThreeCycles: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+//   TileWorkCoordinatorBenchmarks.DrainQueue_PriorityDistanceOrdered: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+//   TileWorkCoordinatorBenchmarks.FastScrollStress_PriorityCenterChange: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+
+Setup power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: High performance)
+// **************************
+// Benchmark: TileWorkCoordinatorBenchmarks.PublishInterestSet_EmptyQueue: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet InfiniteCanvas.Benchmarks-1.dll --anonymousPipes 1964 1744 --benchmarkName "InfiniteCanvas.Benchmarks.TileWorkCoordinatorBenchmarks.PublishInterestSet_EmptyQueue(QueueDepth: 10)" --job "InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3" --benchmarkId 0 in D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1\bin\Release\net10.0-Windows7.0
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.15.8
+// Runtime=.NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+POPCNT,X86Base+SSE+SSE2,AES+PCLMUL VectorSize=256
+// Job: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 157800.00 ns, 157.8000 us/op
+WorkloadJitting  1: 1 op, 5155500.00 ns, 5.1555 ms/op
+
+OverheadWarmup   1: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   2: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   3: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   4: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   5: 1 op, 400.00 ns, 400.0000 ns/op
+
+OverheadActual   1: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   2: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   3: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   4: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   5: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual   6: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   7: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   8: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual   9: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  10: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  11: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  12: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  13: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  14: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  15: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  16: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  17: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  18: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  19: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  20: 1 op, 100.00 ns, 100.0000 ns/op
+
+WorkloadWarmup   1: 1 op, 42800.00 ns, 42.8000 us/op
+WorkloadWarmup   2: 1 op, 10000.00 ns, 10.0000 us/op
+WorkloadWarmup   3: 1 op, 9000.00 ns, 9.0000 us/op
+
+// BeforeActualRun
+WorkloadActual   1: 1 op, 10900.00 ns, 10.9000 us/op
+WorkloadActual   2: 1 op, 7400.00 ns, 7.4000 us/op
+WorkloadActual   3: 1 op, 8200.00 ns, 8.2000 us/op
+WorkloadActual   4: 1 op, 8500.00 ns, 8.5000 us/op
+WorkloadActual   5: 1 op, 7900.00 ns, 7.9000 us/op
+WorkloadActual   6: 1 op, 10300.00 ns, 10.3000 us/op
+WorkloadActual   7: 1 op, 8300.00 ns, 8.3000 us/op
+WorkloadActual   8: 1 op, 7600.00 ns, 7.6000 us/op
+WorkloadActual   9: 1 op, 8300.00 ns, 8.3000 us/op
+WorkloadActual  10: 1 op, 7200.00 ns, 7.2000 us/op
+
+// AfterActualRun
+WorkloadResult   1: 1 op, 7200.00 ns, 7.2000 us/op
+WorkloadResult   2: 1 op, 8000.00 ns, 8.0000 us/op
+WorkloadResult   3: 1 op, 8300.00 ns, 8.3000 us/op
+WorkloadResult   4: 1 op, 7700.00 ns, 7.7000 us/op
+WorkloadResult   5: 1 op, 8100.00 ns, 8.1000 us/op
+WorkloadResult   6: 1 op, 7400.00 ns, 7.4000 us/op
+WorkloadResult   7: 1 op, 8100.00 ns, 8.1000 us/op
+WorkloadResult   8: 1 op, 7000.00 ns, 7.0000 us/op
+// GC:  0 0 0 1320 1
+// Threading:  0 0 1
+
+// AfterAll
+// Benchmark Process 23340 has exited with code 0.
+
+Mean = 7.725 us, StdErr = 0.169 us (2.18%), N = 8, StdDev = 0.477 us
+Min = 7.000 us, Q1 = 7.350 us, Median = 7.850 us, Q3 = 8.100 us, Max = 8.300 us
+IQR = 0.750 us, LowerFence = 6.225 us, UpperFence = 9.225 us
+ConfidenceInterval = [6.812 us; 8.638 us] (CI 99.9%), Margin = 0.913 us (11.81% of Mean)
+Skewness = -0.28, Kurtosis = 1.25, MValue = 2
+
+// ** Remained 17 (94.4%) benchmark(s) to run. Estimated finish 2026-08-10 20:55 (0h 0m from now) **
+Setup power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: High performance)
+// **************************
+// Benchmark: TileWorkCoordinatorBenchmarks.PublishInterestSet_AllVisible: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet InfiniteCanvas.Benchmarks-1.dll --anonymousPipes 1988 2092 --benchmarkName "InfiniteCanvas.Benchmarks.TileWorkCoordinatorBenchmarks.PublishInterestSet_AllVisible(QueueDepth: 10)" --job "InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3" --benchmarkId 1 in D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1\bin\Release\net10.0-Windows7.0
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.15.8
+// Runtime=.NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+POPCNT,X86Base+SSE+SSE2,AES+PCLMUL VectorSize=256
+// Job: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 149700.00 ns, 149.7000 us/op
+WorkloadJitting  1: 1 op, 18383700.00 ns, 18.3837 ms/op
+
+OverheadWarmup   1: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   2: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   3: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   4: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   5: 1 op, 200.00 ns, 200.0000 ns/op
+
+OverheadActual   1: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual   2: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   3: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   4: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   5: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   6: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual   7: 1 op, 500.00 ns, 500.0000 ns/op
+OverheadActual   8: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual   9: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  10: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual  11: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  12: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  13: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  14: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  15: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  16: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  17: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  18: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  19: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  20: 1 op, 200.00 ns, 200.0000 ns/op
+
+WorkloadWarmup   1: 1 op, 90900.00 ns, 90.9000 us/op
+WorkloadWarmup   2: 1 op, 81700.00 ns, 81.7000 us/op
+WorkloadWarmup   3: 1 op, 70300.00 ns, 70.3000 us/op
+
+// BeforeActualRun
+WorkloadActual   1: 1 op, 57800.00 ns, 57.8000 us/op
+WorkloadActual   2: 1 op, 70900.00 ns, 70.9000 us/op
+WorkloadActual   3: 1 op, 53600.00 ns, 53.6000 us/op
+WorkloadActual   4: 1 op, 55900.00 ns, 55.9000 us/op
+WorkloadActual   5: 1 op, 52200.00 ns, 52.2000 us/op
+WorkloadActual   6: 1 op, 52300.00 ns, 52.3000 us/op
+WorkloadActual   7: 1 op, 64700.00 ns, 64.7000 us/op
+WorkloadActual   8: 1 op, 55500.00 ns, 55.5000 us/op
+WorkloadActual   9: 1 op, 52000.00 ns, 52.0000 us/op
+WorkloadActual  10: 1 op, 49000.00 ns, 49.0000 us/op
+
+// AfterActualRun
+WorkloadResult   1: 1 op, 57600.00 ns, 57.6000 us/op
+WorkloadResult   2: 1 op, 53400.00 ns, 53.4000 us/op
+WorkloadResult   3: 1 op, 55700.00 ns, 55.7000 us/op
+WorkloadResult   4: 1 op, 52000.00 ns, 52.0000 us/op
+WorkloadResult   5: 1 op, 52100.00 ns, 52.1000 us/op
+WorkloadResult   6: 1 op, 64500.00 ns, 64.5000 us/op
+WorkloadResult   7: 1 op, 55300.00 ns, 55.3000 us/op
+WorkloadResult   8: 1 op, 51800.00 ns, 51.8000 us/op
+WorkloadResult   9: 1 op, 48800.00 ns, 48.8000 us/op
+// GC:  0 0 0 27768 1
+// Threading:  20 0 1
+
+// AfterAll
+// Benchmark Process 23268 has exited with code 0.
+
+Mean = 54.578 us, StdErr = 1.512 us (2.77%), N = 9, StdDev = 4.536 us
+Min = 48.800 us, Q1 = 52.000 us, Median = 53.400 us, Q3 = 55.700 us, Max = 64.500 us
+IQR = 3.700 us, LowerFence = 46.450 us, UpperFence = 61.250 us
+ConfidenceInterval = [46.955 us; 62.201 us] (CI 99.9%), Margin = 7.623 us (13.97% of Mean)
+Skewness = 0.9, Kurtosis = 2.9, MValue = 2
+
+// ** Remained 16 (88.9%) benchmark(s) to run. Estimated finish 2026-08-10 20:55 (0h 0m from now) **
+Setup power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: High performance)
+// **************************
+// Benchmark: TileWorkCoordinatorBenchmarks.PublishInterestSet_NoneVisible: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet InfiniteCanvas.Benchmarks-1.dll --anonymousPipes 2092 1508 --benchmarkName "InfiniteCanvas.Benchmarks.TileWorkCoordinatorBenchmarks.PublishInterestSet_NoneVisible(QueueDepth: 10)" --job "InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3" --benchmarkId 2 in D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1\bin\Release\net10.0-Windows7.0
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.15.8
+// Runtime=.NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+POPCNT,X86Base+SSE+SSE2,AES+PCLMUL VectorSize=256
+// Job: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 144800.00 ns, 144.8000 us/op
+WorkloadJitting  1: 1 op, 16117700.00 ns, 16.1177 ms/op
+
+OverheadWarmup   1: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   2: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   3: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   4: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   5: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   6: 1 op, 100.00 ns, 100.0000 ns/op
+
+OverheadActual   1: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   2: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual   3: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual   4: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual   5: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   6: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   7: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   8: 1 op, 900.00 ns, 900.0000 ns/op
+OverheadActual   9: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  10: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  11: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  12: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  13: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  14: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  15: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  16: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  17: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  18: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  19: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  20: 1 op, 200.00 ns, 200.0000 ns/op
+
+WorkloadWarmup   1: 1 op, 190100.00 ns, 190.1000 us/op
+WorkloadWarmup   2: 1 op, 108400.00 ns, 108.4000 us/op
+WorkloadWarmup   3: 1 op, 112000.00 ns, 112.0000 us/op
+
+// BeforeActualRun
+WorkloadActual   1: 1 op, 108800.00 ns, 108.8000 us/op
+WorkloadActual   2: 1 op, 100500.00 ns, 100.5000 us/op
+WorkloadActual   3: 1 op, 79200.00 ns, 79.2000 us/op
+WorkloadActual   4: 1 op, 104600.00 ns, 104.6000 us/op
+WorkloadActual   5: 1 op, 87500.00 ns, 87.5000 us/op
+WorkloadActual   6: 1 op, 75000.00 ns, 75.0000 us/op
+WorkloadActual   7: 1 op, 73800.00 ns, 73.8000 us/op
+WorkloadActual   8: 1 op, 70600.00 ns, 70.6000 us/op
+WorkloadActual   9: 1 op, 78200.00 ns, 78.2000 us/op
+WorkloadActual  10: 1 op, 87700.00 ns, 87.7000 us/op
+
+// AfterActualRun
+WorkloadResult   1: 1 op, 108600.00 ns, 108.6000 us/op
+WorkloadResult   2: 1 op, 100300.00 ns, 100.3000 us/op
+WorkloadResult   3: 1 op, 79000.00 ns, 79.0000 us/op
+WorkloadResult   4: 1 op, 104400.00 ns, 104.4000 us/op
+WorkloadResult   5: 1 op, 87300.00 ns, 87.3000 us/op
+WorkloadResult   6: 1 op, 74800.00 ns, 74.8000 us/op
+WorkloadResult   7: 1 op, 73600.00 ns, 73.6000 us/op
+WorkloadResult   8: 1 op, 70400.00 ns, 70.4000 us/op
+WorkloadResult   9: 1 op, 78000.00 ns, 78.0000 us/op
+WorkloadResult  10: 1 op, 87500.00 ns, 87.5000 us/op
+// GC:  0 0 0 53456 1
+// Threading:  1 1 1
+
+// AfterAll
+// Benchmark Process 16908 has exited with code 0.
+
+Mean = 86.390 us, StdErr = 4.336 us (5.02%), N = 10, StdDev = 13.710 us
+Min = 70.400 us, Q1 = 75.600 us, Median = 83.150 us, Q3 = 97.100 us, Max = 108.600 us
+IQR = 21.500 us, LowerFence = 43.350 us, UpperFence = 129.350 us
+ConfidenceInterval = [65.662 us; 107.118 us] (CI 99.9%), Margin = 20.728 us (23.99% of Mean)
+Skewness = 0.42, Kurtosis = 1.43, MValue = 3
+
+// ** Remained 15 (83.3%) benchmark(s) to run. Estimated finish 2026-08-10 20:55 (0h 0m from now) **
+Setup power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: High performance)
+// **************************
+// Benchmark: TileWorkCoordinatorBenchmarks.PublishInterestSet_MixedVisibility: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet InfiniteCanvas.Benchmarks-1.dll --anonymousPipes 1308 1924 --benchmarkName "InfiniteCanvas.Benchmarks.TileWorkCoordinatorBenchmarks.PublishInterestSet_MixedVisibility(QueueDepth: 10)" --job "InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3" --benchmarkId 3 in D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1\bin\Release\net10.0-Windows7.0
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.15.8
+// Runtime=.NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+POPCNT,X86Base+SSE+SSE2,AES+PCLMUL VectorSize=256
+// Job: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 155500.00 ns, 155.5000 us/op
+WorkloadJitting  1: 1 op, 20673600.00 ns, 20.6736 ms/op
+
+OverheadWarmup   1: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   2: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   3: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   4: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   5: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   6: 1 op, 300.00 ns, 300.0000 ns/op
+
+OverheadActual   1: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual   2: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   3: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   4: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   5: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual   6: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   7: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   8: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   9: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual  10: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual  11: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  12: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  13: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  14: 1 op, 700.00 ns, 700.0000 ns/op
+OverheadActual  15: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  16: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual  17: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  18: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual  19: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  20: 1 op, 200.00 ns, 200.0000 ns/op
+
+WorkloadWarmup   1: 1 op, 174600.00 ns, 174.6000 us/op
+WorkloadWarmup   2: 1 op, 163400.00 ns, 163.4000 us/op
+WorkloadWarmup   3: 1 op, 160400.00 ns, 160.4000 us/op
+
+// BeforeActualRun
+WorkloadActual   1: 1 op, 126000.00 ns, 126.0000 us/op
+WorkloadActual   2: 1 op, 117100.00 ns, 117.1000 us/op
+WorkloadActual   3: 1 op, 124800.00 ns, 124.8000 us/op
+WorkloadActual   4: 1 op, 174600.00 ns, 174.6000 us/op
+WorkloadActual   5: 1 op, 141100.00 ns, 141.1000 us/op
+WorkloadActual   6: 1 op, 120600.00 ns, 120.6000 us/op
+WorkloadActual   7: 1 op, 125100.00 ns, 125.1000 us/op
+WorkloadActual   8: 1 op, 124200.00 ns, 124.2000 us/op
+WorkloadActual   9: 1 op, 135500.00 ns, 135.5000 us/op
+WorkloadActual  10: 1 op, 128000.00 ns, 128.0000 us/op
+
+// AfterActualRun
+WorkloadResult   1: 1 op, 125700.00 ns, 125.7000 us/op
+WorkloadResult   2: 1 op, 116800.00 ns, 116.8000 us/op
+WorkloadResult   3: 1 op, 124500.00 ns, 124.5000 us/op
+WorkloadResult   4: 1 op, 140800.00 ns, 140.8000 us/op
+WorkloadResult   5: 1 op, 120300.00 ns, 120.3000 us/op
+WorkloadResult   6: 1 op, 124800.00 ns, 124.8000 us/op
+WorkloadResult   7: 1 op, 123900.00 ns, 123.9000 us/op
+WorkloadResult   8: 1 op, 135200.00 ns, 135.2000 us/op
+WorkloadResult   9: 1 op, 127700.00 ns, 127.7000 us/op
+// GC:  0 0 0 82208 1
+// Threading:  21 0 1
+
+// AfterAll
+// Benchmark Process 1868 has exited with code 0.
+
+Mean = 126.633 us, StdErr = 2.439 us (1.93%), N = 9, StdDev = 7.317 us
+Min = 116.800 us, Q1 = 123.900 us, Median = 124.800 us, Q3 = 127.700 us, Max = 140.800 us
+IQR = 3.800 us, LowerFence = 118.200 us, UpperFence = 133.400 us
+ConfidenceInterval = [114.338 us; 138.929 us] (CI 99.9%), Margin = 12.295 us (9.71% of Mean)
+Skewness = 0.63, Kurtosis = 2.2, MValue = 2
+
+// ** Remained 14 (77.8%) benchmark(s) to run. Estimated finish 2026-08-10 20:55 (0h 0m from now) **
+Setup power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: High performance)
+// **************************
+// Benchmark: TileWorkCoordinatorBenchmarks.DrainQueue_FifoFallback: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet InfiniteCanvas.Benchmarks-1.dll --anonymousPipes 1308 1924 --benchmarkName "InfiniteCanvas.Benchmarks.TileWorkCoordinatorBenchmarks.DrainQueue_FifoFallback(QueueDepth: 10)" --job "InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3" --benchmarkId 4 in D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1\bin\Release\net10.0-Windows7.0
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.15.8
+// Runtime=.NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+POPCNT,X86Base+SSE+SSE2,AES+PCLMUL VectorSize=256
+// Job: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 162300.00 ns, 162.3000 us/op
+WorkloadJitting  1: 1 op, 16506200.00 ns, 16.5062 ms/op
+
+OverheadWarmup   1: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   2: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   3: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   4: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadWarmup   5: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadWarmup   6: 1 op, 300.00 ns, 300.0000 ns/op
+
+OverheadActual   1: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual   2: 1 op, 800.00 ns, 800.0000 ns/op
+OverheadActual   3: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   4: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   5: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   6: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual   7: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   8: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   9: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  10: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  11: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  12: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  13: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  14: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  15: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual  16: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  17: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual  18: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual  19: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  20: 1 op, 800.00 ns, 800.0000 ns/op
+
+WorkloadWarmup   1: 1 op, 243300.00 ns, 243.3000 us/op
+WorkloadWarmup   2: 1 op, 77000.00 ns, 77.0000 us/op
+WorkloadWarmup   3: 1 op, 80800.00 ns, 80.8000 us/op
+
+// BeforeActualRun
+WorkloadActual   1: 1 op, 72200.00 ns, 72.2000 us/op
+WorkloadActual   2: 1 op, 75700.00 ns, 75.7000 us/op
+WorkloadActual   3: 1 op, 57600.00 ns, 57.6000 us/op
+WorkloadActual   4: 1 op, 51700.00 ns, 51.7000 us/op
+WorkloadActual   5: 1 op, 54300.00 ns, 54.3000 us/op
+WorkloadActual   6: 1 op, 57100.00 ns, 57.1000 us/op
+WorkloadActual   7: 1 op, 63600.00 ns, 63.6000 us/op
+WorkloadActual   8: 1 op, 58500.00 ns, 58.5000 us/op
+WorkloadActual   9: 1 op, 55700.00 ns, 55.7000 us/op
+WorkloadActual  10: 1 op, 54900.00 ns, 54.9000 us/op
+
+// AfterActualRun
+WorkloadResult   1: 1 op, 71950.00 ns, 71.9500 us/op
+WorkloadResult   2: 1 op, 57350.00 ns, 57.3500 us/op
+WorkloadResult   3: 1 op, 51450.00 ns, 51.4500 us/op
+WorkloadResult   4: 1 op, 54050.00 ns, 54.0500 us/op
+WorkloadResult   5: 1 op, 56850.00 ns, 56.8500 us/op
+WorkloadResult   6: 1 op, 63350.00 ns, 63.3500 us/op
+WorkloadResult   7: 1 op, 58250.00 ns, 58.2500 us/op
+WorkloadResult   8: 1 op, 55450.00 ns, 55.4500 us/op
+WorkloadResult   9: 1 op, 54650.00 ns, 54.6500 us/op
+// GC:  0 0 0 40032 1
+// Threading:  2 0 1
+
+// AfterAll
+// Benchmark Process 2976 has exited with code 0.
+
+Mean = 58.150 us, StdErr = 2.045 us (3.52%), N = 9, StdDev = 6.135 us
+Min = 51.450 us, Q1 = 54.650 us, Median = 56.850 us, Q3 = 58.250 us, Max = 71.950 us
+IQR = 3.600 us, LowerFence = 49.250 us, UpperFence = 63.650 us
+ConfidenceInterval = [47.841 us; 68.459 us] (CI 99.9%), Margin = 10.309 us (17.73% of Mean)
+Skewness = 1.12, Kurtosis = 3.1, MValue = 2.33
+
+// ** Remained 13 (72.2%) benchmark(s) to run. Estimated finish 2026-08-10 20:55 (0h 0m from now) **
+Setup power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: High performance)
+// **************************
+// Benchmark: TileWorkCoordinatorBenchmarks.DrainQueue_VisiblePromoted: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet InfiniteCanvas.Benchmarks-1.dll --anonymousPipes 1308 1924 --benchmarkName "InfiniteCanvas.Benchmarks.TileWorkCoordinatorBenchmarks.DrainQueue_VisiblePromoted(QueueDepth: 10)" --job "InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3" --benchmarkId 5 in D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1\bin\Release\net10.0-Windows7.0
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.15.8
+// Runtime=.NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+POPCNT,X86Base+SSE+SSE2,AES+PCLMUL VectorSize=256
+// Job: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 168000.00 ns, 168.0000 us/op
+WorkloadJitting  1: 1 op, 19572000.00 ns, 19.5720 ms/op
+
+OverheadWarmup   1: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   2: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   3: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   4: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   5: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   6: 1 op, 200.00 ns, 200.0000 ns/op
+
+OverheadActual   1: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   2: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   3: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   4: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   5: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   6: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   7: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual   8: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   9: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  10: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  11: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  12: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  13: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  14: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  15: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  16: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  17: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  18: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  19: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  20: 1 op, 200.00 ns, 200.0000 ns/op
+
+WorkloadWarmup   1: 1 op, 112000.00 ns, 112.0000 us/op
+WorkloadWarmup   2: 1 op, 420100.00 ns, 420.1000 us/op
+WorkloadWarmup   3: 1 op, 65300.00 ns, 65.3000 us/op
+
+// BeforeActualRun
+WorkloadActual   1: 1 op, 89700.00 ns, 89.7000 us/op
+WorkloadActual   2: 1 op, 70100.00 ns, 70.1000 us/op
+WorkloadActual   3: 1 op, 76200.00 ns, 76.2000 us/op
+WorkloadActual   4: 1 op, 61200.00 ns, 61.2000 us/op
+WorkloadActual   5: 1 op, 48400.00 ns, 48.4000 us/op
+WorkloadActual   6: 1 op, 54900.00 ns, 54.9000 us/op
+WorkloadActual   7: 1 op, 76600.00 ns, 76.6000 us/op
+WorkloadActual   8: 1 op, 46400.00 ns, 46.4000 us/op
+WorkloadActual   9: 1 op, 49300.00 ns, 49.3000 us/op
+WorkloadActual  10: 1 op, 60200.00 ns, 60.2000 us/op
+
+// AfterActualRun
+WorkloadResult   1: 1 op, 89500.00 ns, 89.5000 us/op
+WorkloadResult   2: 1 op, 69900.00 ns, 69.9000 us/op
+WorkloadResult   3: 1 op, 76000.00 ns, 76.0000 us/op
+WorkloadResult   4: 1 op, 61000.00 ns, 61.0000 us/op
+WorkloadResult   5: 1 op, 48200.00 ns, 48.2000 us/op
+WorkloadResult   6: 1 op, 54700.00 ns, 54.7000 us/op
+WorkloadResult   7: 1 op, 76400.00 ns, 76.4000 us/op
+WorkloadResult   8: 1 op, 46200.00 ns, 46.2000 us/op
+WorkloadResult   9: 1 op, 49100.00 ns, 49.1000 us/op
+WorkloadResult  10: 1 op, 60000.00 ns, 60.0000 us/op
+// GC:  0 0 0 18112 1
+// Threading:  6 0 1
+
+// AfterAll
+// Benchmark Process 23120 has exited with code 0.
+
+Mean = 63.100 us, StdErr = 4.564 us (7.23%), N = 10, StdDev = 14.433 us
+Min = 46.200 us, Q1 = 50.500 us, Median = 60.500 us, Q3 = 74.475 us, Max = 89.500 us
+IQR = 23.975 us, LowerFence = 14.537 us, UpperFence = 110.438 us
+ConfidenceInterval = [41.280 us; 84.920 us] (CI 99.9%), Margin = 21.820 us (34.58% of Mean)
+Skewness = 0.39, Kurtosis = 1.66, MValue = 2
+
+// ** Remained 12 (66.7%) benchmark(s) to run. Estimated finish 2026-08-10 20:55 (0h 0m from now) **
+Setup power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: High performance)
+// **************************
+// Benchmark: TileWorkCoordinatorBenchmarks.FastScrollStress_ThreeCycles: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet InfiniteCanvas.Benchmarks-1.dll --anonymousPipes 1660 1964 --benchmarkName "InfiniteCanvas.Benchmarks.TileWorkCoordinatorBenchmarks.FastScrollStress_ThreeCycles(QueueDepth: 10)" --job "InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3" --benchmarkId 6 in D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1\bin\Release\net10.0-Windows7.0
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.15.8
+// Runtime=.NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+POPCNT,X86Base+SSE+SSE2,AES+PCLMUL VectorSize=256
+// Job: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 166900.00 ns, 166.9000 us/op
+WorkloadJitting  1: 1 op, 21551800.00 ns, 21.5518 ms/op
+
+OverheadWarmup   1: 1 op, 900.00 ns, 900.0000 ns/op
+OverheadWarmup   2: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   3: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   4: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   5: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadWarmup   6: 1 op, 200.00 ns, 200.0000 ns/op
+
+OverheadActual   1: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   2: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual   3: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   4: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   5: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual   6: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   7: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   8: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   9: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  10: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual  11: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  12: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  13: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  14: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  15: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  16: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  17: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  18: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  19: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  20: 1 op, 200.00 ns, 200.0000 ns/op
+
+WorkloadWarmup   1: 1 op, 308700.00 ns, 308.7000 us/op
+WorkloadWarmup   2: 1 op, 314400.00 ns, 314.4000 us/op
+WorkloadWarmup   3: 1 op, 263100.00 ns, 263.1000 us/op
+
+// BeforeActualRun
+WorkloadActual   1: 1 op, 216600.00 ns, 216.6000 us/op
+WorkloadActual   2: 1 op, 205300.00 ns, 205.3000 us/op
+WorkloadActual   3: 1 op, 191400.00 ns, 191.4000 us/op
+WorkloadActual   4: 1 op, 230500.00 ns, 230.5000 us/op
+WorkloadActual   5: 1 op, 232500.00 ns, 232.5000 us/op
+WorkloadActual   6: 1 op, 328000.00 ns, 328.0000 us/op
+WorkloadActual   7: 1 op, 226800.00 ns, 226.8000 us/op
+WorkloadActual   8: 1 op, 242800.00 ns, 242.8000 us/op
+WorkloadActual   9: 1 op, 272600.00 ns, 272.6000 us/op
+WorkloadActual  10: 1 op, 221300.00 ns, 221.3000 us/op
+
+// AfterActualRun
+WorkloadResult   1: 1 op, 216300.00 ns, 216.3000 us/op
+WorkloadResult   2: 1 op, 205000.00 ns, 205.0000 us/op
+WorkloadResult   3: 1 op, 191100.00 ns, 191.1000 us/op
+WorkloadResult   4: 1 op, 230200.00 ns, 230.2000 us/op
+WorkloadResult   5: 1 op, 232200.00 ns, 232.2000 us/op
+WorkloadResult   6: 1 op, 226500.00 ns, 226.5000 us/op
+WorkloadResult   7: 1 op, 242500.00 ns, 242.5000 us/op
+WorkloadResult   8: 1 op, 272300.00 ns, 272.3000 us/op
+WorkloadResult   9: 1 op, 221000.00 ns, 221.0000 us/op
+// GC:  0 0 0 132872 1
+// Threading:  20 5 1
+
+// AfterAll
+// Benchmark Process 20512 has exited with code 0.
+
+Mean = 226.344 us, StdErr = 7.682 us (3.39%), N = 9, StdDev = 23.047 us
+Min = 191.100 us, Q1 = 216.300 us, Median = 226.500 us, Q3 = 232.200 us, Max = 272.300 us
+IQR = 15.900 us, LowerFence = 192.450 us, UpperFence = 256.050 us
+ConfidenceInterval = [187.616 us; 265.073 us] (CI 99.9%), Margin = 38.729 us (17.11% of Mean)
+Skewness = 0.43, Kurtosis = 2.48, MValue = 2
+
+// ** Remained 11 (61.1%) benchmark(s) to run. Estimated finish 2026-08-10 20:55 (0h 0m from now) **
+Setup power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: High performance)
+// **************************
+// Benchmark: TileWorkCoordinatorBenchmarks.DrainQueue_PriorityDistanceOrdered: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet InfiniteCanvas.Benchmarks-1.dll --anonymousPipes 1468 1512 --benchmarkName "InfiniteCanvas.Benchmarks.TileWorkCoordinatorBenchmarks.DrainQueue_PriorityDistanceOrdered(QueueDepth: 10)" --job "InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3" --benchmarkId 7 in D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1\bin\Release\net10.0-Windows7.0
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.15.8
+// Runtime=.NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+POPCNT,X86Base+SSE+SSE2,AES+PCLMUL VectorSize=256
+// Job: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 165600.00 ns, 165.6000 us/op
+WorkloadJitting  1: 1 op, 19573300.00 ns, 19.5733 ms/op
+
+OverheadWarmup   1: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   2: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadWarmup   3: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   4: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   5: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   6: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadWarmup   7: 1 op, 300.00 ns, 300.0000 ns/op
+
+OverheadActual   1: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   2: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   3: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   4: 1 op, 700.00 ns, 700.0000 ns/op
+OverheadActual   5: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   6: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   7: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   8: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   9: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  10: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  11: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  12: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  13: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  14: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  15: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  16: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual  17: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual  18: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual  19: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual  20: 1 op, 300.00 ns, 300.0000 ns/op
+
+WorkloadWarmup   1: 1 op, 2768300.00 ns, 2.7683 ms/op
+WorkloadWarmup   2: 1 op, 2577800.00 ns, 2.5778 ms/op
+WorkloadWarmup   3: 1 op, 2656400.00 ns, 2.6564 ms/op
+
+// BeforeActualRun
+WorkloadActual   1: 1 op, 2671500.00 ns, 2.6715 ms/op
+WorkloadActual   2: 1 op, 2581700.00 ns, 2.5817 ms/op
+WorkloadActual   3: 1 op, 2670900.00 ns, 2.6709 ms/op
+WorkloadActual   4: 1 op, 2827000.00 ns, 2.8270 ms/op
+WorkloadActual   5: 1 op, 2684900.00 ns, 2.6849 ms/op
+WorkloadActual   6: 1 op, 10330900.00 ns, 10.3309 ms/op
+WorkloadActual   7: 1 op, 4834900.00 ns, 4.8349 ms/op
+WorkloadActual   8: 1 op, 2636500.00 ns, 2.6365 ms/op
+WorkloadActual   9: 1 op, 2632200.00 ns, 2.6322 ms/op
+WorkloadActual  10: 1 op, 2466900.00 ns, 2.4669 ms/op
+
+// AfterActualRun
+WorkloadResult   1: 1 op, 2671200.00 ns, 2.6712 ms/op
+WorkloadResult   2: 1 op, 2581400.00 ns, 2.5814 ms/op
+WorkloadResult   3: 1 op, 2670600.00 ns, 2.6706 ms/op
+WorkloadResult   4: 1 op, 2826700.00 ns, 2.8267 ms/op
+WorkloadResult   5: 1 op, 2684600.00 ns, 2.6846 ms/op
+WorkloadResult   6: 1 op, 2636200.00 ns, 2.6362 ms/op
+WorkloadResult   7: 1 op, 2631900.00 ns, 2.6319 ms/op
+WorkloadResult   8: 1 op, 2466600.00 ns, 2.4666 ms/op
+// GC:  0 0 0 1324256 1
+// Threading:  176 42 1
+
+// AfterAll
+// Benchmark Process 24320 has exited with code 0.
+
+Mean = 2.646 ms, StdErr = 0.036 ms (1.36%), N = 8, StdDev = 0.101 ms
+Min = 2.467 ms, Q1 = 2.619 ms, Median = 2.653 ms, Q3 = 2.675 ms, Max = 2.827 ms
+IQR = 0.055 ms, LowerFence = 2.536 ms, UpperFence = 2.757 ms
+ConfidenceInterval = [2.452 ms; 2.840 ms] (CI 99.9%), Margin = 0.194 ms (7.33% of Mean)
+Skewness = -0.01, Kurtosis = 2.51, MValue = 2
+
+// ** Remained 10 (55.6%) benchmark(s) to run. Estimated finish 2026-08-10 20:55 (0h 0m from now) **
+Setup power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: High performance)
+// **************************
+// Benchmark: TileWorkCoordinatorBenchmarks.FastScrollStress_PriorityCenterChange: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet InfiniteCanvas.Benchmarks-1.dll --anonymousPipes 1308 1300 --benchmarkName "InfiniteCanvas.Benchmarks.TileWorkCoordinatorBenchmarks.FastScrollStress_PriorityCenterChange(QueueDepth: 10)" --job "InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3" --benchmarkId 8 in D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1\bin\Release\net10.0-Windows7.0
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.15.8
+// Runtime=.NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+POPCNT,X86Base+SSE+SSE2,AES+PCLMUL VectorSize=256
+// Job: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 167000.00 ns, 167.0000 us/op
+WorkloadJitting  1: 1 op, 23057200.00 ns, 23.0572 ms/op
+
+OverheadWarmup   1: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadWarmup   2: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadWarmup   3: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadWarmup   4: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   5: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   6: 1 op, 200.00 ns, 200.0000 ns/op
+
+OverheadActual   1: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   2: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   3: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   4: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   5: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   6: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual   7: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual   8: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual   9: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  10: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  11: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  12: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  13: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  14: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  15: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  16: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  17: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  18: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  19: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  20: 1 op, 100.00 ns, 100.0000 ns/op
+
+WorkloadWarmup   1: 1 op, 6923900.00 ns, 6.9239 ms/op
+WorkloadWarmup   2: 1 op, 6353300.00 ns, 6.3533 ms/op
+WorkloadWarmup   3: 1 op, 19272600.00 ns, 19.2726 ms/op
+
+// BeforeActualRun
+WorkloadActual   1: 1 op, 4623300.00 ns, 4.6233 ms/op
+WorkloadActual   2: 1 op, 5465800.00 ns, 5.4658 ms/op
+WorkloadActual   3: 1 op, 5073000.00 ns, 5.0730 ms/op
+WorkloadActual   4: 1 op, 5654300.00 ns, 5.6543 ms/op
+WorkloadActual   5: 1 op, 6433700.00 ns, 6.4337 ms/op
+WorkloadActual   6: 1 op, 5575500.00 ns, 5.5755 ms/op
+WorkloadActual   7: 1 op, 6200400.00 ns, 6.2004 ms/op
+WorkloadActual   8: 1 op, 5645600.00 ns, 5.6456 ms/op
+WorkloadActual   9: 1 op, 6100100.00 ns, 6.1001 ms/op
+WorkloadActual  10: 1 op, 5833100.00 ns, 5.8331 ms/op
+
+// AfterActualRun
+WorkloadResult   1: 1 op, 4623200.00 ns, 4.6232 ms/op
+WorkloadResult   2: 1 op, 5465700.00 ns, 5.4657 ms/op
+WorkloadResult   3: 1 op, 5072900.00 ns, 5.0729 ms/op
+WorkloadResult   4: 1 op, 5654200.00 ns, 5.6542 ms/op
+WorkloadResult   5: 1 op, 6433600.00 ns, 6.4336 ms/op
+WorkloadResult   6: 1 op, 5575400.00 ns, 5.5754 ms/op
+WorkloadResult   7: 1 op, 6200300.00 ns, 6.2003 ms/op
+WorkloadResult   8: 1 op, 5645500.00 ns, 5.6455 ms/op
+WorkloadResult   9: 1 op, 6100000.00 ns, 6.1000 ms/op
+WorkloadResult  10: 1 op, 5833000.00 ns, 5.8330 ms/op
+// GC:  0 0 0 2439896 1
+// Threading:  295 73 1
+
+// AfterAll
+// Benchmark Process 24268 has exited with code 0.
+
+Mean = 5.660 ms, StdErr = 0.169 ms (2.99%), N = 10, StdDev = 0.535 ms
+Min = 4.623 ms, Q1 = 5.493 ms, Median = 5.650 ms, Q3 = 6.033 ms, Max = 6.434 ms
+IQR = 0.540 ms, LowerFence = 4.683 ms, UpperFence = 6.843 ms
+ConfidenceInterval = [4.851 ms; 6.470 ms] (CI 99.9%), Margin = 0.809 ms (14.30% of Mean)
+Skewness = -0.4, Kurtosis = 2.14, MValue = 2
+
+// ** Remained 9 (50.0%) benchmark(s) to run. Estimated finish 2026-08-10 20:55 (0h 0m from now) **
+Setup power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: High performance)
+// **************************
+// Benchmark: TileWorkCoordinatorBenchmarks.PublishInterestSet_EmptyQueue: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet InfiniteCanvas.Benchmarks-1.dll --anonymousPipes 1996 1136 --benchmarkName "InfiniteCanvas.Benchmarks.TileWorkCoordinatorBenchmarks.PublishInterestSet_EmptyQueue(QueueDepth: 50)" --job "InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3" --benchmarkId 9 in D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1\bin\Release\net10.0-Windows7.0
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.15.8
+// Runtime=.NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+POPCNT,X86Base+SSE+SSE2,AES+PCLMUL VectorSize=256
+// Job: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 146600.00 ns, 146.6000 us/op
+WorkloadJitting  1: 1 op, 4880500.00 ns, 4.8805 ms/op
+
+OverheadWarmup   1: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   2: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadWarmup   3: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   4: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   5: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   6: 1 op, 200.00 ns, 200.0000 ns/op
+
+OverheadActual   1: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   2: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual   3: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   4: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   5: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual   6: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual   7: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual   8: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   9: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  10: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  11: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  12: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  13: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  14: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  15: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  16: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  17: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  18: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  19: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  20: 1 op, 200.00 ns, 200.0000 ns/op
+
+WorkloadWarmup   1: 1 op, 33400.00 ns, 33.4000 us/op
+WorkloadWarmup   2: 1 op, 10000.00 ns, 10.0000 us/op
+WorkloadWarmup   3: 1 op, 12600.00 ns, 12.6000 us/op
+
+// BeforeActualRun
+WorkloadActual   1: 1 op, 12100.00 ns, 12.1000 us/op
+WorkloadActual   2: 1 op, 8300.00 ns, 8.3000 us/op
+WorkloadActual   3: 1 op, 7300.00 ns, 7.3000 us/op
+WorkloadActual   4: 1 op, 6400.00 ns, 6.4000 us/op
+WorkloadActual   5: 1 op, 6500.00 ns, 6.5000 us/op
+WorkloadActual   6: 1 op, 9300.00 ns, 9.3000 us/op
+WorkloadActual   7: 1 op, 16000.00 ns, 16.0000 us/op
+WorkloadActual   8: 1 op, 11000.00 ns, 11.0000 us/op
+WorkloadActual   9: 1 op, 9000.00 ns, 9.0000 us/op
+WorkloadActual  10: 1 op, 9500.00 ns, 9.5000 us/op
+
+// AfterActualRun
+WorkloadResult   1: 1 op, 11900.00 ns, 11.9000 us/op
+WorkloadResult   2: 1 op, 8100.00 ns, 8.1000 us/op
+WorkloadResult   3: 1 op, 7100.00 ns, 7.1000 us/op
+WorkloadResult   4: 1 op, 6200.00 ns, 6.2000 us/op
+WorkloadResult   5: 1 op, 6300.00 ns, 6.3000 us/op
+WorkloadResult   6: 1 op, 9100.00 ns, 9.1000 us/op
+WorkloadResult   7: 1 op, 10800.00 ns, 10.8000 us/op
+WorkloadResult   8: 1 op, 8800.00 ns, 8.8000 us/op
+WorkloadResult   9: 1 op, 9300.00 ns, 9.3000 us/op
+// GC:  0 0 0 1320 1
+// Threading:  0 0 1
+
+// AfterAll
+// Benchmark Process 16532 has exited with code 0.
+
+Mean = 8.622 us, StdErr = 0.646 us (7.49%), N = 9, StdDev = 1.938 us
+Min = 6.200 us, Q1 = 7.100 us, Median = 8.800 us, Q3 = 9.300 us, Max = 11.900 us
+IQR = 2.200 us, LowerFence = 3.800 us, UpperFence = 12.600 us
+ConfidenceInterval = [5.365 us; 11.879 us] (CI 99.9%), Margin = 3.257 us (37.78% of Mean)
+Skewness = 0.24, Kurtosis = 1.63, MValue = 2
+
+// ** Remained 8 (44.4%) benchmark(s) to run. Estimated finish 2026-08-10 20:55 (0h 0m from now) **
+Setup power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: High performance)
+// **************************
+// Benchmark: TileWorkCoordinatorBenchmarks.PublishInterestSet_AllVisible: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet InfiniteCanvas.Benchmarks-1.dll --anonymousPipes 1564 1516 --benchmarkName "InfiniteCanvas.Benchmarks.TileWorkCoordinatorBenchmarks.PublishInterestSet_AllVisible(QueueDepth: 50)" --job "InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3" --benchmarkId 10 in D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1\bin\Release\net10.0-Windows7.0
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.15.8
+// Runtime=.NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+POPCNT,X86Base+SSE+SSE2,AES+PCLMUL VectorSize=256
+// Job: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 153700.00 ns, 153.7000 us/op
+WorkloadJitting  1: 1 op, 16132400.00 ns, 16.1324 ms/op
+
+OverheadWarmup   1: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   2: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   3: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   4: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   5: 1 op, 300.00 ns, 300.0000 ns/op
+
+OverheadActual   1: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual   2: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   3: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   4: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   5: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual   6: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   7: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   8: 1 op, 500.00 ns, 500.0000 ns/op
+OverheadActual   9: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  10: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  11: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  12: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  13: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  14: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  15: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  16: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  17: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  18: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  19: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  20: 1 op, 200.00 ns, 200.0000 ns/op
+
+WorkloadWarmup   1: 1 op, 88200.00 ns, 88.2000 us/op
+WorkloadWarmup   2: 1 op, 72100.00 ns, 72.1000 us/op
+WorkloadWarmup   3: 1 op, 72100.00 ns, 72.1000 us/op
+
+// BeforeActualRun
+WorkloadActual   1: 1 op, 59400.00 ns, 59.4000 us/op
+WorkloadActual   2: 1 op, 84800.00 ns, 84.8000 us/op
+WorkloadActual   3: 1 op, 259700.00 ns, 259.7000 us/op
+WorkloadActual   4: 1 op, 60900.00 ns, 60.9000 us/op
+WorkloadActual   5: 1 op, 59700.00 ns, 59.7000 us/op
+WorkloadActual   6: 1 op, 57400.00 ns, 57.4000 us/op
+WorkloadActual   7: 1 op, 69400.00 ns, 69.4000 us/op
+WorkloadActual   8: 1 op, 53600.00 ns, 53.6000 us/op
+WorkloadActual   9: 1 op, 53700.00 ns, 53.7000 us/op
+WorkloadActual  10: 1 op, 55000.00 ns, 55.0000 us/op
+
+// AfterActualRun
+WorkloadResult   1: 1 op, 59150.00 ns, 59.1500 us/op
+WorkloadResult   2: 1 op, 60650.00 ns, 60.6500 us/op
+WorkloadResult   3: 1 op, 59450.00 ns, 59.4500 us/op
+WorkloadResult   4: 1 op, 57150.00 ns, 57.1500 us/op
+WorkloadResult   5: 1 op, 69150.00 ns, 69.1500 us/op
+WorkloadResult   6: 1 op, 53350.00 ns, 53.3500 us/op
+WorkloadResult   7: 1 op, 53450.00 ns, 53.4500 us/op
+WorkloadResult   8: 1 op, 54750.00 ns, 54.7500 us/op
+// GC:  0 0 0 26856 1
+// Threading:  20 0 1
+
+// AfterAll
+// Benchmark Process 19072 has exited with code 0.
+
+Mean = 58.388 us, StdErr = 1.828 us (3.13%), N = 8, StdDev = 5.171 us
+Min = 53.350 us, Q1 = 54.425 us, Median = 58.150 us, Q3 = 59.750 us, Max = 69.150 us
+IQR = 5.325 us, LowerFence = 46.438 us, UpperFence = 67.737 us
+ConfidenceInterval = [48.501 us; 68.274 us] (CI 99.9%), Margin = 9.887 us (16.93% of Mean)
+Skewness = 0.87, Kurtosis = 2.6, MValue = 2
+
+// ** Remained 7 (38.9%) benchmark(s) to run. Estimated finish 2026-08-10 20:55 (0h 0m from now) **
+Setup power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: High performance)
+// **************************
+// Benchmark: TileWorkCoordinatorBenchmarks.PublishInterestSet_NoneVisible: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet InfiniteCanvas.Benchmarks-1.dll --anonymousPipes 1972 1496 --benchmarkName "InfiniteCanvas.Benchmarks.TileWorkCoordinatorBenchmarks.PublishInterestSet_NoneVisible(QueueDepth: 50)" --job "InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3" --benchmarkId 11 in D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1\bin\Release\net10.0-Windows7.0
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.15.8
+// Runtime=.NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+POPCNT,X86Base+SSE+SSE2,AES+PCLMUL VectorSize=256
+// Job: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 152900.00 ns, 152.9000 us/op
+WorkloadJitting  1: 1 op, 15854400.00 ns, 15.8544 ms/op
+
+OverheadWarmup   1: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   2: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadWarmup   3: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   4: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   5: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   6: 1 op, 200.00 ns, 200.0000 ns/op
+
+OverheadActual   1: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   2: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual   3: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   4: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   5: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   6: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual   7: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   8: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   9: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  10: 1 op, 700.00 ns, 700.0000 ns/op
+OverheadActual  11: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  12: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  13: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  14: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  15: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  16: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  17: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  18: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  19: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  20: 1 op, 200.00 ns, 200.0000 ns/op
+
+WorkloadWarmup   1: 1 op, 170800.00 ns, 170.8000 us/op
+WorkloadWarmup   2: 1 op, 137600.00 ns, 137.6000 us/op
+WorkloadWarmup   3: 1 op, 114300.00 ns, 114.3000 us/op
+
+// BeforeActualRun
+WorkloadActual   1: 1 op, 107300.00 ns, 107.3000 us/op
+WorkloadActual   2: 1 op, 102100.00 ns, 102.1000 us/op
+WorkloadActual   3: 1 op, 88700.00 ns, 88.7000 us/op
+WorkloadActual   4: 1 op, 75900.00 ns, 75.9000 us/op
+WorkloadActual   5: 1 op, 69900.00 ns, 69.9000 us/op
+WorkloadActual   6: 1 op, 96800.00 ns, 96.8000 us/op
+WorkloadActual   7: 1 op, 78000.00 ns, 78.0000 us/op
+WorkloadActual   8: 1 op, 83600.00 ns, 83.6000 us/op
+WorkloadActual   9: 1 op, 81200.00 ns, 81.2000 us/op
+WorkloadActual  10: 1 op, 74400.00 ns, 74.4000 us/op
+
+// AfterActualRun
+WorkloadResult   1: 1 op, 107100.00 ns, 107.1000 us/op
+WorkloadResult   2: 1 op, 101900.00 ns, 101.9000 us/op
+WorkloadResult   3: 1 op, 88500.00 ns, 88.5000 us/op
+WorkloadResult   4: 1 op, 75700.00 ns, 75.7000 us/op
+WorkloadResult   5: 1 op, 69700.00 ns, 69.7000 us/op
+WorkloadResult   6: 1 op, 96600.00 ns, 96.6000 us/op
+WorkloadResult   7: 1 op, 77800.00 ns, 77.8000 us/op
+WorkloadResult   8: 1 op, 83400.00 ns, 83.4000 us/op
+WorkloadResult   9: 1 op, 81000.00 ns, 81.0000 us/op
+WorkloadResult  10: 1 op, 74200.00 ns, 74.2000 us/op
+// GC:  0 0 0 52536 1
+// Threading:  1 0 1
+
+// AfterAll
+// Benchmark Process 23976 has exited with code 0.
+
+Mean = 85.590 us, StdErr = 3.979 us (4.65%), N = 10, StdDev = 12.583 us
+Min = 69.700 us, Q1 = 76.225 us, Median = 82.200 us, Q3 = 94.575 us, Max = 107.100 us
+IQR = 18.350 us, LowerFence = 48.700 us, UpperFence = 122.100 us
+ConfidenceInterval = [66.566 us; 104.614 us] (CI 99.9%), Margin = 19.024 us (22.23% of Mean)
+Skewness = 0.43, Kurtosis = 1.57, MValue = 2.67
+
+// ** Remained 6 (33.3%) benchmark(s) to run. Estimated finish 2026-08-10 20:55 (0h 0m from now) **
+Setup power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: High performance)
+// **************************
+// Benchmark: TileWorkCoordinatorBenchmarks.PublishInterestSet_MixedVisibility: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet InfiniteCanvas.Benchmarks-1.dll --anonymousPipes 1544 1516 --benchmarkName "InfiniteCanvas.Benchmarks.TileWorkCoordinatorBenchmarks.PublishInterestSet_MixedVisibility(QueueDepth: 50)" --job "InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3" --benchmarkId 12 in D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1\bin\Release\net10.0-Windows7.0
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.15.8
+// Runtime=.NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+POPCNT,X86Base+SSE+SSE2,AES+PCLMUL VectorSize=256
+// Job: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 158800.00 ns, 158.8000 us/op
+WorkloadJitting  1: 1 op, 20276300.00 ns, 20.2763 ms/op
+
+OverheadWarmup   1: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   2: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   3: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   4: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   5: 1 op, 300.00 ns, 300.0000 ns/op
+
+OverheadActual   1: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   2: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   3: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual   4: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   5: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   6: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   7: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   8: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   9: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  10: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual  11: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  12: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  13: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  14: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  15: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  16: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  17: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  18: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  19: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  20: 1 op, 300.00 ns, 300.0000 ns/op
+
+WorkloadWarmup   1: 1 op, 184600.00 ns, 184.6000 us/op
+WorkloadWarmup   2: 1 op, 173000.00 ns, 173.0000 us/op
+WorkloadWarmup   3: 1 op, 107500.00 ns, 107.5000 us/op
+
+// BeforeActualRun
+WorkloadActual   1: 1 op, 138000.00 ns, 138.0000 us/op
+WorkloadActual   2: 1 op, 163700.00 ns, 163.7000 us/op
+WorkloadActual   3: 1 op, 122100.00 ns, 122.1000 us/op
+WorkloadActual   4: 1 op, 110300.00 ns, 110.3000 us/op
+WorkloadActual   5: 1 op, 117900.00 ns, 117.9000 us/op
+WorkloadActual   6: 1 op, 111200.00 ns, 111.2000 us/op
+WorkloadActual   7: 1 op, 118800.00 ns, 118.8000 us/op
+WorkloadActual   8: 1 op, 136500.00 ns, 136.5000 us/op
+WorkloadActual   9: 1 op, 130000.00 ns, 130.0000 us/op
+WorkloadActual  10: 1 op, 124500.00 ns, 124.5000 us/op
+
+// AfterActualRun
+WorkloadResult   1: 1 op, 137800.00 ns, 137.8000 us/op
+WorkloadResult   2: 1 op, 121900.00 ns, 121.9000 us/op
+WorkloadResult   3: 1 op, 110100.00 ns, 110.1000 us/op
+WorkloadResult   4: 1 op, 117700.00 ns, 117.7000 us/op
+WorkloadResult   5: 1 op, 111000.00 ns, 111.0000 us/op
+WorkloadResult   6: 1 op, 118600.00 ns, 118.6000 us/op
+WorkloadResult   7: 1 op, 136300.00 ns, 136.3000 us/op
+WorkloadResult   8: 1 op, 129800.00 ns, 129.8000 us/op
+WorkloadResult   9: 1 op, 124300.00 ns, 124.3000 us/op
+// GC:  0 0 0 82640 1
+// Threading:  20 1 1
+
+// AfterAll
+// Benchmark Process 22736 has exited with code 0.
+
+Mean = 123.056 us, StdErr = 3.339 us (2.71%), N = 9, StdDev = 10.018 us
+Min = 110.100 us, Q1 = 117.700 us, Median = 121.900 us, Q3 = 129.800 us, Max = 137.800 us
+IQR = 12.100 us, LowerFence = 99.550 us, UpperFence = 147.950 us
+ConfidenceInterval = [106.221 us; 139.890 us] (CI 99.9%), Margin = 16.835 us (13.68% of Mean)
+Skewness = 0.18, Kurtosis = 1.44, MValue = 2.8
+
+// ** Remained 5 (27.8%) benchmark(s) to run. Estimated finish 2026-08-10 20:55 (0h 0m from now) **
+Setup power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: High performance)
+// **************************
+// Benchmark: TileWorkCoordinatorBenchmarks.DrainQueue_FifoFallback: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet InfiniteCanvas.Benchmarks-1.dll --anonymousPipes 1564 1628 --benchmarkName "InfiniteCanvas.Benchmarks.TileWorkCoordinatorBenchmarks.DrainQueue_FifoFallback(QueueDepth: 50)" --job "InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3" --benchmarkId 13 in D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1\bin\Release\net10.0-Windows7.0
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.15.8
+// Runtime=.NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+POPCNT,X86Base+SSE+SSE2,AES+PCLMUL VectorSize=256
+// Job: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 184200.00 ns, 184.2000 us/op
+WorkloadJitting  1: 1 op, 16127100.00 ns, 16.1271 ms/op
+
+OverheadWarmup   1: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadWarmup   2: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadWarmup   3: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadWarmup   4: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   5: 1 op, 400.00 ns, 400.0000 ns/op
+
+OverheadActual   1: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   2: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual   3: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   4: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   5: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   6: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   7: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual   8: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual   9: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  10: 1 op, 1000.00 ns, 1.0000 us/op
+OverheadActual  11: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  12: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual  13: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  14: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual  15: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  16: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  17: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  18: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  19: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  20: 1 op, 200.00 ns, 200.0000 ns/op
+
+WorkloadWarmup   1: 1 op, 177400.00 ns, 177.4000 us/op
+WorkloadWarmup   2: 1 op, 86600.00 ns, 86.6000 us/op
+WorkloadWarmup   3: 1 op, 276900.00 ns, 276.9000 us/op
+
+// BeforeActualRun
+WorkloadActual   1: 1 op, 112400.00 ns, 112.4000 us/op
+WorkloadActual   2: 1 op, 77100.00 ns, 77.1000 us/op
+WorkloadActual   3: 1 op, 81900.00 ns, 81.9000 us/op
+WorkloadActual   4: 1 op, 77300.00 ns, 77.3000 us/op
+WorkloadActual   5: 1 op, 49000.00 ns, 49.0000 us/op
+WorkloadActual   6: 1 op, 53300.00 ns, 53.3000 us/op
+WorkloadActual   7: 1 op, 70600.00 ns, 70.6000 us/op
+WorkloadActual   8: 1 op, 68800.00 ns, 68.8000 us/op
+WorkloadActual   9: 1 op, 66600.00 ns, 66.6000 us/op
+WorkloadActual  10: 1 op, 68200.00 ns, 68.2000 us/op
+
+// AfterActualRun
+WorkloadResult   1: 1 op, 76900.00 ns, 76.9000 us/op
+WorkloadResult   2: 1 op, 81700.00 ns, 81.7000 us/op
+WorkloadResult   3: 1 op, 77100.00 ns, 77.1000 us/op
+WorkloadResult   4: 1 op, 48800.00 ns, 48.8000 us/op
+WorkloadResult   5: 1 op, 53100.00 ns, 53.1000 us/op
+WorkloadResult   6: 1 op, 70400.00 ns, 70.4000 us/op
+WorkloadResult   7: 1 op, 68600.00 ns, 68.6000 us/op
+WorkloadResult   8: 1 op, 66400.00 ns, 66.4000 us/op
+WorkloadResult   9: 1 op, 68000.00 ns, 68.0000 us/op
+// GC:  0 0 0 39528 1
+// Threading:  1 0 1
+
+// AfterAll
+// Benchmark Process 21688 has exited with code 0.
+
+Mean = 67.889 us, StdErr = 3.630 us (5.35%), N = 9, StdDev = 10.891 us
+Min = 48.800 us, Q1 = 66.400 us, Median = 68.600 us, Q3 = 76.900 us, Max = 81.700 us
+IQR = 10.500 us, LowerFence = 50.650 us, UpperFence = 92.650 us
+ConfidenceInterval = [49.587 us; 86.191 us] (CI 99.9%), Margin = 18.302 us (26.96% of Mean)
+Skewness = -0.52, Kurtosis = 1.82, MValue = 2.33
+
+// ** Remained 4 (22.2%) benchmark(s) to run. Estimated finish 2026-08-10 20:55 (0h 0m from now) **
+Setup power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: High performance)
+// **************************
+// Benchmark: TileWorkCoordinatorBenchmarks.DrainQueue_VisiblePromoted: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet InfiniteCanvas.Benchmarks-1.dll --anonymousPipes 1584 1620 --benchmarkName "InfiniteCanvas.Benchmarks.TileWorkCoordinatorBenchmarks.DrainQueue_VisiblePromoted(QueueDepth: 50)" --job "InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3" --benchmarkId 14 in D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1\bin\Release\net10.0-Windows7.0
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.15.8
+// Runtime=.NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+POPCNT,X86Base+SSE+SSE2,AES+PCLMUL VectorSize=256
+// Job: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 158600.00 ns, 158.6000 us/op
+WorkloadJitting  1: 1 op, 19996500.00 ns, 19.9965 ms/op
+
+OverheadWarmup   1: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   2: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   3: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadWarmup   4: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   5: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   6: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   7: 1 op, 200.00 ns, 200.0000 ns/op
+
+OverheadActual   1: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   2: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   3: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   4: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   5: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual   6: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual   7: 1 op, 600.00 ns, 600.0000 ns/op
+OverheadActual   8: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   9: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  10: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  11: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  12: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  13: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  14: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  15: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  16: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  17: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  18: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  19: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  20: 1 op, 100.00 ns, 100.0000 ns/op
+
+WorkloadWarmup   1: 1 op, 180400.00 ns, 180.4000 us/op
+WorkloadWarmup   2: 1 op, 150900.00 ns, 150.9000 us/op
+WorkloadWarmup   3: 1 op, 154800.00 ns, 154.8000 us/op
+
+// BeforeActualRun
+WorkloadActual   1: 1 op, 126900.00 ns, 126.9000 us/op
+WorkloadActual   2: 1 op, 107500.00 ns, 107.5000 us/op
+WorkloadActual   3: 1 op, 147000.00 ns, 147.0000 us/op
+WorkloadActual   4: 1 op, 139700.00 ns, 139.7000 us/op
+WorkloadActual   5: 1 op, 108900.00 ns, 108.9000 us/op
+WorkloadActual   6: 1 op, 125600.00 ns, 125.6000 us/op
+WorkloadActual   7: 1 op, 129700.00 ns, 129.7000 us/op
+WorkloadActual   8: 1 op, 106500.00 ns, 106.5000 us/op
+WorkloadActual   9: 1 op, 156800.00 ns, 156.8000 us/op
+WorkloadActual  10: 1 op, 131600.00 ns, 131.6000 us/op
+
+// AfterActualRun
+WorkloadResult   1: 1 op, 126700.00 ns, 126.7000 us/op
+WorkloadResult   2: 1 op, 107300.00 ns, 107.3000 us/op
+WorkloadResult   3: 1 op, 146800.00 ns, 146.8000 us/op
+WorkloadResult   4: 1 op, 139500.00 ns, 139.5000 us/op
+WorkloadResult   5: 1 op, 108700.00 ns, 108.7000 us/op
+WorkloadResult   6: 1 op, 125400.00 ns, 125.4000 us/op
+WorkloadResult   7: 1 op, 129500.00 ns, 129.5000 us/op
+WorkloadResult   8: 1 op, 106300.00 ns, 106.3000 us/op
+WorkloadResult   9: 1 op, 156600.00 ns, 156.6000 us/op
+WorkloadResult  10: 1 op, 131400.00 ns, 131.4000 us/op
+// GC:  0 0 0 74296 1
+// Threading:  21 1 1
+
+// AfterAll
+// Benchmark Process 23636 has exited with code 0.
+
+Mean = 127.820 us, StdErr = 5.372 us (4.20%), N = 10, StdDev = 16.988 us
+Min = 106.300 us, Q1 = 112.875 us, Median = 128.100 us, Q3 = 137.475 us, Max = 156.600 us
+IQR = 24.600 us, LowerFence = 75.975 us, UpperFence = 174.375 us
+ConfidenceInterval = [102.136 us; 153.504 us] (CI 99.9%), Margin = 25.684 us (20.09% of Mean)
+Skewness = 0.14, Kurtosis = 1.63, MValue = 2
+
+// ** Remained 3 (16.7%) benchmark(s) to run. Estimated finish 2026-08-10 20:55 (0h 0m from now) **
+Setup power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: High performance)
+// **************************
+// Benchmark: TileWorkCoordinatorBenchmarks.FastScrollStress_ThreeCycles: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet InfiniteCanvas.Benchmarks-1.dll --anonymousPipes 2008 1676 --benchmarkName "InfiniteCanvas.Benchmarks.TileWorkCoordinatorBenchmarks.FastScrollStress_ThreeCycles(QueueDepth: 50)" --job "InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3" --benchmarkId 15 in D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1\bin\Release\net10.0-Windows7.0
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.15.8
+// Runtime=.NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+POPCNT,X86Base+SSE+SSE2,AES+PCLMUL VectorSize=256
+// Job: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 161400.00 ns, 161.4000 us/op
+WorkloadJitting  1: 1 op, 21159000.00 ns, 21.1590 ms/op
+
+OverheadWarmup   1: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   2: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadWarmup   3: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   4: 1 op, 800.00 ns, 800.0000 ns/op
+OverheadWarmup   5: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   6: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   7: 1 op, 200.00 ns, 200.0000 ns/op
+
+OverheadActual   1: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   2: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   3: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   4: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual   5: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   6: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual   7: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   8: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   9: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  10: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual  11: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  12: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  13: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  14: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  15: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  16: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  17: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  18: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  19: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  20: 1 op, 200.00 ns, 200.0000 ns/op
+
+WorkloadWarmup   1: 1 op, 287100.00 ns, 287.1000 us/op
+WorkloadWarmup   2: 1 op, 516100.00 ns, 516.1000 us/op
+WorkloadWarmup   3: 1 op, 252800.00 ns, 252.8000 us/op
+
+// BeforeActualRun
+WorkloadActual   1: 1 op, 213400.00 ns, 213.4000 us/op
+WorkloadActual   2: 1 op, 223300.00 ns, 223.3000 us/op
+WorkloadActual   3: 1 op, 184300.00 ns, 184.3000 us/op
+WorkloadActual   4: 1 op, 225500.00 ns, 225.5000 us/op
+WorkloadActual   5: 1 op, 207000.00 ns, 207.0000 us/op
+WorkloadActual   6: 1 op, 178100.00 ns, 178.1000 us/op
+WorkloadActual   7: 1 op, 186900.00 ns, 186.9000 us/op
+WorkloadActual   8: 1 op, 202600.00 ns, 202.6000 us/op
+WorkloadActual   9: 1 op, 263700.00 ns, 263.7000 us/op
+WorkloadActual  10: 1 op, 217900.00 ns, 217.9000 us/op
+
+// AfterActualRun
+WorkloadResult   1: 1 op, 213200.00 ns, 213.2000 us/op
+WorkloadResult   2: 1 op, 223100.00 ns, 223.1000 us/op
+WorkloadResult   3: 1 op, 184100.00 ns, 184.1000 us/op
+WorkloadResult   4: 1 op, 225300.00 ns, 225.3000 us/op
+WorkloadResult   5: 1 op, 206800.00 ns, 206.8000 us/op
+WorkloadResult   6: 1 op, 177900.00 ns, 177.9000 us/op
+WorkloadResult   7: 1 op, 186700.00 ns, 186.7000 us/op
+WorkloadResult   8: 1 op, 202400.00 ns, 202.4000 us/op
+WorkloadResult   9: 1 op, 263500.00 ns, 263.5000 us/op
+WorkloadResult  10: 1 op, 217700.00 ns, 217.7000 us/op
+// GC:  0 0 0 129064 1
+// Threading:  12 3 1
+
+// AfterAll
+// Benchmark Process 9028 has exited with code 0.
+
+Mean = 210.070 us, StdErr = 7.923 us (3.77%), N = 10, StdDev = 25.054 us
+Min = 177.900 us, Q1 = 190.625 us, Median = 210.000 us, Q3 = 221.750 us, Max = 263.500 us
+IQR = 31.125 us, LowerFence = 143.938 us, UpperFence = 268.438 us
+ConfidenceInterval = [172.191 us; 247.949 us] (CI 99.9%), Margin = 37.879 us (18.03% of Mean)
+Skewness = 0.6, Kurtosis = 2.55, MValue = 2.33
+
+// ** Remained 2 (11.1%) benchmark(s) to run. Estimated finish 2026-08-10 20:55 (0h 0m from now) **
+Setup power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: High performance)
+// **************************
+// Benchmark: TileWorkCoordinatorBenchmarks.DrainQueue_PriorityDistanceOrdered: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet InfiniteCanvas.Benchmarks-1.dll --anonymousPipes 1732 1712 --benchmarkName "InfiniteCanvas.Benchmarks.TileWorkCoordinatorBenchmarks.DrainQueue_PriorityDistanceOrdered(QueueDepth: 50)" --job "InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3" --benchmarkId 16 in D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1\bin\Release\net10.0-Windows7.0
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.15.8
+// Runtime=.NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+POPCNT,X86Base+SSE+SSE2,AES+PCLMUL VectorSize=256
+// Job: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 208300.00 ns, 208.3000 us/op
+WorkloadJitting  1: 1 op, 18930900.00 ns, 18.9309 ms/op
+
+OverheadWarmup   1: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   2: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   3: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   4: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   5: 1 op, 100.00 ns, 100.0000 ns/op
+
+OverheadActual   1: 1 op, 800.00 ns, 800.0000 ns/op
+OverheadActual   2: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual   3: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   4: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   5: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   6: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   7: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   8: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   9: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  10: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  11: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  12: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  13: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  14: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  15: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  16: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  17: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  18: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  19: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  20: 1 op, 200.00 ns, 200.0000 ns/op
+
+WorkloadWarmup   1: 1 op, 2693700.00 ns, 2.6937 ms/op
+WorkloadWarmup   2: 1 op, 2565600.00 ns, 2.5656 ms/op
+WorkloadWarmup   3: 1 op, 1974500.00 ns, 1.9745 ms/op
+
+// BeforeActualRun
+WorkloadActual   1: 1 op, 2624300.00 ns, 2.6243 ms/op
+WorkloadActual   2: 1 op, 2893900.00 ns, 2.8939 ms/op
+WorkloadActual   3: 1 op, 2573500.00 ns, 2.5735 ms/op
+WorkloadActual   4: 1 op, 2601500.00 ns, 2.6015 ms/op
+WorkloadActual   5: 1 op, 2741200.00 ns, 2.7412 ms/op
+WorkloadActual   6: 1 op, 10217200.00 ns, 10.2172 ms/op
+WorkloadActual   7: 1 op, 6314300.00 ns, 6.3143 ms/op
+WorkloadActual   8: 1 op, 2430800.00 ns, 2.4308 ms/op
+WorkloadActual   9: 1 op, 2430000.00 ns, 2.4300 ms/op
+WorkloadActual  10: 1 op, 2658300.00 ns, 2.6583 ms/op
+
+// AfterActualRun
+WorkloadResult   1: 1 op, 2624100.00 ns, 2.6241 ms/op
+WorkloadResult   2: 1 op, 2893700.00 ns, 2.8937 ms/op
+WorkloadResult   3: 1 op, 2573300.00 ns, 2.5733 ms/op
+WorkloadResult   4: 1 op, 2601300.00 ns, 2.6013 ms/op
+WorkloadResult   5: 1 op, 2741000.00 ns, 2.7410 ms/op
+WorkloadResult   6: 1 op, 2430600.00 ns, 2.4306 ms/op
+WorkloadResult   7: 1 op, 2429800.00 ns, 2.4298 ms/op
+WorkloadResult   8: 1 op, 2658100.00 ns, 2.6581 ms/op
+// GC:  0 0 0 1286280 1
+// Threading:  136 34 1
+
+// AfterAll
+// Benchmark Process 3948 has exited with code 0.
+
+Mean = 2.619 ms, StdErr = 0.054 ms (2.08%), N = 8, StdDev = 0.154 ms
+Min = 2.430 ms, Q1 = 2.538 ms, Median = 2.613 ms, Q3 = 2.679 ms, Max = 2.894 ms
+IQR = 0.141 ms, LowerFence = 2.326 ms, UpperFence = 2.891 ms
+ConfidenceInterval = [2.325 ms; 2.913 ms] (CI 99.9%), Margin = 0.294 ms (11.23% of Mean)
+Skewness = 0.31, Kurtosis = 1.89, MValue = 2
+
+// ** Remained 1 (5.6%) benchmark(s) to run. Estimated finish 2026-08-10 20:55 (0h 0m from now) **
+Setup power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: High performance)
+// **************************
+// Benchmark: TileWorkCoordinatorBenchmarks.FastScrollStress_PriorityCenterChange: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet InfiniteCanvas.Benchmarks-1.dll --anonymousPipes 1740 2036 --benchmarkName "InfiniteCanvas.Benchmarks.TileWorkCoordinatorBenchmarks.FastScrollStress_PriorityCenterChange(QueueDepth: 50)" --job "InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3" --benchmarkId 17 in D:\@Repos\InfiniteCanvasWPF\benchmarks\InfiniteCanvas.Benchmarks\bin\Release\net10.0-windows\InfiniteCanvas.Benchmarks-1\bin\Release\net10.0-Windows7.0
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.15.8
+// Runtime=.NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+POPCNT,X86Base+SSE+SSE2,AES+PCLMUL VectorSize=256
+// Job: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 158600.00 ns, 158.6000 us/op
+WorkloadJitting  1: 1 op, 22613400.00 ns, 22.6134 ms/op
+
+OverheadWarmup   1: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadWarmup   2: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   3: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadWarmup   4: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   5: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   6: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   7: 1 op, 100.00 ns, 100.0000 ns/op
+
+OverheadActual   1: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   2: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   3: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   4: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   5: 1 op, 700.00 ns, 700.0000 ns/op
+OverheadActual   6: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   7: 1 op, 700.00 ns, 700.0000 ns/op
+OverheadActual   8: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual   9: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  10: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  11: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  12: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  13: 1 op, 100.00 ns, 100.0000 ns/op
+OverheadActual  14: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  15: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  16: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  17: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  18: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  19: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  20: 1 op, 300.00 ns, 300.0000 ns/op
+
+WorkloadWarmup   1: 1 op, 6772900.00 ns, 6.7729 ms/op
+WorkloadWarmup   2: 1 op, 6055500.00 ns, 6.0555 ms/op
+WorkloadWarmup   3: 1 op, 19579800.00 ns, 19.5798 ms/op
+
+// BeforeActualRun
+WorkloadActual   1: 1 op, 5003800.00 ns, 5.0038 ms/op
+WorkloadActual   2: 1 op, 5926700.00 ns, 5.9267 ms/op
+WorkloadActual   3: 1 op, 6350100.00 ns, 6.3501 ms/op
+WorkloadActual   4: 1 op, 6342100.00 ns, 6.3421 ms/op
+WorkloadActual   5: 1 op, 5809500.00 ns, 5.8095 ms/op
+WorkloadActual   6: 1 op, 5849200.00 ns, 5.8492 ms/op
+WorkloadActual   7: 1 op, 5843700.00 ns, 5.8437 ms/op
+WorkloadActual   8: 1 op, 5907700.00 ns, 5.9077 ms/op
+WorkloadActual   9: 1 op, 5906100.00 ns, 5.9061 ms/op
+WorkloadActual  10: 1 op, 6060800.00 ns, 6.0608 ms/op
+
+// AfterActualRun
+WorkloadResult   1: 1 op, 5003600.00 ns, 5.0036 ms/op
+WorkloadResult   2: 1 op, 5926500.00 ns, 5.9265 ms/op
+WorkloadResult   3: 1 op, 5809300.00 ns, 5.8093 ms/op
+WorkloadResult   4: 1 op, 5849000.00 ns, 5.8490 ms/op
+WorkloadResult   5: 1 op, 5843500.00 ns, 5.8435 ms/op
+WorkloadResult   6: 1 op, 5907500.00 ns, 5.9075 ms/op
+WorkloadResult   7: 1 op, 5905900.00 ns, 5.9059 ms/op
+WorkloadResult   8: 1 op, 6060600.00 ns, 6.0606 ms/op
+// GC:  0 0 0 2467736 1
+// Threading:  318 59 1
+
+// AfterAll
+// Benchmark Process 22724 has exited with code 0.
+
+Mean = 5.788 ms, StdErr = 0.115 ms (1.99%), N = 8, StdDev = 0.326 ms
+Min = 5.004 ms, Q1 = 5.835 ms, Median = 5.877 ms, Q3 = 5.912 ms, Max = 6.061 ms
+IQR = 0.077 ms, LowerFence = 5.719 ms, UpperFence = 6.028 ms
+ConfidenceInterval = [5.165 ms; 6.412 ms] (CI 99.9%), Margin = 0.623 ms (10.77% of Mean)
+Skewness = -1.65, Kurtosis = 4.26, MValue = 2
+
+// ** Remained 0 (0.0%) benchmark(s) to run. Estimated finish 2026-08-10 20:55 (0h 0m from now) **
+Successfully reverted power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: High performance)
+// ***** BenchmarkRunner: Finish  *****
+
+// * Export *
+  docs\benchmarks\runs\20260810-205505\results\InfiniteCanvas.Benchmarks.TileWorkCoordinatorBenchmarks-report.csv
+  docs\benchmarks\runs\20260810-205505\results\InfiniteCanvas.Benchmarks.TileWorkCoordinatorBenchmarks-report-github.md
+  docs\benchmarks\runs\20260810-205505\results\InfiniteCanvas.Benchmarks.TileWorkCoordinatorBenchmarks-report.html
+  docs\benchmarks\runs\20260810-205505\results\InfiniteCanvas.Benchmarks.TileWorkCoordinatorBenchmarks-report-full-compressed.json
+
+// * Detailed results *
+TileWorkCoordinatorBenchmarks.PublishInterestSet_EmptyQueue: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+Runtime = .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3; GC = Concurrent Workstation
+Mean = 7.725 us, StdErr = 0.169 us (2.18%), N = 8, StdDev = 0.477 us
+Min = 7.000 us, Q1 = 7.350 us, Median = 7.850 us, Q3 = 8.100 us, Max = 8.300 us
+IQR = 0.750 us, LowerFence = 6.225 us, UpperFence = 9.225 us
+ConfidenceInterval = [6.812 us; 8.638 us] (CI 99.9%), Margin = 0.913 us (11.81% of Mean)
+Skewness = -0.28, Kurtosis = 1.25, MValue = 2
+-------------------- Histogram --------------------
+[6.887 us ; 7.513 us) | @@@
+[7.513 us ; 8.313 us) | @@@@@
+---------------------------------------------------
+
+TileWorkCoordinatorBenchmarks.PublishInterestSet_AllVisible: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+Runtime = .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3; GC = Concurrent Workstation
+Mean = 54.578 us, StdErr = 1.512 us (2.77%), N = 9, StdDev = 4.536 us
+Min = 48.800 us, Q1 = 52.000 us, Median = 53.400 us, Q3 = 55.700 us, Max = 64.500 us
+IQR = 3.700 us, LowerFence = 46.450 us, UpperFence = 61.250 us
+ConfidenceInterval = [46.955 us; 62.201 us] (CI 99.9%), Margin = 7.623 us (13.97% of Mean)
+Skewness = 0.9, Kurtosis = 2.9, MValue = 2
+-------------------- Histogram --------------------
+[45.938 us ; 50.888 us) | @
+[50.888 us ; 56.612 us) | @@@@@@
+[56.612 us ; 61.638 us) | @
+[61.638 us ; 67.362 us) | @
+---------------------------------------------------
+
+TileWorkCoordinatorBenchmarks.PublishInterestSet_NoneVisible: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+Runtime = .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3; GC = Concurrent Workstation
+Mean = 86.390 us, StdErr = 4.336 us (5.02%), N = 10, StdDev = 13.710 us
+Min = 70.400 us, Q1 = 75.600 us, Median = 83.150 us, Q3 = 97.100 us, Max = 108.600 us
+IQR = 21.500 us, LowerFence = 43.350 us, UpperFence = 129.350 us
+ConfidenceInterval = [65.662 us; 107.118 us] (CI 99.9%), Margin = 20.728 us (23.99% of Mean)
+Skewness = 0.42, Kurtosis = 1.43, MValue = 3
+-------------------- Histogram --------------------
+[62.047 us ;  72.197 us) | @
+[72.197 us ;  88.903 us) | @@@@@@
+[88.903 us ;  96.097 us) | 
+[96.097 us ; 112.803 us) | @@@
+---------------------------------------------------
+
+TileWorkCoordinatorBenchmarks.PublishInterestSet_MixedVisibility: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+Runtime = .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3; GC = Concurrent Workstation
+Mean = 126.633 us, StdErr = 2.439 us (1.93%), N = 9, StdDev = 7.317 us
+Min = 116.800 us, Q1 = 123.900 us, Median = 124.800 us, Q3 = 127.700 us, Max = 140.800 us
+IQR = 3.800 us, LowerFence = 118.200 us, UpperFence = 133.400 us
+ConfidenceInterval = [114.338 us; 138.929 us] (CI 99.9%), Margin = 12.295 us (9.71% of Mean)
+Skewness = 0.63, Kurtosis = 2.2, MValue = 2
+-------------------- Histogram --------------------
+[112.183 us ; 119.383 us) | @
+[119.383 us ; 128.617 us) | @@@@@@
+[128.617 us ; 133.383 us) | 
+[133.383 us ; 142.617 us) | @@
+---------------------------------------------------
+
+TileWorkCoordinatorBenchmarks.DrainQueue_FifoFallback: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+Runtime = .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3; GC = Concurrent Workstation
+Mean = 58.150 us, StdErr = 2.045 us (3.52%), N = 9, StdDev = 6.135 us
+Min = 51.450 us, Q1 = 54.650 us, Median = 56.850 us, Q3 = 58.250 us, Max = 71.950 us
+IQR = 3.600 us, LowerFence = 49.250 us, UpperFence = 63.650 us
+ConfidenceInterval = [47.841 us; 68.459 us] (CI 99.9%), Margin = 10.309 us (17.73% of Mean)
+Skewness = 1.12, Kurtosis = 3.1, MValue = 2.33
+-------------------- Histogram --------------------
+[50.979 us ; 58.721 us) | @@@@@@@
+[58.721 us ; 67.221 us) | @
+[67.221 us ; 75.821 us) | @
+---------------------------------------------------
+
+TileWorkCoordinatorBenchmarks.DrainQueue_VisiblePromoted: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+Runtime = .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3; GC = Concurrent Workstation
+Mean = 63.100 us, StdErr = 4.564 us (7.23%), N = 10, StdDev = 14.433 us
+Min = 46.200 us, Q1 = 50.500 us, Median = 60.500 us, Q3 = 74.475 us, Max = 89.500 us
+IQR = 23.975 us, LowerFence = 14.537 us, UpperFence = 110.438 us
+ConfidenceInterval = [41.280 us; 84.920 us] (CI 99.9%), Margin = 21.820 us (34.58% of Mean)
+Skewness = 0.39, Kurtosis = 1.66, MValue = 2
+-------------------- Histogram --------------------
+[44.808 us ; 64.358 us) | @@@@@@
+[64.358 us ; 81.942 us) | @@@
+[81.942 us ; 98.292 us) | @
+---------------------------------------------------
+
+TileWorkCoordinatorBenchmarks.FastScrollStress_ThreeCycles: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+Runtime = .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3; GC = Concurrent Workstation
+Mean = 226.344 us, StdErr = 7.682 us (3.39%), N = 9, StdDev = 23.047 us
+Min = 191.100 us, Q1 = 216.300 us, Median = 226.500 us, Q3 = 232.200 us, Max = 272.300 us
+IQR = 15.900 us, LowerFence = 192.450 us, UpperFence = 256.050 us
+ConfidenceInterval = [187.616 us; 265.073 us] (CI 99.9%), Margin = 38.729 us (17.11% of Mean)
+Skewness = 0.43, Kurtosis = 2.48, MValue = 2
+-------------------- Histogram --------------------
+[183.508 us ; 214.858 us) | @@
+[214.858 us ; 243.942 us) | @@@@@@
+[243.942 us ; 257.758 us) | 
+[257.758 us ; 286.842 us) | @
+---------------------------------------------------
+
+TileWorkCoordinatorBenchmarks.DrainQueue_PriorityDistanceOrdered: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+Runtime = .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3; GC = Concurrent Workstation
+Mean = 2.646 ms, StdErr = 0.036 ms (1.36%), N = 8, StdDev = 0.101 ms
+Min = 2.467 ms, Q1 = 2.619 ms, Median = 2.653 ms, Q3 = 2.675 ms, Max = 2.827 ms
+IQR = 0.055 ms, LowerFence = 2.536 ms, UpperFence = 2.757 ms
+ConfidenceInterval = [2.452 ms; 2.840 ms] (CI 99.9%), Margin = 0.194 ms (7.33% of Mean)
+Skewness = -0.01, Kurtosis = 2.51, MValue = 2
+-------------------- Histogram --------------------
+[2.400 ms ; 2.533 ms) | @
+[2.533 ms ; 2.700 ms) | @@@@@@
+[2.700 ms ; 2.760 ms) | 
+[2.760 ms ; 2.893 ms) | @
+---------------------------------------------------
+
+TileWorkCoordinatorBenchmarks.FastScrollStress_PriorityCenterChange: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=10]
+Runtime = .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3; GC = Concurrent Workstation
+Mean = 5.660 ms, StdErr = 0.169 ms (2.99%), N = 10, StdDev = 0.535 ms
+Min = 4.623 ms, Q1 = 5.493 ms, Median = 5.650 ms, Q3 = 6.033 ms, Max = 6.434 ms
+IQR = 0.540 ms, LowerFence = 4.683 ms, UpperFence = 6.843 ms
+ConfidenceInterval = [4.851 ms; 6.470 ms] (CI 99.9%), Margin = 0.809 ms (14.30% of Mean)
+Skewness = -0.4, Kurtosis = 2.14, MValue = 2
+-------------------- Histogram --------------------
+[4.297 ms ; 4.943 ms) | @
+[4.943 ms ; 5.562 ms) | @@
+[5.562 ms ; 6.214 ms) | @@@@@@
+[6.214 ms ; 6.760 ms) | @
+---------------------------------------------------
+
+TileWorkCoordinatorBenchmarks.PublishInterestSet_EmptyQueue: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+Runtime = .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3; GC = Concurrent Workstation
+Mean = 8.622 us, StdErr = 0.646 us (7.49%), N = 9, StdDev = 1.938 us
+Min = 6.200 us, Q1 = 7.100 us, Median = 8.800 us, Q3 = 9.300 us, Max = 11.900 us
+IQR = 2.200 us, LowerFence = 3.800 us, UpperFence = 12.600 us
+ConfidenceInterval = [5.365 us; 11.879 us] (CI 99.9%), Margin = 3.257 us (37.78% of Mean)
+Skewness = 0.24, Kurtosis = 1.63, MValue = 2
+-------------------- Histogram --------------------
+[4.977 us ;  6.977 us) | @@
+[6.977 us ;  9.423 us) | @@@@@
+[9.423 us ; 12.573 us) | @@
+---------------------------------------------------
+
+TileWorkCoordinatorBenchmarks.PublishInterestSet_AllVisible: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+Runtime = .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3; GC = Concurrent Workstation
+Mean = 58.388 us, StdErr = 1.828 us (3.13%), N = 8, StdDev = 5.171 us
+Min = 53.350 us, Q1 = 54.425 us, Median = 58.150 us, Q3 = 59.750 us, Max = 69.150 us
+IQR = 5.325 us, LowerFence = 46.438 us, UpperFence = 67.737 us
+ConfidenceInterval = [48.501 us; 68.274 us] (CI 99.9%), Margin = 9.887 us (16.93% of Mean)
+Skewness = 0.87, Kurtosis = 2.6, MValue = 2
+-------------------- Histogram --------------------
+[53.006 us ; 59.794 us) | @@@@@@
+[59.794 us ; 65.756 us) | @
+[65.756 us ; 72.544 us) | @
+---------------------------------------------------
+
+TileWorkCoordinatorBenchmarks.PublishInterestSet_NoneVisible: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+Runtime = .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3; GC = Concurrent Workstation
+Mean = 85.590 us, StdErr = 3.979 us (4.65%), N = 10, StdDev = 12.583 us
+Min = 69.700 us, Q1 = 76.225 us, Median = 82.200 us, Q3 = 94.575 us, Max = 107.100 us
+IQR = 18.350 us, LowerFence = 48.700 us, UpperFence = 122.100 us
+ConfidenceInterval = [66.566 us; 104.614 us] (CI 99.9%), Margin = 19.024 us (22.23% of Mean)
+Skewness = 0.43, Kurtosis = 1.57, MValue = 2.67
+-------------------- Histogram --------------------
+[68.884 us ;  84.216 us) | @@@@@@
+[84.216 us ;  94.184 us) | @
+[94.184 us ; 109.516 us) | @@@
+---------------------------------------------------
+
+TileWorkCoordinatorBenchmarks.PublishInterestSet_MixedVisibility: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+Runtime = .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3; GC = Concurrent Workstation
+Mean = 123.056 us, StdErr = 3.339 us (2.71%), N = 9, StdDev = 10.018 us
+Min = 110.100 us, Q1 = 117.700 us, Median = 121.900 us, Q3 = 129.800 us, Max = 137.800 us
+IQR = 12.100 us, LowerFence = 99.550 us, UpperFence = 147.950 us
+ConfidenceInterval = [106.221 us; 139.890 us] (CI 99.9%), Margin = 16.835 us (13.68% of Mean)
+Skewness = 0.18, Kurtosis = 1.44, MValue = 2.8
+-------------------- Histogram --------------------
+[109.679 us ; 122.321 us) | @@@@@
+[122.321 us ; 127.479 us) | @
+[127.479 us ; 140.121 us) | @@@
+---------------------------------------------------
+
+TileWorkCoordinatorBenchmarks.DrainQueue_FifoFallback: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+Runtime = .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3; GC = Concurrent Workstation
+Mean = 67.889 us, StdErr = 3.630 us (5.35%), N = 9, StdDev = 10.891 us
+Min = 48.800 us, Q1 = 66.400 us, Median = 68.600 us, Q3 = 76.900 us, Max = 81.700 us
+IQR = 10.500 us, LowerFence = 50.650 us, UpperFence = 92.650 us
+ConfidenceInterval = [49.587 us; 86.191 us] (CI 99.9%), Margin = 18.302 us (26.96% of Mean)
+Skewness = -0.52, Kurtosis = 1.82, MValue = 2.33
+-------------------- Histogram --------------------
+[44.078 us ; 57.822 us) | @@
+[57.822 us ; 64.878 us) | 
+[64.878 us ; 78.622 us) | @@@@@@
+[78.622 us ; 88.572 us) | @
+---------------------------------------------------
+
+TileWorkCoordinatorBenchmarks.DrainQueue_VisiblePromoted: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+Runtime = .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3; GC = Concurrent Workstation
+Mean = 127.820 us, StdErr = 5.372 us (4.20%), N = 10, StdDev = 16.988 us
+Min = 106.300 us, Q1 = 112.875 us, Median = 128.100 us, Q3 = 137.475 us, Max = 156.600 us
+IQR = 24.600 us, LowerFence = 75.975 us, UpperFence = 174.375 us
+ConfidenceInterval = [102.136 us; 153.504 us] (CI 99.9%), Margin = 25.684 us (20.09% of Mean)
+Skewness = 0.14, Kurtosis = 1.63, MValue = 2
+-------------------- Histogram --------------------
+[ 95.951 us ; 117.849 us) | @@@
+[117.849 us ; 142.799 us) | @@@@@
+[142.799 us ; 166.949 us) | @@
+---------------------------------------------------
+
+TileWorkCoordinatorBenchmarks.FastScrollStress_ThreeCycles: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+Runtime = .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3; GC = Concurrent Workstation
+Mean = 210.070 us, StdErr = 7.923 us (3.77%), N = 10, StdDev = 25.054 us
+Min = 177.900 us, Q1 = 190.625 us, Median = 210.000 us, Q3 = 221.750 us, Max = 263.500 us
+IQR = 31.125 us, LowerFence = 143.938 us, UpperFence = 268.438 us
+ConfidenceInterval = [172.191 us; 247.949 us] (CI 99.9%), Margin = 37.879 us (18.03% of Mean)
+Skewness = 0.6, Kurtosis = 2.55, MValue = 2.33
+-------------------- Histogram --------------------
+[162.637 us ; 198.587 us) | @@@
+[198.587 us ; 229.113 us) | @@@@@@
+[229.113 us ; 248.237 us) | 
+[248.237 us ; 278.763 us) | @
+---------------------------------------------------
+
+TileWorkCoordinatorBenchmarks.DrainQueue_PriorityDistanceOrdered: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+Runtime = .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3; GC = Concurrent Workstation
+Mean = 2.619 ms, StdErr = 0.054 ms (2.08%), N = 8, StdDev = 0.154 ms
+Min = 2.430 ms, Q1 = 2.538 ms, Median = 2.613 ms, Q3 = 2.679 ms, Max = 2.894 ms
+IQR = 0.141 ms, LowerFence = 2.326 ms, UpperFence = 2.891 ms
+ConfidenceInterval = [2.325 ms; 2.913 ms] (CI 99.9%), Margin = 0.294 ms (11.23% of Mean)
+Skewness = 0.31, Kurtosis = 1.89, MValue = 2
+-------------------- Histogram --------------------
+[2.329 ms ; 2.556 ms) | @@
+[2.556 ms ; 2.758 ms) | @@@@@
+[2.758 ms ; 2.995 ms) | @
+---------------------------------------------------
+
+TileWorkCoordinatorBenchmarks.FastScrollStress_PriorityCenterChange: Job-EGSULU(InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3) [QueueDepth=50]
+Runtime = .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3; GC = Concurrent Workstation
+Mean = 5.788 ms, StdErr = 0.115 ms (1.99%), N = 8, StdDev = 0.326 ms
+Min = 5.004 ms, Q1 = 5.835 ms, Median = 5.877 ms, Q3 = 5.912 ms, Max = 6.061 ms
+IQR = 0.077 ms, LowerFence = 5.719 ms, UpperFence = 6.028 ms
+ConfidenceInterval = [5.165 ms; 6.412 ms] (CI 99.9%), Margin = 0.623 ms (10.77% of Mean)
+Skewness = -1.65, Kurtosis = 4.26, MValue = 2
+-------------------- Histogram --------------------
+[4.790 ms ; 5.218 ms) | @
+[5.218 ms ; 5.721 ms) | 
+[5.721 ms ; 6.149 ms) | @@@@@@@
+---------------------------------------------------
+
+// * Summary *
+
+BenchmarkDotNet v0.15.8, Windows 10 (10.0.19045.6466/22H2/2022Update)
+Intel Core i5-6600K CPU 3.50GHz (Skylake), 1 CPU, 4 logical and 4 physical cores
+.NET SDK 10.0.302
+  [Host]     : .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3
+  Job-EGSULU : .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3
+
+InvocationCount=1  IterationCount=10  RunStrategy=Throughput  
+UnrollFactor=1  WarmupCount=3  
+
+| Method                                | QueueDepth | Mean         | Error       | StdDev      | Allocated  |
+|-------------------------------------- |----------- |-------------:|------------:|------------:|-----------:|
+| PublishInterestSet_EmptyQueue         | 10         |     7.725 us |   0.9127 us |   0.4773 us |    1.29 KB |
+| PublishInterestSet_AllVisible         | 10         |    54.578 us |   7.6232 us |   4.5365 us |   27.12 KB |
+| PublishInterestSet_NoneVisible        | 10         |    86.390 us |  20.7283 us |  13.7105 us |    52.2 KB |
+| PublishInterestSet_MixedVisibility    | 10         |   126.633 us |  12.2953 us |   7.3168 us |   80.28 KB |
+| DrainQueue_FifoFallback               | 10         |    58.150 us |  10.3087 us |   6.1345 us |   39.09 KB |
+| DrainQueue_VisiblePromoted            | 10         |    63.100 us |  21.8200 us |  14.4326 us |   17.69 KB |
+| FastScrollStress_ThreeCycles          | 10         |   226.344 us |  38.7289 us |  23.0470 us |  129.76 KB |
+| DrainQueue_PriorityDistanceOrdered    | 10         | 2,646.150 us | 193.9566 us | 101.4430 us | 1293.22 KB |
+| FastScrollStress_PriorityCenterChange | 10         | 5,660.380 us | 809.2639 us | 535.2780 us | 2382.71 KB |
+| PublishInterestSet_EmptyQueue         | 50         |     8.622 us |   3.2572 us |   1.9383 us |    1.29 KB |
+| PublishInterestSet_AllVisible         | 50         |    58.388 us |   9.8869 us |   5.1711 us |   26.23 KB |
+| PublishInterestSet_NoneVisible        | 50         |    85.590 us |  19.0236 us |  12.5829 us |    51.3 KB |
+| PublishInterestSet_MixedVisibility    | 50         |   123.056 us |  16.8348 us |  10.0181 us |    80.7 KB |
+| DrainQueue_FifoFallback               | 50         |    67.889 us |  18.3018 us |  10.8911 us |    38.6 KB |
+| DrainQueue_VisiblePromoted            | 50         |   127.820 us |  25.6841 us |  16.9884 us |   72.55 KB |
+| FastScrollStress_ThreeCycles          | 50         |   210.070 us |  37.8788 us |  25.0545 us |  126.04 KB |
+| DrainQueue_PriorityDistanceOrdered    | 50         | 2,618.988 us | 294.0714 us | 153.8050 us | 1256.13 KB |
+| FastScrollStress_PriorityCenterChange | 50         | 5,788.238 us | 623.4210 us | 326.0612 us |  2409.9 KB |
+
+// * Warnings *
+MinIterationTime
+  TileWorkCoordinatorBenchmarks.PublishInterestSet_EmptyQueue: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3         -> The minimum observed iteration time is 7.2us which is very small. It's recommended to increase it to at least 100ms using more operations.
+  TileWorkCoordinatorBenchmarks.PublishInterestSet_AllVisible: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3         -> The minimum observed iteration time is 49us which is very small. It's recommended to increase it to at least 100ms using more operations.
+  TileWorkCoordinatorBenchmarks.PublishInterestSet_NoneVisible: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3        -> The minimum observed iteration time is 70.6us which is very small. It's recommended to increase it to at least 100ms using more operations.
+  TileWorkCoordinatorBenchmarks.PublishInterestSet_MixedVisibility: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3    -> The minimum observed iteration time is 117.1us which is very small. It's recommended to increase it to at least 100ms using more operations.
+  TileWorkCoordinatorBenchmarks.DrainQueue_FifoFallback: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3               -> The minimum observed iteration time is 51.7us which is very small. It's recommended to increase it to at least 100ms using more operations.
+  TileWorkCoordinatorBenchmarks.DrainQueue_VisiblePromoted: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3            -> The minimum observed iteration time is 46.4us which is very small. It's recommended to increase it to at least 100ms using more operations.
+  TileWorkCoordinatorBenchmarks.FastScrollStress_ThreeCycles: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3          -> The minimum observed iteration time is 191.4us which is very small. It's recommended to increase it to at least 100ms using more operations.
+  TileWorkCoordinatorBenchmarks.DrainQueue_PriorityDistanceOrdered: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3    -> The minimum observed iteration time is 2.467ms which is very small. It's recommended to increase it to at least 100ms using more operations.
+  TileWorkCoordinatorBenchmarks.FastScrollStress_PriorityCenterChange: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3 -> The minimum observed iteration time is 4.623ms which is very small. It's recommended to increase it to at least 100ms using more operations.
+  TileWorkCoordinatorBenchmarks.PublishInterestSet_EmptyQueue: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3         -> The minimum observed iteration time is 6.4us which is very small. It's recommended to increase it to at least 100ms using more operations.
+  TileWorkCoordinatorBenchmarks.PublishInterestSet_AllVisible: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3         -> The minimum observed iteration time is 53.6us which is very small. It's recommended to increase it to at least 100ms using more operations.
+  TileWorkCoordinatorBenchmarks.PublishInterestSet_NoneVisible: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3        -> The minimum observed iteration time is 69.9us which is very small. It's recommended to increase it to at least 100ms using more operations.
+  TileWorkCoordinatorBenchmarks.PublishInterestSet_MixedVisibility: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3    -> The minimum observed iteration time is 110.3us which is very small. It's recommended to increase it to at least 100ms using more operations.
+  TileWorkCoordinatorBenchmarks.DrainQueue_VisiblePromoted: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3            -> The minimum observed iteration time is 106.5us which is very small. It's recommended to increase it to at least 100ms using more operations.
+  TileWorkCoordinatorBenchmarks.FastScrollStress_ThreeCycles: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3          -> The minimum observed iteration time is 178.1us which is very small. It's recommended to increase it to at least 100ms using more operations.
+  TileWorkCoordinatorBenchmarks.DrainQueue_PriorityDistanceOrdered: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3    -> The minimum observed iteration time is 2.43ms which is very small. It's recommended to increase it to at least 100ms using more operations.
+  TileWorkCoordinatorBenchmarks.FastScrollStress_PriorityCenterChange: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3 -> The minimum observed iteration time is 5.004ms which is very small. It's recommended to increase it to at least 100ms using more operations.
+
+// * Hints *
+Outliers
+  TileWorkCoordinatorBenchmarks.PublishInterestSet_EmptyQueue: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3         -> 2 outliers were removed (10.30 us, 10.90 us)
+  TileWorkCoordinatorBenchmarks.PublishInterestSet_AllVisible: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3         -> 1 outlier  was  removed (70.90 us)
+  TileWorkCoordinatorBenchmarks.PublishInterestSet_MixedVisibility: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3    -> 1 outlier  was  removed (174.60 us)
+  TileWorkCoordinatorBenchmarks.DrainQueue_FifoFallback: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3               -> 1 outlier  was  removed (75.70 us)
+  TileWorkCoordinatorBenchmarks.FastScrollStress_ThreeCycles: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3          -> 1 outlier  was  removed (328.00 us)
+  TileWorkCoordinatorBenchmarks.DrainQueue_PriorityDistanceOrdered: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3    -> 2 outliers were removed (4.83 ms, 10.33 ms)
+  TileWorkCoordinatorBenchmarks.FastScrollStress_PriorityCenterChange: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3 -> 1 outlier  was  detected (4.62 ms)
+  TileWorkCoordinatorBenchmarks.PublishInterestSet_EmptyQueue: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3         -> 1 outlier  was  removed (16.00 us)
+  TileWorkCoordinatorBenchmarks.PublishInterestSet_AllVisible: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3         -> 2 outliers were removed (84.80 us, 259.70 us)
+  TileWorkCoordinatorBenchmarks.PublishInterestSet_MixedVisibility: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3    -> 1 outlier  was  removed (163.70 us)
+  TileWorkCoordinatorBenchmarks.DrainQueue_FifoFallback: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3               -> 1 outlier  was  removed, 2 outliers were detected (49.00 us, 112.40 us)
+  TileWorkCoordinatorBenchmarks.DrainQueue_PriorityDistanceOrdered: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3    -> 2 outliers were removed (6.31 ms, 10.22 ms)
+  TileWorkCoordinatorBenchmarks.FastScrollStress_PriorityCenterChange: InvocationCount=1, IterationCount=10, RunStrategy=Throughput, UnrollFactor=1, WarmupCount=3 -> 2 outliers were removed, 3 outliers were detected (5.00 ms, 6.34 ms, 6.35 ms)
+// * Config Issues *
+
+// * Warnings *
+Configuration
+  Summary -> The exporter CsvExporter is already present in configuration. There may be unexpected results.
+  Summary -> The exporter HtmlExporter is already present in configuration. There may be unexpected results.
+  Summary -> The exporter MarkdownExporter-github is already present in configuration. There may be unexpected results.
+
+// * Legends *
+  QueueDepth : Value of the 'QueueDepth' parameter
+  Mean       : Arithmetic mean of all measurements
+  Error      : Half of 99.9% confidence interval
+  StdDev     : Standard deviation of all measurements
+  Allocated  : Allocated memory per single operation (managed only, inclusive, 1KB = 1024B)
+  1 us       : 1 Microsecond (0.000001 sec)
+
+// * Diagnostic Output - MemoryDiagnoser *
+
+
+// ***** BenchmarkRunner: End *****
+Run time: 00:00:06 (6.38 sec), executed benchmarks: 18
+
+Global total time: 00:00:27 (27.42 sec), executed benchmarks: 18
+// * Artifacts cleanup *
+Artifacts cleanup is finished

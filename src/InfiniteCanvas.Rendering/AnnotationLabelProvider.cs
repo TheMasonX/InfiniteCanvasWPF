@@ -121,6 +121,8 @@ public sealed class SampleAnnotationVisualProvider : ICanvasItemVisualProvider
 
     public int MaxItems { get; private set; } = 512;
 
+    public int MaximumSeverity { get; private set; } = 3;
+
     public bool IsEnabled => ShowLabels || ShowBoxes;
 
     public long Revision { get; private set; }
@@ -139,6 +141,10 @@ public sealed class SampleAnnotationVisualProvider : ICanvasItemVisualProvider
 
     public double GetPriority(ICanvasItem item) => item is SampleAnnotation annotation
         ? _priorityProvider.GetPriority(annotation)
+        : 0;
+
+    public int GetSeverity(ICanvasItem item) => item is SampleAnnotation annotation
+        ? annotation.SeverityLevel
         : 0;
 
     public CanvasItemVisual GetVisual(ICanvasItem item)
@@ -170,6 +176,7 @@ public sealed class SampleAnnotationVisualProvider : ICanvasItemVisualProvider
     public void ApplyOptions(
         int labelProviderIndex,
         int maxItems,
+        int maximumSeverity,
         AnnotationBoxRenderMode fillMode,
         double outlineThickness,
         double labelSize,
@@ -178,6 +185,7 @@ public sealed class SampleAnnotationVisualProvider : ICanvasItemVisualProvider
     {
         _labelProviderIndex = labelProviderIndex;
         MaxItems = maxItems;
+        MaximumSeverity = maximumSeverity;
         FillMode = fillMode;
         OutlineThickness = outlineThickness;
         LabelSize = labelSize;

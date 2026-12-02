@@ -53,6 +53,10 @@ Commands: `dotnet build benchmarks/InfiniteCanvas.Benchmarks/InfiniteCanvas.Benc
 
 Outcome: `TileWorkCoordinatorBenchmarks.cs` retains seven benchmark methods covering PublishInterestSet (empty, full-visible, none-visible, mixed) and DrainQueueWithLivenessCheck (FIFO fallback, visible-promoted priority, and fast-scroll stress). The class uses three warmups and ten measured iterations. `scripts/Run-FastScrollBenchmarks.ps1` records the command output and machine metadata. Rendering diagnostics now classify resident fallback, useful current completions, and stale discarded completions. Focused rendering tests pass 18/18. The method count is seven; parameterized cases are not additional methods.
 
+Evidence update, 2026-08-10: `docs/benchmarks/runs/20260810-205505` contains 18 parameterized BenchmarkDotNet cases with three warmups and ten measured iterations. At queue depth 50, `FastScrollStress_ThreeCycles` averages 210.070 microseconds and 126.04 KiB, `DrainQueue_PriorityDistanceOrdered` averages 2,618.988 microseconds and 1.23 MiB, and `FastScrollStress_PriorityCenterChange` averages 5,788.238 microseconds and 2.35 MiB.
+
+BenchmarkDotNet reports short-iteration warnings because the operations remain below 100 milliseconds. Treat the archive as a same-machine repository baseline. It does not prove cross-machine performance or equivalent behavior after a coordinator simplification.
+
 ## Notes
 
 Coordinate stage counters with ICW-132 and benchmark structure with ICW-133. Do not claim a percentage improvement from the existing one-iteration benchmark artifacts.

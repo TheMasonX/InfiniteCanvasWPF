@@ -4,7 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              mc:Ignorable="d"
-             Background="#080B0D"
+             Background="#A4A8AB"
              ClipToBounds="True">
     <!-- Self-contained default brushes (ICW-316): the control resolves its own
          resources so a host app does not need to define BorderBrush,
@@ -15,7 +15,7 @@
         <SolidColorBrush x:Key="AccentBrush" Color="#35D0BA" />
     </UserControl.Resources>
     <Border x:Name="ViewportHost"
-            Background="#080B0D"
+            Background="{Binding Background, RelativeSource={RelativeSource AncestorType=UserControl}}"
             BorderBrush="{StaticResource BorderBrush}"
             BorderThickness="1"
             ClipToBounds="True"

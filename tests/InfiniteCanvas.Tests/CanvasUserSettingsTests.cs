@@ -173,6 +173,16 @@ public class CanvasUserSettingsTests
     }
 
     [Test]
+    public void MaximumLabelSeverity_UsesConfiguredDefaultAndBounds()
+    {
+        Assert.That(new CanvasUserSettings().MaximumLabelSeverity, Is.EqualTo(3));
+        Assert.That(CanvasUserSettings.ValidateMaximumLabelSeverity(0), Is.True);
+        Assert.That(CanvasUserSettings.ValidateMaximumLabelSeverity(3), Is.True);
+        Assert.That(CanvasUserSettings.ValidateMaximumLabelSeverity(-1), Is.False);
+        Assert.That(CanvasUserSettings.ValidateMaximumLabelSeverity(4), Is.False);
+    }
+
+    [Test]
     public void DefaultMinimumSparseTilePixelSize_AllowsBackgroundTilesAtAnyProjectedSize()
     {
         var settings = new CanvasUserSettings();

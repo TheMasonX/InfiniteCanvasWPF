@@ -3,7 +3,6 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
-using System.Windows.Shapes;
 using InfiniteCanvas.Core;
 using InfiniteCanvas.ViewModels;
 
@@ -18,6 +17,8 @@ public partial class CanvasControl : UserControl
     private const double _panScale = 0.1;
     private const double _panGain = 0.075;
 
+    private double _pendingWheelPan;
+    private long _lastWheelFrame;
     private Point? _lastPointerPosition;
     private bool _pointerMovedDuringDrag;
     private Point? _anchorPanOrigin;
@@ -25,24 +26,11 @@ public partial class CanvasControl : UserControl
     private ViewportScrollbarAxis? _scrollbarDragAxis;
     private double _scrollbarDragPointerOffset;
     private readonly DispatcherTimer _anchorPanTimer;
-    private readonly ICanvasSelectionOutlineAnimator _selectionOutlineAnimator = new MarchingDashCanvasSelectionOutlineAnimator();
-    private readonly Dictionary<string, CanvasAnnotationOverlayState> _annotationOverlayStates = new(StringComparer.Ordinal);
-    private readonly Stack<CanvasAnnotationOverlayState> _detachedAnnotationOverlayStates = [];
-    private readonly Dictionary<(byte Blue, byte Green, byte Red, byte Alpha), SolidColorBrush> _annotationOutlineBrushes = new();
-    private readonly Dictionary<(CanvasItemFillMode Mode, byte Blue, byte Green, byte Red, byte Alpha), Brush> _annotationFillBrushes = new();
-    private IReadOnlyList<ICanvasItem>? _lastAnnotationItems;
-    private SpatialBounds? _lastAnnotationViewport;
-    private string? _lastAnnotationSelectionId;
-    private long _lastAnnotationProviderRevision;
-    private int _annotationUpdateVersion;
-
-    private const int MaxDetachedAnnotationOverlayStates = 256;
 
     public CanvasControl()
     {
         InitializeComponent();
         ViewModel = new CanvasViewModel();
-        DataContext = ViewModel;
         _anchorPanTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), System.Windows.Threading.DispatcherPriority.Input, OnAnchorPanTick, Dispatcher)
         {
             IsEnabled = false
@@ -263,15 +251,30 @@ public partial class CanvasControl : UserControl
             return;
         }
 
+        var hadFrameShell = _frameShell is not null;
+        EnsureFrameShell();
+        try
+        {
+            // The callback is a preparation step. It must not mutate host
+            // visuals that the control cannot clean up after a failure.
+            FrameLayersPublishing?.Invoke(this, frame);
+        }
+        catch
+        {
+            ClearRegisteredItemVisuals();
+            if (!hadFrameShell)
+            {
+                DetachFrameShell();
+            }
+
+            throw;
+        }
+
         _lastPublishedRevision = frame.Revision;
         _lastPublishedIdentity = frame.Identity;
         ClearRegisteredItemVisuals();
-        EnsureFrameShell();
         _frameShell!.Width = frame.Width;
         _frameShell.Height = frame.Height;
-        // The host composes app-specific layers inside the same accepted
-        // frame boundary, before the raster and view-model state change.
-        FrameLayersPublishing?.Invoke(this, frame);
         UpdateAnnotationLayer(frame.Items, frame.Viewport, frame.Width, frame.Height);
         if (_frameImage is not null)
         {
@@ -325,311 +328,6 @@ public partial class CanvasControl : UserControl
         _annotationLayer = annotationLayer;
     }
 
-    private void UpdateAnnotationLayer(
-        IReadOnlyList<ICanvasItem> items,
-        SpatialBounds viewport,
-        int frameWidth,
-        int frameHeight)
-    {
-        if (_annotationLayer is null || ProviderSet?.AnnotationVisualProvider is not { } provider)
-        {
-            ClearAnnotationLayer();
-            return;
-        }
-
-        if (!provider.IsEnabled)
-        {
-            ClearAnnotationLayer();
-            _lastAnnotationProviderRevision = provider.Revision;
-            return;
-        }
-
-        var displayedItems = items
-            .Where(provider.CanProvide)
-            .OrderByDescending(provider.GetPriority)
-            .ThenBy(item => item.Id, StringComparer.Ordinal)
-            .Take(Math.Max(0, provider.MaxItems))
-            .ToArray();
-
-        if (AreEquivalentAnnotationItems(_lastAnnotationItems, displayedItems)
-            && _lastAnnotationViewport == viewport
-            && _lastAnnotationSelectionId == SelectedItem?.Id
-            && _lastAnnotationProviderRevision == provider.Revision)
-        {
-            foreach (var state in _annotationOverlayStates.Values)
-            {
-                RegisterItemVisual(state.Element, state.TooltipContent);
-            }
-
-            return;
-        }
-
-        var updateVersion = unchecked(++_annotationUpdateVersion);
-        foreach (var item in displayedItems)
-        {
-            var visual = provider.GetVisual(item);
-            var topLeft = Project(item.Bounds.X, item.Bounds.Y, viewport, frameWidth, frameHeight);
-            var width = item.Bounds.Width / viewport.Width * frameWidth;
-            var height = item.Bounds.Height / viewport.Height * frameHeight;
-            if (width <= 0 || height <= 0)
-            {
-                continue;
-            }
-
-            if (!_annotationOverlayStates.TryGetValue(item.Id, out var state))
-            {
-                if (_detachedAnnotationOverlayStates.TryPop(out state))
-                {
-                    state.Rebind(item);
-                }
-                else
-                {
-                    state = CreateAnnotationOverlayState(item);
-                }
-
-                _annotationOverlayStates.Add(item.Id, state);
-            }
-
-            var color = (visual.Blue, visual.Green, visual.Red, visual.Alpha);
-            state.LastSeenVersion = updateVersion;
-            state.Item = item;
-            state.Element.Tag = item;
-            state.Element.Width = width;
-            state.Element.Height = height;
-            state.Outline.Stroke = GetOutlineBrush(color);
-            state.Outline.Fill = GetFillBrush(visual.FillMode, color);
-            state.Outline.StrokeThickness = visual.OutlineThickness;
-            state.TooltipContent = visual.Tooltip;
-
-            if (state.Element.Parent != _annotationLayer)
-            {
-                _annotationLayer.Children.Add(state.Element);
-            }
-
-            RegisterItemVisual(state.Element, state.TooltipContent);
-            Canvas.SetLeft(state.Element, topLeft.X);
-            Canvas.SetTop(state.Element, topLeft.Y);
-            UpdateAnnotationLabel(state, visual.Label, topLeft, visual.LabelSize);
-
-            if (item.Id == SelectedItem?.Id)
-            {
-                if (!state.IsSelected)
-                {
-                    _selectionOutlineAnimator.Apply(state.Outline);
-                    state.IsSelected = true;
-                }
-            }
-            else if (state.IsSelected)
-            {
-                _selectionOutlineAnimator.Clear(state.Outline);
-                state.IsSelected = false;
-            }
-        }
-
-        foreach (var pair in _annotationOverlayStates.ToArray())
-        {
-            if (pair.Value.LastSeenVersion == updateVersion)
-            {
-                continue;
-            }
-
-            UnregisterItemVisual(pair.Value.Element);
-            if (pair.Value.IsSelected)
-            {
-                _selectionOutlineAnimator.Clear(pair.Value.Outline);
-            }
-
-            if (pair.Value.Element.Parent == _annotationLayer)
-            {
-                _annotationLayer.Children.Remove(pair.Value.Element);
-            }
-
-            if (pair.Value.LabelPanel?.Parent == _annotationLayer)
-            {
-                _annotationLayer.Children.Remove(pair.Value.LabelPanel);
-            }
-
-            pair.Value.PrepareForPool();
-            if (_detachedAnnotationOverlayStates.Count < MaxDetachedAnnotationOverlayStates)
-            {
-                _detachedAnnotationOverlayStates.Push(pair.Value);
-            }
-
-            _annotationOverlayStates.Remove(pair.Key);
-        }
-
-        _lastAnnotationItems = displayedItems;
-        _lastAnnotationViewport = viewport;
-        _lastAnnotationSelectionId = SelectedItem?.Id;
-        _lastAnnotationProviderRevision = provider.Revision;
-    }
-
-    private void ClearAnnotationLayer()
-    {
-        _lastAnnotationItems = null;
-        _lastAnnotationViewport = null;
-        _lastAnnotationSelectionId = null;
-        _lastAnnotationProviderRevision = 0;
-        if (_annotationLayer is null)
-        {
-            return;
-        }
-
-        foreach (var state in _annotationOverlayStates.Values)
-        {
-            UnregisterItemVisual(state.Element);
-            if (state.IsSelected)
-            {
-                _selectionOutlineAnimator.Clear(state.Outline);
-            }
-
-            state.PrepareForPool();
-            if (_detachedAnnotationOverlayStates.Count < MaxDetachedAnnotationOverlayStates)
-            {
-                _detachedAnnotationOverlayStates.Push(state);
-            }
-        }
-
-        _annotationOverlayStates.Clear();
-        _annotationLayer.Children.Clear();
-    }
-
-    private static bool AreEquivalentAnnotationItems(
-        IReadOnlyList<ICanvasItem>? previous,
-        IReadOnlyList<ICanvasItem> current)
-    {
-        if (ReferenceEquals(previous, current))
-        {
-            return true;
-        }
-
-        if (previous is null || previous.Count != current.Count)
-        {
-            return false;
-        }
-
-        for (var i = 0; i < current.Count; i++)
-        {
-            if (!ReferenceEquals(previous[i], current[i]))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static ScreenPoint Project(double worldX, double worldY, SpatialBounds viewport, int width, int height) =>
-        new((worldX - viewport.X) / viewport.Width * width, (worldY - viewport.Y) / viewport.Height * height);
-
-    private CanvasAnnotationOverlayState CreateAnnotationOverlayState(ICanvasItem item)
-    {
-        var outline = new Rectangle
-        {
-            SnapsToDevicePixels = true,
-            StrokeDashCap = PenLineCap.Round,
-            StrokeLineJoin = PenLineJoin.Round
-        };
-        return new CanvasAnnotationOverlayState(new Border
-        {
-            Background = Brushes.Transparent,
-            Child = outline,
-            Tag = item
-        }, outline, item);
-    }
-
-    private void UpdateAnnotationLabel(CanvasAnnotationOverlayState state, string label, ScreenPoint topLeft, double labelSize)
-    {
-        if (_annotationLayer is not { } annotationLayer)
-        {
-            return;
-        }
-
-        if (string.IsNullOrEmpty(label))
-        {
-            if (state.LabelPanel?.Parent == annotationLayer)
-            {
-                annotationLayer.Children.Remove(state.LabelPanel);
-            }
-
-            return;
-        }
-
-        if (state.LabelPanel is null || state.LabelText is null)
-        {
-            state.LabelText = new TextBlock
-            {
-                Foreground = Brushes.White,
-                FontFamily = new FontFamily("Consolas"),
-                FontWeight = FontWeights.SemiBold,
-                TextAlignment = TextAlignment.Left
-            };
-            state.LabelPanel = new Border
-            {
-                Background = CreateFrozenBrush(Color.FromArgb(180, 16, 22, 28)),
-                BorderThickness = new Thickness(0),
-                Padding = new Thickness(4, 1, 4, 1),
-                Effect = new System.Windows.Media.Effects.DropShadowEffect
-                {
-                    Color = Colors.Black,
-                    BlurRadius = 4,
-                    Direction = 270,
-                    ShadowDepth = 1,
-                    Opacity = 0.65
-                },
-                Child = state.LabelText
-            };
-        }
-
-        state.LabelText.Text = label;
-        state.LabelText.FontSize = labelSize;
-        if (state.LabelPanel is { } labelPanel && labelPanel.Parent != annotationLayer)
-        {
-            annotationLayer.Children.Add(labelPanel);
-        }
-
-        Canvas.SetLeft(state.LabelPanel, topLeft.X);
-        Canvas.SetTop(state.LabelPanel, topLeft.Y - 22);
-    }
-
-    private SolidColorBrush GetOutlineBrush((byte Blue, byte Green, byte Red, byte Alpha) color)
-    {
-        if (_annotationOutlineBrushes.TryGetValue(color, out var brush))
-        {
-            return brush;
-        }
-
-        brush = CreateFrozenBrush(Color.FromArgb(color.Alpha, color.Red, color.Green, color.Blue));
-        _annotationOutlineBrushes.Add(color, brush);
-        return brush;
-    }
-
-    private Brush GetFillBrush(CanvasItemFillMode mode, (byte Blue, byte Green, byte Red, byte Alpha) color)
-    {
-        if (mode == CanvasItemFillMode.Outline)
-        {
-            return Brushes.Transparent;
-        }
-
-        var key = (mode, color.Blue, color.Green, color.Red, color.Alpha);
-        if (_annotationFillBrushes.TryGetValue(key, out var brush))
-        {
-            return brush;
-        }
-
-        var alpha = mode == CanvasItemFillMode.Fill ? (byte)220 : (byte)64;
-        brush = CreateFrozenBrush(Color.FromArgb(alpha, color.Red, color.Green, color.Blue));
-        _annotationFillBrushes.Add(key, brush);
-        return brush;
-    }
-
-    private static SolidColorBrush CreateFrozenBrush(Color color)
-    {
-        var brush = new SolidColorBrush(color);
-        brush.Freeze();
-        return brush;
-    }
-
     /// <summary>Detaches the frame shell, for example on host shutdown.</summary>
     public void DetachFrameShell()
     {
@@ -645,12 +343,14 @@ public partial class CanvasControl : UserControl
 
     public void ResetCamera()
     {
+        StopWheelPan();
         ViewModel.ResetCamera();
         ApplyViewportState();
     }
 
     public void SetSceneBounds(SpatialBounds bounds)
     {
+        StopWheelPan();
         ViewModel.SetSceneBounds(bounds);
         ApplyViewportState();
     }
@@ -668,6 +368,7 @@ public partial class CanvasControl : UserControl
     /// </summary>
     private void OnControlUnloaded(object? sender, RoutedEventArgs e)
     {
+        StopWheelPan();
         StopAnchorPan();
         _lastPointerPosition = null;
         _scrollbarDragAxis = null;
@@ -675,6 +376,7 @@ public partial class CanvasControl : UserControl
 
     private void OnViewportMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        StopWheelPan();
         if (_anchorPanOrigin is not null)
         {
             return;
@@ -758,6 +460,7 @@ public partial class CanvasControl : UserControl
 
     private void OnViewportMouseRightButtonDown(object sender, MouseButtonEventArgs e)
     {
+        StopWheelPan();
         _anchorPanOrigin = e.GetPosition(ViewportHost);
         _anchorPanPointer = _anchorPanOrigin.Value;
         _lastPointerPosition = null;
@@ -830,6 +533,7 @@ public partial class CanvasControl : UserControl
 
     private void OnScrollbarTrackMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        StopWheelPan();
         if (sender is not Border track || e.OriginalSource is Border { Name: "HorizontalScrollbarThumb" or "VerticalScrollbarThumb" })
         {
             return;
@@ -848,16 +552,15 @@ public partial class CanvasControl : UserControl
 
     private void OnScrollbarThumbMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        StopWheelPan();
         if (sender is not Border thumb)
         {
             return;
         }
 
         _scrollbarDragAxis = thumb == HorizontalScrollbarThumb ? ViewportScrollbarAxis.Horizontal : ViewportScrollbarAxis.Vertical;
-        var track = _scrollbarDragAxis == ViewportScrollbarAxis.Horizontal ? HorizontalScrollbarTrack : VerticalScrollbarTrack;
-        var pointer = e.GetPosition(track);
-        var thumbPosition = _scrollbarDragAxis == ViewportScrollbarAxis.Horizontal ? Canvas.GetLeft(thumb) : Canvas.GetTop(thumb);
-        _scrollbarDragPointerOffset = (_scrollbarDragAxis == ViewportScrollbarAxis.Horizontal ? pointer.X : pointer.Y) - thumbPosition;
+        var pointer = e.GetPosition(thumb);
+        _scrollbarDragPointerOffset = _scrollbarDragAxis == ViewportScrollbarAxis.Horizontal ? pointer.X : pointer.Y;
         thumb.CaptureMouse();
         e.Handled = true;
     }
@@ -959,13 +662,24 @@ public partial class CanvasControl : UserControl
     private void OnViewportMouseWheel(object sender, MouseWheelEventArgs e)
     {
         var origin = e.GetPosition(ViewportHost);
-        var requestedScaleDelta = e.Delta > 0 ? _mouseWheelZoomDelta : 1 / _mouseWheelZoomDelta;
+        var width = Math.Max(1, Math.Ceiling(ViewportHost.ActualWidth));
+        var height = Math.Max(1, Math.Ceiling(ViewportHost.ActualHeight));
 
-        var width = Math.Max(1, ViewportHost.ActualWidth);
-        var height = Math.Max(1, ViewportHost.ActualHeight);
-
-        if (ViewModel.HasScene)
+        if (ViewModel.HasScene && Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
         {
+            var lines = SystemParameters.WheelScrollLines;
+            var distance = lines < 0 ? height : lines * 16.0;
+            _pendingWheelPan += e.Delta / 120.0 * distance;
+            if (_lastWheelFrame == 0 && _pendingWheelPan != 0)
+            {
+                _lastWheelFrame = System.Diagnostics.Stopwatch.GetTimestamp();
+                CompositionTarget.Rendering += OnWheelPanFrame;
+            }
+        }
+        else if (ViewModel.HasScene)
+        {
+            StopWheelPan();
+            var requestedScaleDelta = Math.Pow(_mouseWheelZoomDelta, e.Delta / 120.0);
             var (minimumScaleX, minimumScaleY) = ViewModel.ComputeMinimumZoom(width, height);
             var zoomDeltas = ViewportZoomPolicy.ComputeWheelDeltas(
                 ViewModel.Camera.ScaleX,
@@ -986,6 +700,37 @@ public partial class CanvasControl : UserControl
         // Let the host observe the wheel position (for the pixelometer).
         PointerWheel?.Invoke(this, e);
         e.Handled = true;
+    }
+
+    private void OnWheelPanFrame(object? sender, EventArgs e)
+    {
+        var now = System.Diagnostics.Stopwatch.GetTimestamp();
+        var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(_lastWheelFrame, now);
+        _lastWheelFrame = now;
+        var delta = Math.Abs(_pendingWheelPan) < 0.5
+            ? _pendingWheelPan
+            : _pendingWheelPan * (1 - Math.Exp(-elapsed.TotalSeconds / 0.045));
+        _pendingWheelPan -= delta;
+        var previous = ViewModel.Camera.Capture().OffsetY;
+        ViewModel.Pan(0, delta, ViewportHost.ActualWidth, ViewportHost.ActualHeight);
+        var moved = ViewModel.Camera.Capture().OffsetY != previous;
+        if (moved)
+        {
+            UpdateViewportScrollbars();
+            ViewportChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        if (_pendingWheelPan == 0 || !moved)
+        {
+            StopWheelPan();
+        }
+    }
+
+    private void StopWheelPan()
+    {
+        CompositionTarget.Rendering -= OnWheelPanFrame;
+        _lastWheelFrame = 0;
+        _pendingWheelPan = 0;
     }
 
     private void OnViewportSizeChanged(object sender, SizeChangedEventArgs e)
@@ -1015,60 +760,4 @@ internal sealed class CanvasOverlayHost
     public Canvas? TileGridLayer { get; }
 
     public Canvas? AnnotationLayer { get; }
-}
-
-internal sealed class CanvasAnnotationOverlayState(Border element, Rectangle outline, ICanvasItem item)
-{
-    public Border Element { get; } = element;
-
-    public Rectangle Outline { get; } = outline;
-
-    public ICanvasItem Item { get; set; } = item;
-
-    public string? TooltipContent { get; set; }
-
-    public Border? LabelPanel { get; set; }
-
-    public TextBlock? LabelText { get; set; }
-
-    public int LastSeenVersion { get; set; }
-
-    public bool IsSelected { get; set; }
-
-    public void Rebind(ICanvasItem item)
-    {
-        Item = item;
-        Element.Tag = item;
-        Element.Width = 0;
-        Element.Height = 0;
-        Outline.Stroke = null;
-        Outline.Fill = null;
-        Outline.StrokeThickness = 0;
-        LastSeenVersion = 0;
-        IsSelected = false;
-    }
-
-    public void PrepareForPool()
-    {
-        Item = null!;
-        TooltipContent = null;
-        Element.Tag = null;
-        Element.Width = 0;
-        Element.Height = 0;
-        Outline.Stroke = null;
-        Outline.Fill = null;
-        Outline.StrokeThickness = 0;
-        LastSeenVersion = 0;
-        IsSelected = false;
-        if (LabelText is not null)
-        {
-            LabelText.Text = string.Empty;
-        }
-
-        if (LabelPanel is not null)
-        {
-            Canvas.SetLeft(LabelPanel, 0);
-            Canvas.SetTop(LabelPanel, 0);
-        }
-    }
 }

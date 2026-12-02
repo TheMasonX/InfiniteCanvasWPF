@@ -37,14 +37,7 @@ public static class SampleImageGenerator
         public static NoiseSettings Default => new NoiseSettings(scale: 1, octaves: 5, lacunarity: 2.5, gain: 0.6, amplitude: 1.0);
     }
 
-    public static readonly string[] Classifications = ["Scratch", "Inclusion", "Stain", "Edge defect"];
-    public static readonly IReadOnlyDictionary<string, Bgra32Color> ClassificationColors = new Dictionary<string, Bgra32Color>
-    {
-        ["Scratch"] = new(60, 90, 245, 255),
-        ["Inclusion"] = new(70, 205, 255, 255),
-        ["Stain"] = new(120, 220, 120, 255),
-        ["Edge defect"] = new(90, 160, 255, 255)
-    };
+    public static IReadOnlyList<DefectClassDefinition> DefectClasses => DefectClassCatalog.Definitions;
         public sealed record DefectTemplate(
         int Width,
         int Height,
@@ -677,10 +670,10 @@ public static class SampleImageGenerator
     {
         return classification switch
         {
-            "Scratch" => (2.0, 4.4),
-            "Inclusion" => (0.7, 1.6),
-            "Stain" => (0.6, 1.8),
-            "Edge defect" => (1.6, 3.2),
+            "Scratches" => (2.0, 4.4),
+            "Inclusions" => (0.7, 1.6),
+            "Stains / Patches" => (0.6, 1.8),
+            "Cracks" => (1.6, 3.2),
             _ => (0.8, 2.0)
         };
     }

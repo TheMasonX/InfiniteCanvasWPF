@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
 using InfiniteCanvas.Controls;
 using InfiniteCanvas.Core;
 
@@ -97,6 +98,97 @@ public sealed class CanvasControlConsumerHostTests
     }
 
     [Test]
+    public void ConsumerHost_SelectedOutlineUsesProjectedBoundsAndMaximumZIndex()
+    {
+        var selected = new HostItem("selected", new SpatialBounds(10, 20, 30, 40));
+        var control = CreateAnnotationControl(selected);
+        var frame = CreateFrame([selected], 1);
+
+        control.PublishFrame(frame);
+        control.SelectAtViewportPoint(new Point(20, 30));
+        control.PublishFrame(frame);
+
+        var selectedVisual = FindAnnotationVisual(control, selected);
+        var outline = (Rectangle)selectedVisual.Child!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(selectedVisual.Width, Is.EqualTo(19.2).Within(0.001));
+            Assert.That(selectedVisual.Height, Is.EqualTo(19.2).Within(0.001));
+            Assert.That(outline.Width, Is.EqualTo(selectedVisual.Width));
+            Assert.That(outline.Height, Is.EqualTo(selectedVisual.Height));
+            Assert.That(Canvas.GetZIndex(selectedVisual), Is.EqualTo(int.MaxValue));
+            Assert.That(outline.StrokeDashArray, Is.EqualTo(new DoubleCollection { 4, 3 }));
+            Assert.That(outline.HasAnimatedProperties, Is.True);
+        });
+    }
+
+    [Test]
+    public void ConsumerHost_SelectedVisualIsRetainedAcrossEquivalentFramesAndNearbyReordering()
+    {
+        var selected = new HostItem("selected", new SpatialBounds(10, 20, 30, 40));
+        var nearby = new HostItem("nearby", new SpatialBounds(50, 20, 30, 40));
+        var control = CreateAnnotationControl(selected);
+        var initialFrame = CreateFrame([selected, nearby], 1);
+
+        control.PublishFrame(initialFrame);
+        control.SelectAtViewportPoint(new Point(20, 30));
+        control.PublishFrame(initialFrame);
+        var selectedVisual = FindAnnotationVisual(control, selected);
+
+        control.PublishFrame(CreateFrame([nearby, selected], 2));
+        var annotationLayer = control.GetOverlayHost().AnnotationLayer!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(FindAnnotationVisual(control, selected), Is.SameAs(selectedVisual));
+            Assert.That(Canvas.GetZIndex(selectedVisual), Is.EqualTo(int.MaxValue));
+            Assert.That(((Rectangle)selectedVisual.Child!).HasAnimatedProperties, Is.True);
+            Assert.That(annotationLayer.Children.IndexOf(selectedVisual),
+                Is.GreaterThan(annotationLayer.Children.IndexOf(FindAnnotationVisual(control, nearby))));
+        });
+    }
+
+    [Test]
+    public void ConsumerHost_DeselectionAndRemovalClearSelectionAnimation()
+    {
+        var selected = new HostItem("selected", new SpatialBounds(10, 20, 30, 40));
+        var nearby = new HostItem("nearby", new SpatialBounds(50, 20, 30, 40));
+        var control = CreateAnnotationControl(selected);
+        var frame = CreateFrame([selected, nearby], 1);
+
+        control.PublishFrame(frame);
+        control.SelectAtViewportPoint(new Point(20, 30));
+        control.PublishFrame(frame);
+        var selectedVisual = FindAnnotationVisual(control, selected);
+        var outline = (Rectangle)selectedVisual.Child!;
+
+        control.SelectAtViewportPoint(new Point(90, 90));
+        control.PublishFrame(frame);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Canvas.GetZIndex(selectedVisual), Is.EqualTo(0));
+            Assert.That(outline.HasAnimatedProperties, Is.False);
+            Assert.That(outline.StrokeDashArray, Is.Null);
+        });
+
+        control.SelectAtViewportPoint(new Point(20, 30));
+        control.PublishFrame(frame);
+        Assert.That(outline.HasAnimatedProperties, Is.True);
+
+        control.PublishFrame(CreateFrame([nearby], 2));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(control.GetOverlayHost().AnnotationLayer!.Children.OfType<Border>(),
+                Has.None.Matches<Border>(element => element.Tag is HostItem item && item.Id == selected.Id));
+            Assert.That(outline.HasAnimatedProperties, Is.False);
+            Assert.That(outline.StrokeDashArray, Is.Null);
+        });
+    }
+
+    [Test]
     public void ConsumerHost_StaleFrameRevision_IsDiscarded()
     {
         // ICW-329: the canvas discards a frame whose revision is older than
@@ -140,6 +232,35 @@ public sealed class CanvasControlConsumerHostTests
             Assert.That(control.ViewModel.VisibleItems, Has.Count.EqualTo(1));
             Assert.That(control.ViewModel.VisibleItems[0].Id, Is.EqualTo("a"),
                 "The stale frame must not overwrite the newer frame state.");
+        });
+    }
+
+    [Test]
+    public void ConsumerHost_LayerPreparationFailurePreservesAcceptedFrameAndCleansRegistrations()
+    {
+        var control = new CanvasControl
+        {
+            SceneSource = new HostSceneSource()
+        };
+        var acceptedFrame = CreateFrame(new HostItem("accepted", new SpatialBounds(0, 0, 10, 10)), 1);
+        control.PublishFrame(acceptedFrame);
+        var temporaryVisual = new Border();
+        var failedFrame = CreateFrame(new HostItem("failed", new SpatialBounds(20, 20, 10, 10)), 2);
+        control.FrameLayersPublishing += (_, _) =>
+        {
+            control.RegisterItemVisual(temporaryVisual, "temporary");
+            throw new InvalidOperationException("layer preparation failed");
+        };
+
+        Assert.Throws<InvalidOperationException>(() => control.PublishFrame(failedFrame));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(control.ViewModel.VisibleItems.Single().Id, Is.EqualTo("accepted"));
+            Assert.That(control.ViewModel.VisibleItemCount, Is.EqualTo(1));
+            Assert.That(temporaryVisual.ToolTip, Is.Null);
+            Assert.That(control.GetOverlayHost().AnnotationLayer!.Children.OfType<Border>(),
+                Has.None.SameAs(temporaryVisual));
         });
     }
 
@@ -229,6 +350,57 @@ public sealed class CanvasControlConsumerHostTests
         control.PublishFrame(replacementFrame);
 
         Assert.That(control.ViewModel.VisibleItems[0].Id, Is.EqualTo("new"));
+    }
+
+    [Test]
+    public void ConsumerHost_FirstViewportMatrix_CoversNavigationInspectionAndLayers()
+    {
+        var control = new CanvasControl
+        {
+            SceneSource = new SelectableHostSceneSource(),
+            ProviderSet = new NeutralProviderSet()
+        };
+
+        control.SetSceneBounds(new SpatialBounds(0, 0, 100, 100));
+        control.SetViewportSize(100, 100);
+        control.RasterVisible = false;
+
+        var frame = new CanvasFrame(
+            CreateFrozenRaster(64, 48),
+            [new HostItem("inspection", new SpatialBounds(10, 10, 30, 30))],
+            new SpatialBounds(0, 0, 100, 100),
+            visibleItemCount: 1,
+            totalItemCount: 1,
+            width: 64,
+            height: 48,
+            revision: 1,
+            layerPlan: new CanvasLayerPlan(
+            [
+                new(CanvasLayerKind.Raster, false, 1),
+                new(CanvasLayerKind.BackgroundMaterial, true, 1),
+                new(CanvasLayerKind.DefectImagery, true, 1),
+                new(CanvasLayerKind.TileGrid, true, 1),
+                new(CanvasLayerKind.Annotations, true, 1),
+                new(CanvasLayerKind.Labels, true, 1),
+                new(CanvasLayerKind.Selection, true, 1),
+                new(CanvasLayerKind.Pixelometer, true, 1)
+            ]));
+
+        control.PublishFrame(frame);
+        control.SelectAtViewportPoint(new Point(25, 25));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(control.ViewModel.HasScene, Is.True);
+            Assert.That(control.ViewModel.SceneBounds, Is.EqualTo(new SpatialBounds(0, 0, 100, 100)));
+            Assert.That(control.ViewModel.Viewport.Width, Is.GreaterThan(0));
+            Assert.That(control.ViewModel.Viewport.Height, Is.GreaterThan(0));
+            Assert.That(control.RasterVisible, Is.False);
+            Assert.That(frame.LayerPlan.Layers.Select(layer => layer.Kind),
+                Is.EqualTo(Enum.GetValues<CanvasLayerKind>()));
+            Assert.That(frame.LayerPlan.IsVisible(CanvasLayerKind.Raster), Is.False);
+            Assert.That(control.SelectedItem?.Id, Is.EqualTo("selected"));
+        });
     }
 
     [Test]
@@ -446,12 +618,34 @@ public sealed class CanvasControlConsumerHostTests
         return bitmap;
     }
 
-    private static CanvasFrame CreateFrame(ICanvasItem item, int revision, CanvasFrameIdentity? identity = null) => new(
+    private static CanvasControl CreateAnnotationControl(ICanvasItem selectedItem)
+    {
+        var control = new CanvasControl
+        {
+            SceneSource = new SelectableHostSceneSource(selectedItem),
+            ProviderSet = new NeutralProviderSet()
+        };
+        control.SetSceneBounds(new SpatialBounds(0, 0, 100, 100));
+        control.SetViewportSize(100, 100);
+        return control;
+    }
+
+    private static Border FindAnnotationVisual(CanvasControl control, ICanvasItem item) =>
+        control.GetOverlayHost().AnnotationLayer!.Children.OfType<Border>()
+            .Single(element => ReferenceEquals(element.Tag, item));
+
+    private static CanvasFrame CreateFrame(ICanvasItem item, int revision, CanvasFrameIdentity? identity = null) =>
+        CreateFrame([item], revision, identity);
+
+    private static CanvasFrame CreateFrame(
+        IReadOnlyList<ICanvasItem> items,
+        int revision,
+        CanvasFrameIdentity? identity = null) => new(
         CreateFrozenRaster(64, 48),
-        [item],
+        items,
         new SpatialBounds(0, 0, 100, 100),
-        visibleItemCount: 1,
-        totalItemCount: 1,
+        visibleItemCount: items.Count,
+        totalItemCount: items.Count,
         width: 64,
         height: 48,
         revision: revision,
@@ -541,7 +735,17 @@ public sealed class CanvasControlConsumerHostTests
 
     private sealed class SelectableHostSceneSource : ICanvasSceneSource
     {
-        private readonly HostItem _item = new("selected", new SpatialBounds(10, 10, 30, 30));
+        private readonly ICanvasItem _item;
+
+        public SelectableHostSceneSource()
+            : this(new HostItem("selected", new SpatialBounds(10, 10, 30, 30)))
+        {
+        }
+
+        public SelectableHostSceneSource(ICanvasItem item)
+        {
+            _item = item;
+        }
 
         public SpatialBounds SceneBounds { get; } = new(0, 0, 100, 100);
 

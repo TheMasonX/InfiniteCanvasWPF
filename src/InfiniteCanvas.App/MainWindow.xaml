@@ -130,6 +130,9 @@
                         <Slider x:Name="LabelLimitSlider" Minimum="1" Maximum="4096" Value="512" TickFrequency="128"
                             ValueChanged="OnAnnotationLabelLimitChanged" />
 
+                        <appcontrols:SliderTextBox x:Name="MaximumLabelSeveritySliderTextBox" Label="Maximum label severity" Minimum="0" Maximum="3" Value="3" TickFrequency="1"
+                            NumericType="Integer" ValueChanged="OnMaximumLabelSeverityChanged" />
+
                         <TextBlock Text="Label content" Margin="0,10,0,4" FontSize="12"
                                Foreground="{StaticResource SecondaryTextBrush}" />
                         <ComboBox x:Name="LabelDisplayComboBox" SelectedIndex="0"
@@ -148,16 +151,17 @@
                         <CheckBox x:Name="ShowBoxesCheckBox" Content="Show boxes" IsChecked="True"
                                   Margin="0,8,0,0" Checked="OnShowBoxesChanged" Unchecked="OnShowBoxesChanged" />
 
-                        <CheckBox x:Name="ShowTileGridCheckBox" Content="Show tile grid" IsChecked="True"
+                        <CheckBox x:Name="ShowTileGridCheckBox" Content="Show tile grid" IsChecked="False"
                                   Margin="0,8,0,0" Checked="OnShowTileGridChanged" Unchecked="OnShowTileGridChanged" />
 
-                        <CheckBox x:Name="ShowImageTilesCheckBox" Content="Show image tiles" IsChecked="True"
+                        <CheckBox x:Name="ShowImageTilesCheckBox" Content="Image Tiles" IsChecked="True"
                                   Margin="0,8,0,0" Checked="OnShowImageTilesChanged" Unchecked="OnShowImageTilesChanged" />
 
                         <CheckBox x:Name="ShowSparseImageTilesCheckBox" Content="Show sparse image tiles" IsChecked="True"
-                                  Margin="0,8,0,0" Checked="OnShowSparseImageTilesChanged" Unchecked="OnShowSparseImageTilesChanged" />
+                                  Margin="0,8,0,0" Visibility="Collapsed"
+                                  Checked="OnShowSparseImageTilesChanged" Unchecked="OnShowSparseImageTilesChanged" />
 
-                        <CheckBox x:Name="ShowBackgroundImagesCheckBox" Content="Show background images" IsChecked="True"
+                        <CheckBox x:Name="ShowBackgroundImagesCheckBox" Content="Background Image" IsChecked="True"
                                   Margin="0,8,0,0" Checked="OnShowBackgroundImagesChanged" Unchecked="OnShowBackgroundImagesChanged" />
 
                         <appcontrols:TileBackgroundSettingsView Margin="0,12,0,0"

@@ -32,6 +32,44 @@ public class BackgroundTileMaterializerTests
     }
 
     [Test]
+    public void EquivalentSampleTileRequestsUseCanonicalSourceAndOneAdmission()
+    {
+        var source = new CountingSource();
+        using var coordinator = new TileWorkCoordinator();
+        using var materializer = new BackgroundTileMaterializer(source, coordinator, maxBytes: 64);
+        var tile = new SampleImageTile(
+            "tile",
+            new SpatialBounds(0, 0, 8, 4),
+            8,
+            4,
+            () => new byte[32],
+            []);
+        var tileRequest = tile.CreateBackgroundTileRequest(mipLevel: 1);
+        var directRequest = new BackgroundTileRequest(
+            new BackgroundTileDescriptor(
+                SampleImageTile.SourceId,
+                tile.Id,
+                tile.CurrentGenerationEpoch,
+                tile.Bounds,
+                tile.PixelWidth,
+                tile.PixelHeight,
+                tile.PlaceholderValue),
+            mipLevel: 1);
+
+        Assert.That(tileRequest.CacheKey, Is.EqualTo(directRequest.CacheKey));
+        Assert.That(materializer.Request(tileRequest, new object(), CancellationToken.None), Is.True);
+        Assert.That(materializer.Request(directRequest, new object(), CancellationToken.None), Is.True);
+        Assert.That(SpinWait.SpinUntil(() => materializer.ResidentCount == 1, TimeSpan.FromSeconds(2)), Is.True);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(source.RequestCount, Is.EqualTo(1));
+            Assert.That(materializer.GetDiagnosticsSnapshot().InFlightCount, Is.Zero);
+            Assert.That(materializer.ResidentCount, Is.EqualTo(1));
+        }
+    }
+
+    [Test]
     public void AdvanceScene_DiscardsCompletionFromPreviousScene()
     {
         var source = new BlockingSource();
@@ -50,6 +88,126 @@ public class BackgroundTileMaterializerTests
         Assert.That(SpinWait.SpinUntil(
             () => materializer.GetDiagnosticsSnapshot().CancellationCount == 1,
             TimeSpan.FromSeconds(2)), Is.True);
+    }
+
+    [Test]
+    public void AdvanceScene_SameKeyReRequestUsesReplacementAttempt()
+    {
+        var source = new CancelAndReRequestSource();
+        using var coordinator = new TileWorkCoordinator();
+        using var materializer = new BackgroundTileMaterializer(source, coordinator, maxBytes: 64);
+        var request = CreateRequest("source", "tile", 1, mipLevel: 0);
+
+        Assert.That(materializer.Request(request, new object(), CancellationToken.None), Is.True);
+        Assert.That(source.FirstStarted.Wait(TimeSpan.FromSeconds(2)), Is.True);
+
+        materializer.AdvanceScene();
+        Assert.That(materializer.Request(request, new object(), CancellationToken.None), Is.True);
+        Assert.That(source.SecondStarted.Wait(TimeSpan.FromSeconds(2)), Is.True);
+
+        source.ReleaseFirst.Set();
+        Assert.That(source.FirstStopped.Wait(TimeSpan.FromSeconds(2)), Is.True);
+        source.ReleaseSecond.Set();
+
+        Assert.That(SpinWait.SpinUntil(
+            () => materializer.TryGetResident(request, out _),
+            TimeSpan.FromSeconds(2)), Is.True);
+        Assert.That(materializer.UsedBytes, Is.EqualTo(32));
+        Assert.That(materializer.GetDiagnosticsSnapshot().InFlightCount, Is.Zero);
+    }
+
+    [Test]
+    public void AdvanceScene_ResetCompletionOldBeforeReplacementKeepsReplacementResident()
+    {
+        AssertResetCompletionOrder(replacementCompletesFirst: false);
+    }
+
+    [Test]
+    public void AdvanceScene_ResetCompletionReplacementBeforeOldKeepsReplacementResident()
+    {
+        AssertResetCompletionOrder(replacementCompletesFirst: true);
+    }
+
+    [Test]
+    public void CanceledSuccess_DoesNotInstallResidentPayload()
+    {
+        var source = new CanceledSuccessSource();
+        using var coordinator = new TileWorkCoordinator();
+        using var materializer = new BackgroundTileMaterializer(source, coordinator, maxBytes: 64);
+        var request = CreateRequest("source", "tile", 1, mipLevel: 0);
+
+        Assert.That(materializer.Request(request, new object(), CancellationToken.None), Is.True);
+        Assert.That(source.Started.Wait(TimeSpan.FromSeconds(2)), Is.True);
+
+        materializer.AdvanceScene();
+        source.Release.Set();
+
+        Assert.That(SpinWait.SpinUntil(
+            () => materializer.GetDiagnosticsSnapshot().InFlightCount == 0,
+            TimeSpan.FromSeconds(2)), Is.True);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(materializer.TryGetResident(request, out _), Is.False);
+            Assert.That(materializer.UsedBytes, Is.Zero);
+            Assert.That(coordinator.GetCounters().CanceledCount, Is.EqualTo(1));
+        }
+    }
+
+    private static void AssertResetCompletionOrder(bool replacementCompletesFirst)
+    {
+        var source = new ResetCompletionOrderSource();
+        using var coordinator = new TileWorkCoordinator();
+        using var materializer = new BackgroundTileMaterializer(source, coordinator, maxBytes: 64);
+        var request = CreateRequest("source", "tile", 1, mipLevel: 0);
+        var oldCompleted = 0;
+        var replacementCompleted = 0;
+
+        Assert.That(materializer.Request(
+            request,
+            new object(),
+            CancellationToken.None,
+            _ => Interlocked.Increment(ref oldCompleted)), Is.True);
+        Assert.That(source.OldStarted.Wait(TimeSpan.FromSeconds(2)), Is.True);
+
+        materializer.AdvanceScene();
+        Assert.That(materializer.Request(
+            request,
+            new object(),
+            CancellationToken.None,
+            _ => Interlocked.Increment(ref replacementCompleted)), Is.True);
+        Assert.That(source.ReplacementStarted.Wait(TimeSpan.FromSeconds(2)), Is.True);
+
+        if (replacementCompletesFirst)
+        {
+            source.ReleaseReplacement.Set();
+            Assert.That(source.ReplacementStopped.Wait(TimeSpan.FromSeconds(2)), Is.True);
+            Assert.That(SpinWait.SpinUntil(() => replacementCompleted == 1, TimeSpan.FromSeconds(2)), Is.True);
+            Assert.That(materializer.TryGetResident(request, out _), Is.True);
+            source.ReleaseOld.Set();
+        }
+        else
+        {
+            source.ReleaseOld.Set();
+            Assert.That(source.OldStopped.Wait(TimeSpan.FromSeconds(2)), Is.True);
+            Assert.That(oldCompleted, Is.Zero);
+            Assert.That(materializer.TryGetResident(request, out _), Is.False);
+            source.ReleaseReplacement.Set();
+        }
+
+        Assert.That(source.ReplacementStopped.Wait(TimeSpan.FromSeconds(2)), Is.True);
+        Assert.That(SpinWait.SpinUntil(
+            () => materializer.GetDiagnosticsSnapshot().InFlightCount == 0,
+            TimeSpan.FromSeconds(2)), Is.True);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(oldCompleted, Is.Zero);
+            Assert.That(replacementCompleted, Is.EqualTo(1));
+            Assert.That(materializer.TryGetResident(request, out _), Is.True);
+            Assert.That(materializer.UsedBytes, Is.EqualTo(32));
+            Assert.That(materializer.GetDiagnosticsSnapshot().InFlightCount, Is.Zero);
+        }
     }
 
     [Test]
@@ -258,6 +416,56 @@ public class BackgroundTileMaterializerTests
             {
                 SecondStarted.Set();
                 await Task.Run(ReleaseSecond.Wait);
+            }
+
+            var (width, height) = request.CanonicalDimensions;
+            return new BackgroundTilePayload(request, new byte[width * height]);
+        }
+    }
+
+    private sealed class CanceledSuccessSource : IBackgroundTileSource
+    {
+        public ManualResetEventSlim Started { get; } = new();
+        public ManualResetEventSlim Release { get; } = new();
+
+        public async ValueTask<BackgroundTilePayload> ResolveAsync(
+            BackgroundTileRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            Started.Set();
+            await Task.Run(Release.Wait);
+            var (width, height) = request.CanonicalDimensions;
+            return new BackgroundTilePayload(request, new byte[width * height]);
+        }
+    }
+
+    private sealed class ResetCompletionOrderSource : IBackgroundTileSource
+    {
+        private int _requestCount;
+
+        public ManualResetEventSlim OldStarted { get; } = new();
+        public ManualResetEventSlim OldStopped { get; } = new();
+        public ManualResetEventSlim ReleaseOld { get; } = new();
+        public ManualResetEventSlim ReplacementStarted { get; } = new();
+        public ManualResetEventSlim ReplacementStopped { get; } = new();
+        public ManualResetEventSlim ReleaseReplacement { get; } = new();
+
+        public async ValueTask<BackgroundTilePayload> ResolveAsync(
+            BackgroundTileRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            var invocation = Interlocked.Increment(ref _requestCount);
+            if (invocation == 1)
+            {
+                OldStarted.Set();
+                await Task.Run(ReleaseOld.Wait);
+                OldStopped.Set();
+            }
+            else
+            {
+                ReplacementStarted.Set();
+                await Task.Run(ReleaseReplacement.Wait);
+                ReplacementStopped.Set();
             }
 
             var (width, height) = request.CanonicalDimensions;

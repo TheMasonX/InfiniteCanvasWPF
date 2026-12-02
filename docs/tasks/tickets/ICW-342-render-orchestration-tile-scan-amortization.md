@@ -68,6 +68,8 @@ updated: 2026-08-10
 
 Current outcome at fixed point `267e8c13e5decafa9150d4141067700511139643`: `RenderFrameAsync` creates equivalent background requests while building interest keys, admitting missing work, and reading resident payloads. It also scans `_tiles` for generation and conversion averages after publication. Runtime scaling impact and the correct aggregate metric ownership remain pending.
 
+Evidence update, 2026-08-10: the coordinator fast-scroll archive at `docs/benchmarks/runs/20260810-205505` completed 18 parameterized BenchmarkDotNet cases with three warmups and ten measured iterations. It measures coordinator queue operations only. It does not execute `RenderFrameAsync`, visible-tile selection, request construction, cache pinning, raster lookup, or status aggregation. It is not an ICW-342 baseline.
+
 ## Notes
 
 ICW-326 removed the separate full-scene grid-overlay traversal. This ticket covers the remaining visible tile selection and status or diagnostics scans in `RenderFrameAsync`.
@@ -75,6 +77,14 @@ ICW-326 removed the separate full-scene grid-overlay traversal. This ticket cove
 ICW-132 and ICW-133 cover stage-level rendering evidence. ICW-144 covers coordinator scheduling evidence. None of these tasks exercise MainWindow orchestration.
 
 The audit found no source defect that requires an immediate code change. Keep this task Proposed until the orchestration benchmark confirms the scene-size impact and establishes a before baseline.
+
+### Agent Guidance
+
+Create the benchmark before refactoring. It must invoke the real orchestration extraction, not a copied LINQ fragment. Parameterize total tile count and visible tile count independently. Use a fixed camera, fixed materializer state, and fixed display settings.
+
+Count visible-tile predicate evaluations and `BackgroundTileRequest` constructions. Report elapsed time and managed allocations. Record cache pins, resident hits, and displayed metric values before and after reuse.
+
+Only after a Release baseline shows material cost may the agent introduce one frame-local visible snapshot and one request object per visible tile. Preserve interest-set publication order, semantic identity, stale-frame rejection, buffer fencing, and visible metric text. Rerun the same benchmark and the focused rendering tests after each change.
 
 ## Related Tasks
 

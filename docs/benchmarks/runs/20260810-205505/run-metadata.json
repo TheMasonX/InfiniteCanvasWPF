@@ -1,0 +1,12 @@
+{
+  "TimestampUtc": "2026-08-11T01:55:05.9305962Z",
+  "GitRevision": "040c7d7b38397089892e50a44331f016144bad0b",
+  "OperatingSystem": "Microsoft Windows NT 10.0.19045.0",
+  "Processor": "Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz",
+  "DotNet": "10.0.302",
+  "Configuration": "Release",
+  "Framework": "net10.0-windows",
+  "Filter": "*TileWorkCoordinatorBenchmarks*",
+  "BenchmarkJob": "Throughput, warmupCount=3, iterationCount=10",
+  "SmokeRun": false
+}

@@ -10,6 +10,7 @@ Architecture baseline for a high-scale infinite canvas engine targeting .NET 10 
 ## Solution layout
 
 - `src/InfiniteCanvas.App` - runnable WPF MVP with live data, pan, zoom, and resize handling
+- `src/InfiniteCanvas.Controls` - reusable WPF viewport, frame publication, and annotation visuals
 - `src/InfiniteCanvas.Core` - spatial primitives and shared contracts
 - `src/InfiniteCanvas.Rendering` - renderer abstractions and the Windows zero-copy bitmap surface
 - `src/InfiniteCanvas.Spatial` - pluggable spatial index contracts plus immutable/live hybrid implementations
@@ -18,13 +19,42 @@ Architecture baseline for a high-scale infinite canvas engine targeting .NET 10 
 - `tests/InfiniteCanvas.Windows.Tests` - Windows-only WPF interop and bitmap lifetime coverage
 - `benchmarks/InfiniteCanvas.Benchmarks` - BenchmarkDotNet suites for spatial queries, rebuilds, and frame generation
 
+## Host the inspection control
+
+Reference `InfiniteCanvas.Controls` in your WPF project. Bind the scene and optional
+display providers from your host view model:
+
+```xml
+<ic:CanvasControl xmlns:ic="clr-namespace:InfiniteCanvas.Controls;assembly=InfiniteCanvas.Controls"
+                  x:Name="Surface" SceneSource="{Binding Scene}" ProviderSet="{Binding Providers}" />
+```
+
+Implement `ICanvasSceneSource` for world bounds, spatial queries, and resident pixel
+reads. Implement `ICanvasItemVisualProvider` to customize defect colors, labels,
+tooltips, and priority. Increment its revision when display options change.
+Use `SelectionChanged` to populate your defect inspector.
+
+Set scene bounds when loading the material. On viewport or scene changes, render a
+frozen bitmap and capture its world viewport, visible items, and scene identity for
+the same request. Publish on the UI thread with an increasing render sequence:
+
+```csharp
+Surface.PublishFrame(new CanvasFrame(bitmap, visibleItems, viewport, totalItemCount, identity));
+Surface.SetLoadingState(null, visible: false);
+```
+
+See [the external host test](tests/InfiniteCanvas.Windows.Tests/ExternalViewportHostTests.cs)
+for a tile source and a complete frame-to-selection example.
+
 ## Run the MVP
 
 The demo starts with a deterministic 2-by-32 inspection scene containing 64 lazily generated
 monochrome image tiles and indexed defect annotations. Use the side panel to regenerate the
 scene, tune tile and defect generation, choose annotation display options, and inspect the
 selected annotation's feature values. Drag with the left mouse button to pan, use the right
-mouse button for anchored panning, and use the mouse wheel or zoom presets to navigate.
+mouse button for anchored panning, and turn the wheel to zoom around the pointer. Once one axis fits, further wheel
+zoom compresses only the other axis. Use Shift+wheel to scroll vertically, or drag
+a scrollbar thumb to jump anywhere along the material.
 
 ```shell
 dotnet run --project src/InfiniteCanvas.App/InfiniteCanvas.App.csproj

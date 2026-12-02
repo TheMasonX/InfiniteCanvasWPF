@@ -15,7 +15,8 @@ internal static class AnnotationGenerator
 
         for (int index = 0; index < count; index++)
         {
-            string classification = SampleImageGenerator.Classifications[random.Next(SampleImageGenerator.Classifications.Length)];
+            var defectClass = DefectClassCatalog.Select(ref random);
+            string classification = defectClass.Name;
             (double aspectMin, double aspectMax) = SampleImageGenerator.GetClassAspectRange(classification);
             double aspectRatio = aspectMin + (random.NextDouble() * (aspectMax - aspectMin));
             int width = random.Next(160, 561);
@@ -23,10 +24,17 @@ internal static class AnnotationGenerator
             int localX = random.Next(0, Math.Max(1, (int)tileBounds.Width - width));
             int localY = random.Next(0, Math.Max(1, (int)tileBounds.Height - height));
             string objectId = random.NextInt64(0x100000000L, 0xFFFFFFFFFFFFL).ToString("X12");
-            Bgra32Color color = SampleImageGenerator.ClassificationColors[classification];
+            Bgra32Color color = defectClass.Color;
             SampleImageGenerator.DefectTemplate defectTemplate = defectTemplatePool[random.Next(defectTemplatePool.Count)];
             double confidence = Math.Round(0.75 + (random.NextDouble() * 0.249), 3);
-            double severity = Math.Round(random.NextDouble(), 3);
+            double severity = defectClass.Severity switch
+            {
+                DefectSeverity.Low => 0.25,
+                DefectSeverity.Medium => 0.5,
+                DefectSeverity.High => 0.75,
+                DefectSeverity.Critical => 1.0,
+                _ => 0
+            };
 
             annotations[index] = new SampleAnnotation(
                 $"{tileId}-{objectId}",
@@ -53,7 +61,8 @@ internal static class AnnotationGenerator
                 defectTemplate.Width,
                 defectTemplate.Height,
                 defectTemplate.Pixels,
-                new AnnotationMetrics(confidence, severity));
+                new AnnotationMetrics(confidence, severity),
+                (int)defectClass.Severity);
         }
 
         return annotations;

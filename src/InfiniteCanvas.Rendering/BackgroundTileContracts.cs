@@ -14,7 +14,8 @@ public sealed record BackgroundTileDescriptor
         SpatialBounds bounds,
         int nativePixelWidth,
         int nativePixelHeight,
-        byte placeholderValue = 128)
+        byte placeholderValue = 128,
+        double priority = 0)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceId);
         ArgumentException.ThrowIfNullOrWhiteSpace(tileId);
@@ -28,6 +29,11 @@ public sealed record BackgroundTileDescriptor
             throw new ArgumentOutOfRangeException(nameof(nativePixelHeight));
         }
 
+        if (!double.IsFinite(priority))
+        {
+            throw new ArgumentOutOfRangeException(nameof(priority));
+        }
+
         SourceId = sourceId;
         TileId = tileId;
         ContentRevision = contentRevision;
@@ -35,6 +41,7 @@ public sealed record BackgroundTileDescriptor
         NativePixelWidth = nativePixelWidth;
         NativePixelHeight = nativePixelHeight;
         PlaceholderValue = placeholderValue;
+        Priority = priority;
     }
 
     public string SourceId { get; }
@@ -50,6 +57,26 @@ public sealed record BackgroundTileDescriptor
     public int NativePixelHeight { get; }
 
     public byte PlaceholderValue { get; }
+
+    public double Priority { get; }
+}
+
+/// <summary>
+/// Orders source-neutral material tiles for deterministic back-to-front composition.
+/// </summary>
+public static class BackgroundTileCompositionOrder
+{
+    public static IReadOnlyList<BackgroundTileDescriptor> Order(
+        IEnumerable<BackgroundTileDescriptor> descriptors)
+    {
+        ArgumentNullException.ThrowIfNull(descriptors);
+
+        return descriptors
+            .OrderBy(descriptor => descriptor.Priority)
+            .ThenBy(descriptor => descriptor.TileId, StringComparer.Ordinal)
+            .ThenBy(descriptor => descriptor.SourceId, StringComparer.Ordinal)
+            .ToArray();
+    }
 }
 
 /// <summary>

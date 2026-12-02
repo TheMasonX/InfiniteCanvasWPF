@@ -386,6 +386,36 @@ public class TileWorkCoordinatorTests
     }
 
     [Test]
+    public void Dispose_SuccessfulLateWorkerStillCleansUpReservation()
+    {
+        var started = new ManualResetEventSlim(false);
+        var release = new ManualResetEventSlim(false);
+        var reservation = new TestReservation();
+        var coordinator = new TileWorkCoordinator(maxConcurrency: 1);
+
+        coordinator.Request(
+            Key1,
+            NonCooperativeFactory(started, release),
+            ClaimantA,
+            CancellationToken.None,
+            tryReserve: _ => reservation);
+        Assert.That(started.Wait(TimeSpan.FromSeconds(2)), Is.True);
+
+        coordinator.Dispose();
+        release.Set();
+
+        Assert.That(() => coordinator.GetCounters(), Is.EqualTo(new TileWorkCoordinatorCounters(
+            ActiveCount: 0,
+            QueuedCount: 0,
+            AdmittedCount: 1,
+            CoalescedCount: 0,
+            CompletedCount: 0,
+            CanceledCount: 1,
+            FailedCount: 0)).After(2, 100));
+        Assert.That(reservation.DisposeCount, Is.EqualTo(1));
+    }
+
+    [Test]
     public void GetCounters_ReportsCorrectPendingCount()
     {
         using var coordinator = new TileWorkCoordinator(maxConcurrency: 1);

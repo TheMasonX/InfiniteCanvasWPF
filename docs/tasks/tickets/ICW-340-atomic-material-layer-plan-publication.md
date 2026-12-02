@@ -27,7 +27,7 @@ links:
   - src/InfiniteCanvas.App/MainWindow.xaml.cs
   - docs/requirements/functional-requirements-and-invariants.md
 created: 2026-08-07
-updated: 2026-08-10
+updated: 2026-08-22
 ---
 
 ## Summary
@@ -67,10 +67,23 @@ The current control publishes raster and view-model state before the host compos
 
 - Command: `dotnet test tests/InfiniteCanvas.Windows.Tests/InfiniteCanvas.Windows.Tests.csproj --configuration Release --filter "FullyQualifiedName~CanvasControlConsumerHost|FullyQualifiedName~FrameShell"`.
 - Result: `CanvasFrame` carries an ordered layer plan. `CanvasControl` invokes `FrameLayersPublishing` after stale checks and before raster and view-model mutation. The consumer-host suite passes 14/14, including rejected semantic frames and layer-order checks. Layer content rollback after a host callback failure remains pending.
+- Evidence update, 2026-08-10: focused Windows host, external viewport, and zero-copy tests pass 37/37. The full Windows Release suite passes 45/45. Test discovery found no callback-failure test. These passing tests do not define throw behavior.
 
 ## Notes
 
 The external layer list and dirty-layer rules require product confirmation. Keep the contract source-neutral and avoid application-specific visual classes. The current callback boundary does not provide rollback for partial host visual mutation. Add a failure-injection test before marking this task complete.
+
+### Agent Guidance
+
+Start with a failure-injection consumer-host test. The current control updates freshness identity, clears registered visuals, and sizes the persistent shell before it invokes `FrameLayersPublishing`. A callback exception therefore already leaves control-visible partial state. Do not catch and ignore the exception.
+
+Choose and document one contract before moving production code:
+
+- The callback is a preparation operation that cannot mutate host visuals before success.
+- The callback returns or registers an explicit compensating cleanup operation.
+- The control owns all layer publication and removes the mutating callback boundary.
+
+An ordinary event cannot roll back arbitrary host mutations. The test must inject a callback that mutates one host-owned visual and then throws. Assert the selected contract for raster source, view-model state, selection, registered visuals, frame identity, and host visual cleanup. Do not claim atomic publication while any of these outcomes remain unspecified.
 
 ## Latest Audit Findings
 
@@ -80,8 +93,25 @@ The external layer list and dirty-layer rules require product confirmation. Keep
 
 ## Related Tasks
 
+## Audit Synthesis Update, 2026-08-22
+
+Document the `FrameLayersPublishing` failure contract before claiming atomic publication.
+Add a mutating failure-injection test that throws after each relevant publication step.
+The test must verify raster, layers, selection, tooltip registrations, frame identity, and view-model state after the throw.
+
 - ICW-337
 - ICW-339
 - ICW-316
 - ICW-328
 - ICW-343
+
+## Implementation Update, 2026-08-22
+
+`FrameLayersPublishing` now acts as a preparation callback.
+The control invokes it before accepted frame identity, raster, layer, selection, tooltip, and view-model state changes.
+The callback must not mutate host visuals that the control cannot clean up.
+If the callback throws, the control removes registered callback visuals, detaches a new shell, preserves the prior accepted frame, and rethrows the error.
+The consumer-host failure regression passes.
+
+The contract does not roll back direct mutations to host-owned visuals.
+Hosts must perform such mutations after successful preparation or provide their own compensation.

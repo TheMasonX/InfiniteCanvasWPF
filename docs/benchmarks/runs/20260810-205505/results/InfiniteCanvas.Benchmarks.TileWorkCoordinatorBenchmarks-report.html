@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8' />
+<title>InfiniteCanvas.Benchmarks.TileWorkCoordinatorBenchmarks-20260810-205535</title>
+
+<style type="text/css">
+	table { border-collapse: collapse; display: block; width: 100%; overflow: auto; }
+	td, th { padding: 6px 13px; border: 1px solid #ddd; text-align: right; }
+	tr { background-color: #fff; border-top: 1px solid #ccc; }
+	tr:nth-child(even) { background: #f8f8f8; }
+</style>
+</head>
+<body>
+<pre><code>
+BenchmarkDotNet v0.15.8, Windows 10 (10.0.19045.6466/22H2/2022Update)
+Intel Core i5-6600K CPU 3.50GHz (Skylake), 1 CPU, 4 logical and 4 physical cores
+.NET SDK 10.0.302
+  [Host]     : .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3
+  Job-EGSULU : .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3
+</code></pre>
+<pre><code>InvocationCount=1  IterationCount=10  RunStrategy=Throughput  
+UnrollFactor=1  WarmupCount=3  
+</code></pre>
+
+<table>
+<thead><tr><th>Method                         </th><th>QueueDepth</th><th>Mean  </th><th>Error</th><th>StdDev</th><th>Allocated</th>
+</tr>
+</thead><tbody><tr><td>PublishInterestSet_EmptyQueue</td><td>10</td><td>7.725 &mu;s</td><td>0.9127 &mu;s</td><td>0.4773 &mu;s</td><td>1.29 KB</td>
+</tr><tr><td>PublishInterestSet_AllVisible</td><td>10</td><td>54.578 &mu;s</td><td>7.6232 &mu;s</td><td>4.5365 &mu;s</td><td>27.12 KB</td>
+</tr><tr><td>PublishInterestSet_NoneVisible</td><td>10</td><td>86.390 &mu;s</td><td>20.7283 &mu;s</td><td>13.7105 &mu;s</td><td>52.2 KB</td>
+</tr><tr><td>PublishInterestSet_MixedVisibility</td><td>10</td><td>126.633 &mu;s</td><td>12.2953 &mu;s</td><td>7.3168 &mu;s</td><td>80.28 KB</td>
+</tr><tr><td>DrainQueue_FifoFallback</td><td>10</td><td>58.150 &mu;s</td><td>10.3087 &mu;s</td><td>6.1345 &mu;s</td><td>39.09 KB</td>
+</tr><tr><td>DrainQueue_VisiblePromoted</td><td>10</td><td>63.100 &mu;s</td><td>21.8200 &mu;s</td><td>14.4326 &mu;s</td><td>17.69 KB</td>
+</tr><tr><td>FastScrollStress_ThreeCycles</td><td>10</td><td>226.344 &mu;s</td><td>38.7289 &mu;s</td><td>23.0470 &mu;s</td><td>129.76 KB</td>
+</tr><tr><td>DrainQueue_PriorityDistanceOrdered</td><td>10</td><td>2,646.150 &mu;s</td><td>193.9566 &mu;s</td><td>101.4430 &mu;s</td><td>1293.22 KB</td>
+</tr><tr><td>FastScrollStress_PriorityCenterChange</td><td>10</td><td>5,660.380 &mu;s</td><td>809.2639 &mu;s</td><td>535.2780 &mu;s</td><td>2382.71 KB</td>
+</tr><tr><td>PublishInterestSet_EmptyQueue</td><td>50</td><td>8.622 &mu;s</td><td>3.2572 &mu;s</td><td>1.9383 &mu;s</td><td>1.29 KB</td>
+</tr><tr><td>PublishInterestSet_AllVisible</td><td>50</td><td>58.388 &mu;s</td><td>9.8869 &mu;s</td><td>5.1711 &mu;s</td><td>26.23 KB</td>
+</tr><tr><td>PublishInterestSet_NoneVisible</td><td>50</td><td>85.590 &mu;s</td><td>19.0236 &mu;s</td><td>12.5829 &mu;s</td><td>51.3 KB</td>
+</tr><tr><td>PublishInterestSet_MixedVisibility</td><td>50</td><td>123.056 &mu;s</td><td>16.8348 &mu;s</td><td>10.0181 &mu;s</td><td>80.7 KB</td>
+</tr><tr><td>DrainQueue_FifoFallback</td><td>50</td><td>67.889 &mu;s</td><td>18.3018 &mu;s</td><td>10.8911 &mu;s</td><td>38.6 KB</td>
+</tr><tr><td>DrainQueue_VisiblePromoted</td><td>50</td><td>127.820 &mu;s</td><td>25.6841 &mu;s</td><td>16.9884 &mu;s</td><td>72.55 KB</td>
+</tr><tr><td>FastScrollStress_ThreeCycles</td><td>50</td><td>210.070 &mu;s</td><td>37.8788 &mu;s</td><td>25.0545 &mu;s</td><td>126.04 KB</td>
+</tr><tr><td>DrainQueue_PriorityDistanceOrdered</td><td>50</td><td>2,618.988 &mu;s</td><td>294.0714 &mu;s</td><td>153.8050 &mu;s</td><td>1256.13 KB</td>
+</tr><tr><td>FastScrollStress_PriorityCenterChange</td><td>50</td><td>5,788.238 &mu;s</td><td>623.4210 &mu;s</td><td>326.0612 &mu;s</td><td>2409.9 KB</td>
+</tr></tbody></table>
+</body>
+</html>

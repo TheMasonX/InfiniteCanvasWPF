@@ -36,23 +36,8 @@ public sealed class ExternalViewportHostTests
             CreateFrozenRaster(64, 48),
             [host.Item],
             host.SceneSource.SceneBounds,
-            1,
-            1,
-            64,
-            48,
-            revision: checked((int)identity.RenderSequence),
-            identity: identity,
-            layerPlan: new CanvasLayerPlan(
-            [
-                new(CanvasLayerKind.Raster, true, identity.RenderSequence),
-                new(CanvasLayerKind.BackgroundMaterial, true, identity.LayerRevisions.Background),
-                new(CanvasLayerKind.DefectImagery, true, identity.LayerRevisions.Defect),
-                new(CanvasLayerKind.TileGrid, true, identity.LayerRevisions.TileGrid),
-                new(CanvasLayerKind.Annotations, true, identity.LayerRevisions.Annotations),
-                new(CanvasLayerKind.Labels, true, identity.LayerRevisions.Annotations),
-                new(CanvasLayerKind.Selection, true, identity.SelectionRevision),
-                new(CanvasLayerKind.Pixelometer, true, identity.LayerRevisions.Pixelometer)
-            ]));
+            host.SceneSource.TotalItemCount,
+            identity);
 
         control.PublishFrame(frame);
         control.SetSceneBounds(host.SceneSource.SceneBounds);
@@ -99,13 +84,30 @@ public sealed class ExternalViewportHostTests
     [Test]
     public async Task ExternalHost_DisposeCancelsOutstandingMaterialization()
     {
-        using var host = new ExternalHost();
+        var host = new ExternalHost();
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         host.Source.Started = started;
-        Assert.That(host.Materializer.Request(host.TileRequest, new object(), CancellationToken.None), Is.True);
+        host.Source.Release = release;
+        var callbackCount = 0;
+
+        Assert.That(host.Materializer.Request(
+            host.TileRequest,
+            new object(),
+            CancellationToken.None,
+            onCompleted: _ => Interlocked.Increment(ref callbackCount),
+            onFailed: ex => throw new AssertionException($"Unexpected failure callback after disposal: {ex.Message}")), Is.True);
 
         await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        host.Materializer.Dispose();
+        host.Dispose();
+        release.SetResult();
+
+        await Task.Delay(200);
+        Assert.Multiple(() =>
+        {
+            Assert.That(callbackCount, Is.EqualTo(0), "Disposing while work is active must not deliver a completion callback.");
+            Assert.That(host.Source.ResolveCount, Is.EqualTo(1), "The source must have attempted one resolve before disposal canceled it.");
+        });
     }
 
     private static BitmapSource CreateFrozenRaster(int width, int height)
@@ -159,12 +161,16 @@ public sealed class ExternalViewportHostTests
         public string SourceId { get; } = sourceId;
         public int ResolveCount { get; private set; }
         public TaskCompletionSource? Started { get; set; }
+        public TaskCompletionSource? Release { get; set; }
 
         public async ValueTask<BackgroundTilePayload> ResolveAsync(BackgroundTileRequest request, CancellationToken cancellationToken = default)
         {
             ResolveCount++;
             Started?.TrySetResult();
-            await Task.Yield();
+            if (Release is not null)
+            {
+                await Release.Task.WaitAsync(cancellationToken);
+            }
             cancellationToken.ThrowIfCancellationRequested();
             var (width, height) = request.CanonicalDimensions;
             return new BackgroundTilePayload(request, Enumerable.Repeat((byte)42, width * height).ToArray());

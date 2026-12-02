@@ -33,6 +33,12 @@ public sealed record CanvasUserSettings
 
     public const int MaxAnnotationLabelLimit = 4096;
 
+    public const int DefaultMaximumLabelSeverity = 3;
+
+    public const int MaxLabelSeverity = 3;
+
+    public const byte MaxBackgroundNoise = 128;
+
     public int Version { get; init; } = CurrentVersion;
 
     public int TileColumns { get; init; } = 2;
@@ -57,11 +63,13 @@ public sealed record CanvasUserSettings
 
     public int AnnotationLabelLimit { get; init; } = DefaultAnnotationLabelLimit;
 
+    public int MaximumLabelSeverity { get; init; } = DefaultMaximumLabelSeverity;
+
     public bool ShowLabels { get; init; } = true;
 
     public bool ShowBoxes { get; init; } = true;
 
-    public bool ShowTileGrid { get; init; } = true;
+    public bool ShowTileGrid { get; init; } = false;
 
     public bool ShowSparseImageTiles { get; init; } = true;
 
@@ -105,6 +113,9 @@ public sealed record CanvasUserSettings
     public static bool ValidateAnnotationLabelLimit(int value) =>
         value is >= 1 and <= MaxAnnotationLabelLimit;
 
+    public static bool ValidateMaximumLabelSeverity(int value) =>
+        value is >= 0 and <= MaxLabelSeverity;
+
     public bool IsValid =>
         Version == CurrentVersion
         && ValidateTileColumns(TileColumns)
@@ -118,6 +129,8 @@ public sealed record CanvasUserSettings
         && LabelSize is >= 8 and <= 20
         && LabelDisplay is >= 0 and <= 5
         && ValidateAnnotationLabelLimit(AnnotationLabelLimit)
+        && ValidateMaximumLabelSeverity(MaximumLabelSeverity)
+        && BackgroundNoise <= MaxBackgroundNoise
         && BackgroundCircleCount is >= 0 and <= 8
         && BackgroundNoiseScale is >= 0.01 and <= 8
         && BackgroundNoiseOctaves is >= 1 and <= 12

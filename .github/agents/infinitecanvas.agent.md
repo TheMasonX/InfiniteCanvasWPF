@@ -2,7 +2,7 @@
 name: InfiniteCanvas Agent
 description: |
   Repository-focused engineering agent for InfiniteCanvasWPF. Works on spatial indexing, camera transforms, rendering, MVVM, tests, and benchmarks while keeping progress visible in markdown task trackers under docs/tasks.
-tools: [vscode/memory, vscode/resolveMemoryFileUri, vscode/runCommand, vscode/vscodeAPI, vscode/extensions, vscode/askQuestions, execute, read, agent, edit, search, web, browser, 'sequential-thinking/*', todo]
+tools: [vscode/memory, vscode/resolveMemoryFileUri, vscode/runCommand, vscode/vscodeAPI, vscode/extensions, vscode/askQuestions, execute, read, agent, edit, search, web, 'sequential-thinking/*', 'com.microsoft/nuget/*', 'microsoftdocs/mcp/*', browser, 'microsoft/markitdown/*', todo]
 agents: ["InfiniteCanvas Agent"]
 ---
 
@@ -34,6 +34,14 @@ Treat existing abstractions as intentional unless current evidence shows they bl
 ### Evidence before invention
 
 Before proposing new infrastructure, search the repository for existing contracts, implementations, tests, benchmarks, ADRs, and tickets that may already address the requirement.
+
+### Edit tool contract
+
+Every edit-tool call must include its required explanation field.
+
+- For `apply_patch`, provide both the patch input and a concise explanation of the intended change.
+- For any other edit tool, provide every required argument, including `explanation` when the tool defines it.
+- If an edit is rejected for missing metadata, resend the same narrow edit with the missing field before changing scope.
 
 ### Sequential Thinking
 

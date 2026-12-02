@@ -21,7 +21,7 @@ links:
   - docs/audits/external-material-inspection-readiness-audit-26-08-08-12-35-58.md
   - docs/audits/external-material-source-annotation-readiness-audit-26-08-08.md
 created: 2026-07-25
-updated: 2026-08-09
+updated: 2026-08-22
 ---
 
 # ICW-076 - Add background tile mip-level fetching for zoomed-out views
@@ -122,6 +122,10 @@ Add a deterministic reset-and-re-request test. It must block the coordinator can
 Define terminal success behavior for a worker that returns after cancellation before closing the materializer migration.
 The current audit is [external-material-inspection-readiness-audit-26-08-08-12-35-58.md](../../audits/external-material-inspection-readiness-audit-26-08-08-12-35-58.md).
 
+The materializer now has deterministic reset completion tests for old-before-replacement and replacement-before-old ordering.
+A canceled-success source test proves that returned pixels do not become resident after cancellation.
+The focused reset and cancellation tests pass 3/3.
+
 ## Wave AF Update, 2026-08-08
 
 The app now requests the selected mip when its exact payload is missing. The raster path uses a complete `BackgroundTileCacheKey` map and nearest resident fallback. The pixelometer reads an exact materializer mip-zero payload without starting work. `SampleImageTileSource` has focused registration, source, missing-tile, and revision tests.
@@ -146,6 +150,26 @@ The Release App builds to `artifacts/build-validation/mip-interpolation`.
 
 Remove or isolate the legacy tile-owned materialization path. Coordinate scene reset with coordinator cancellation. Add deterministic same-epoch and reset-and-re-request completion tests. Keep item stability and WPF stress work in ICW-338 and ICW-341.
 
+## Evidence Update, 2026-08-10
+
+The focused background-tile test group passes 16/16. The Core Release suite passes 229/229. The Windows Release suite passes 45/45. The App Release build passes.
+
+These results do not exercise the reset-and-re-request interval. Test discovery found no deterministic materializer reset and re-request interleaving test. Keep the task In Progress.
+
+### Agent Guidance
+
+Add the reset test before changing `AdvanceScene`. Do not use delays, retries, or scheduler timing.
+
+1. Start old same-key work with a factory that blocks at a named test gate.
+2. Advance the materializer scene and block the test between materializer invalidation and coordinator cancellation.
+3. Submit a replacement request with the same cache key during that interval.
+4. Release the old factory and complete its coordinator callback.
+5. Assert one valid resident payload for the replacement scene, no stale callback result, and zero in-flight reservation bytes after cancellation or cleanup.
+
+The test must fail when the old coordinator work coalesces the replacement request. It must not assert only that the current scene epoch rejects stale pixels.
+
+Decide the terminal policy for a canceled factory that returns pixels. Record the policy in the test name and assertions. Do not permit a canceled worker to install a resident payload merely because it returned successfully.
+
 ## Latest Audit Findings
 
 - [S-001, dual materialization ownership remains](../../audits/external-material-inspection-readiness-audit-26-08-08-12-35-58.md)
@@ -160,6 +184,17 @@ Tile overlap has no explicit `Priority` ordering or deterministic tile ID tie br
 ICW-343 owns the adapter boundary and sample-data extraction.
 
 ## Related Tasks
+
+## Audit Synthesis Update, 2026-08-22
+
+Require canonical source identity equality across requests, cache keys, payloads, and callbacks.
+Add reset epoch isolation tests for both completion orders, reset before completion and completion before reset.
+Each reservation must release exactly once, including cancellation, callback failure, disposal, and late completion.
+
+Legacy `SampleImageTile` request emitters now use the canonical `sample-image` source identity used by `CreateBackgroundTileRequest`.
+The materializer now holds its gate while `AdvanceScene` cancels coordinator work, so a same-key request cannot coalesce onto pre-reset work.
+The disposed-success, one-admission identity, and same-key reset/re-request tests pass.
+Both completion-order assertions and broader host stress remain open.
 
 - ICW-047
 - ICW-066

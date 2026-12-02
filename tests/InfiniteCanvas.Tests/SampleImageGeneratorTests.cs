@@ -7,6 +7,59 @@ namespace InfiniteCanvas.Tests;
 public class SampleImageGeneratorTests
 {
     [Test]
+    public void DefectClassCatalog_ContainsCanonicalWeightedPalette()
+    {
+        var definitions = DefectClassCatalog.Definitions;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(definitions, Has.Count.EqualTo(16));
+            Assert.That(definitions.Select(item => item.Name).Distinct().ToArray(), Has.Length.EqualTo(16));
+            Assert.That(definitions.Sum(item => item.FrequencyPercent), Is.EqualTo(100.0));
+            Assert.That(definitions.Select(item => item.Color).Distinct().ToArray(), Has.Length.EqualTo(16));
+            Assert.That(definitions.Single(item => item.Name == "Stains / Patches").FrequencyPercent, Is.EqualTo(25.0));
+            Assert.That(definitions.Single(item => item.Name == "Seams").FrequencyPercent, Is.EqualTo(0.5));
+            Assert.That(definitions.Single(item => item.Name == "Cracks").Severity, Is.EqualTo(DefectSeverity.Critical));
+        }
+    }
+
+    [Test]
+    public void DefectClassCatalog_Select_UsesDeterministicFrequencyWeights()
+    {
+        var random = new SampleImageGenerator.DeterministicRandom(1729);
+        var counts = DefectClassCatalog.Definitions.ToDictionary(item => item.Name, _ => 0);
+        const int sampleCount = 200_000;
+
+        for (var index = 0; index < sampleCount; index++)
+        {
+            counts[DefectClassCatalog.Select(ref random).Name]++;
+        }
+
+        foreach (var definition in DefectClassCatalog.Definitions)
+        {
+            var observedPercent = counts[definition.Name] * 100.0 / sampleCount;
+            Assert.That(observedPercent, Is.EqualTo(definition.FrequencyPercent).Within(0.35), definition.Name);
+        }
+    }
+
+    [Test]
+    public void GenerateSet_UsesCanonicalDefectClassesDeterministically()
+    {
+        var first = SampleImageGenerator.GenerateSet(4, 1024, 1024, objectsPerTile: 32, columns: 2, rows: 2, seed: 1729);
+        var second = SampleImageGenerator.GenerateSet(4, 1024, 1024, objectsPerTile: 32, columns: 2, rows: 2, seed: 1729);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(first.SelectMany(tile => tile.Annotations).Select(item => item.Classification),
+                Is.EqualTo(second.SelectMany(tile => tile.Annotations).Select(item => item.Classification)));
+            var annotations = first.SelectMany(tile => tile.Annotations).ToArray();
+            var knownClasses = DefectClassCatalog.Definitions.Select(item => item.Name).ToHashSet();
+            Assert.That(annotations.All(item => knownClasses.Contains(item.Classification)), Is.True);
+            Assert.That(annotations.Select(item => item.Color).Distinct().ToArray(), Has.Length.GreaterThan(1));
+        }
+    }
+
+    [Test]
     public void GenerateSet_CreatesDeterministicTiledImagesAndAnnotations()
     {
         var first = SampleImageGenerator.GenerateSet(2, 64, 32, 128, 8, objectsPerTile: 3, columns: 2, seed: 42);

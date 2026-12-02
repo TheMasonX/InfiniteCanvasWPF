@@ -20,7 +20,7 @@ links:
   - src/InfiniteCanvas.App/MainWindow.xaml.cs
   - docs/audits/infinitecanvaswpf-icw-implementation-audit-26-07-30-16-40-49.md
 created: 2026-07-25
-updated: 2026-07-30
+updated: 2026-08-22
 ---
 
 # ICW-029 — Harden shutdown lifecycle to prevent render/regenerate disposal races
@@ -90,3 +90,24 @@ dotnet test tests/InfiniteCanvas.Tests --configuration Release --filter "CloseSt
 
 - ICW-P0-TRANSACTIONAL-REGEN: prerequisite (exception-safe regen needed before gate-wait is reliable)
 - ICW-102: defect bitmap pool disposal (related lifecycle concern)
+
+## Audit Synthesis Update, 2026-08-22
+
+Private audit reconciliation confirms that shutdown ownership remains incomplete.
+Extend the close sequence to await render and materializer completion before disposing native resources.
+Dispose the materializer, coordinator, current and deferred frame CTS objects, and callback registrations exactly once.
+Add a focused test for a successful worker completion after coordinator disposal.
+
+Acceptance gates now include repeated close during active generation, no callback after disposal, zero active work, zero reservations, and no native disposal exception.
+The external viewport remains blocked until these gates pass in ICW-341.
+
+## Implementation Update, 2026-08-22
+
+The coordinator now uses one terminal cleanup path for successful, canceled, failed, and disposed workers.
+The path removes the current work item, decrements active work, and disposes its reservation exactly once.
+Disposed workers do not dispatch completion or failure callbacks.
+The focused regression `Dispose_SuccessfulLateWorkerStillCleansUpReservation` passes.
+
+`MainWindow` shutdown now cancels lifetime work, drains render work, waits for regeneration to release the generation gate, detaches callbacks, disposes the materializer before the coordinator, and disposes frame CTS objects.
+The Windows Release suite passes 47/47. Core broad validation passes 235 tests and reports one layer-wiring expectation failure.
+Repeated close stress remains open because the current test surface does not instantiate the full WPF window lifecycle.

@@ -36,7 +36,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
     private IReadOnlyDictionary<string, SpatialBounds> _tileBoundsById = new Dictionary<string, SpatialBounds>();
     private IReadOnlyList<SampleAnnotation> _annotations = [];
     private SpatialBounds _sceneBounds;
-    private readonly FrameBufferPool _frameBufferPool = new();
+    private ZeroCopyBitmapFactory? _scratchBuffer;
     private CameraSnapshot _lastPublishedCamera;
     private IReadOnlyList<SampleImageTile> _lastPublishedVisibleTiles = [];
     private CameraSnapshot? _lastGridCamera;
@@ -61,13 +61,12 @@ public partial class MainWindow : Window, ICanvasSceneSource
     private IReadOnlyList<FeatureDisplayItem> _selectedAnnotationFeatures = [];
     private TileWorkCoordinator _tileCoordinator = null!;
     private readonly RenderRequestTracker _renderRequestTracker = new();
-    private CancellationTokenSource? _frameTileCts;
-    private CancellationTokenSource? _previousFrameTileCts;
     private int _diagnosticsFrameCount;
     private readonly Stopwatch _diagnosticsStopwatch = Stopwatch.StartNew();
     private long _lastFrameTicks;
     private long _totalFrameTicks;
     private int _frameCount;
+    private int _tileRefreshQueued;
     private int _shutdownStarted;
     private long _lastDiagnosticsExportTicks;
     private string? _lastCacheSummaryLog;
@@ -124,14 +123,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
         Loaded += OnLoaded;
         Closed += OnClosed;
-        // Drives the frame-buffer composition handoff (ICW-318). The pool only
-        // reuses a retired buffer after the compositor has advanced past it.
-        CompositionTarget.Rendering += OnCompositionTargetRendering;
-    }
-
-    private void OnCompositionTargetRendering(object? sender, EventArgs e)
-    {
-        _frameBufferPool.OnCompositionFrame();
     }
 
     private void InitializeSpatialState()
@@ -314,6 +305,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         DisplayModeComboBox.SelectedIndex = settings.AnnotationDisplayMode;
         OutlineThicknessSlider.Value = settings.OutlineThickness;
         LabelSizeSlider.Value = settings.LabelSize;
+        MaximumLabelSeveritySliderTextBox.Value = settings.MaximumLabelSeverity;
         LabelDisplayComboBox.SelectedIndex = settings.LabelDisplay;
         ShowLabelsCheckBox.IsChecked = settings.ShowLabels;
         ShowBoxesCheckBox.IsChecked = settings.ShowBoxes;
@@ -434,18 +426,19 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
     private void OnBackgroundTileMaterialized()
     {
-        if (_lifetime.IsCancellationRequested)
+        if (_lifetime.IsCancellationRequested || Interlocked.Exchange(ref _tileRefreshQueued, 1) != 0)
         {
             return;
         }
 
         _ = Dispatcher.InvokeAsync(async () =>
         {
+            Interlocked.Exchange(ref _tileRefreshQueued, 0);
             if (IsLoaded && !_lifetime.IsCancellationRequested)
             {
                 await RequestRenderAsync();
             }
-        });
+        }, DispatcherPriority.Background);
     }
 
     private void OnBackgroundTileMaterializationFailed()
@@ -505,22 +498,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
         var requestVersion = _renderRequestTracker.BeginRequest();
         var frameIdentity = CaptureFrameIdentity(requestVersion);
 
-        // Replace the per-frame tile-work cancellation token source.
-        // The previous frame's CTS is cancelled so that its tile claimants
-        // are automatically removed from the coordinator. The cancelled CTS
-        // is disposed on the next frame replacement to avoid disposing
-        // while in-flight registrations are still running.
-        var previousCts = Interlocked.Exchange(ref _frameTileCts, new CancellationTokenSource());
-        previousCts?.Cancel();
-
-        // Dispose the previous frame's CTS that was cancelled two frames ago.
-        // This gives in-flight cancellation callbacks time to complete.
-        if (_previousFrameTileCts is not null)
-        {
-            _previousFrameTileCts.Dispose();
-        }
-        _previousFrameTileCts = previousCts;
-
         // Compute the viewport interest set for tile work culling (ICW-143)
         // and center-distance scheduling (ICW-205). Visible tiles are those
         // intersecting the current viewport. Prefetch is empty for now — a
@@ -529,8 +506,15 @@ public partial class MainWindow : Window, ICanvasSceneSource
         var centerX = viewport.X + (viewport.Width / 2.0);
         var centerY = viewport.Y + (viewport.Height / 2.0);
         var visibleTiles = _tiles.Where(tile => tile.Bounds.Intersects(viewport)).ToArray();
+        var rasterTiles = visibleTiles.Where(tile =>
+        {
+            var start = camera.WorldToScreen(tile.Bounds.X, tile.Bounds.Y);
+            var end = camera.WorldToScreen(tile.Bounds.Right, tile.Bounds.Bottom);
+            return Math.Max(0, Math.Ceiling(start.X - 0.5)) < Math.Min(width, Math.Ceiling(end.X - 0.5))
+                && Math.Max(0, Math.Ceiling(start.Y - 0.5)) < Math.Min(height, Math.Ceiling(end.Y - 0.5));
+        }).ToArray();
         var visibleTileKeys = _showBackgroundImages
-            ? visibleTiles
+            ? rasterTiles
                 .Select(tile => tile.CreateBackgroundTileRequest(mipLevel).CacheKey)
                 .ToHashSet()
             : new HashSet<BackgroundTileCacheKey>();
@@ -563,10 +547,9 @@ public partial class MainWindow : Window, ICanvasSceneSource
             cancelRunningOutsideInterestSet: !_showBackgroundImages);
         _backgroundTileMaterializer.SetPinnedKeys(visibleTileKeys);
 
-        var frameTileToken = _frameTileCts!.Token;
         if (_showBackgroundImages)
         {
-            foreach (var tile in visibleTiles)
+            foreach (var tile in rasterTiles)
             {
                 var request = tile.CreateBackgroundTileRequest(mipLevel);
                 if (_backgroundTileMaterializer.TryGetResident(request, out _)
@@ -578,28 +561,37 @@ public partial class MainWindow : Window, ICanvasSceneSource
                 _backgroundTileMaterializer.Request(
                     request,
                     tile,
-                    frameTileToken,
+                    _lifetime.Token,
                     onCompleted: _ => OnBackgroundTileMaterialized(),
                     onFailed: _ => OnBackgroundTileMaterializationFailed());
             }
         }
 
-        var factory = AcquireBackBuffer(width, height);
+        if (_scratchBuffer is null || _scratchBuffer.Width != width || _scratchBuffer.Height != height)
+        {
+            _scratchBuffer?.Dispose();
+            _scratchBuffer = new ZeroCopyBitmapFactory(width, height);
+        }
+
+        var factory = _scratchBuffer;
         var frame = await Task.Run(() =>
         {
             var visibleItems = _spatialIndex.Query(viewport);
-            var residentPayloads = new Dictionary<BackgroundTileCacheKey, BackgroundTilePayload>();
-            foreach (var tile in visibleTiles)
+            var residentCandidates = new List<BackgroundTilePayload>(rasterTiles.Length);
+            foreach (var tile in rasterTiles)
             {
                 var request = tile.CreateBackgroundTileRequest(mipLevel);
                 if (_backgroundTileMaterializer.TryGetBestResident(request, out var payload))
                 {
-                    residentPayloads[payload.Request.CacheKey] = payload;
+                    residentCandidates.Add(payload);
                 }
             }
 
+            var residentPayloads = residentCandidates
+                .ToDictionary(payload => payload.Request.CacheKey);
+
             var bitmap = factory.GenerateFrozenBitmap(
-                visibleTiles,
+                rasterTiles,
                 visibleItems,
                 camera,
                 residentPayloads,
@@ -610,7 +602,11 @@ public partial class MainWindow : Window, ICanvasSceneSource
                 showAnnotationBoxes: _annotationDisplayOptions.ShowBoxes,
                 annotationBoxRenderMode: ToAnnotationBoxRenderMode(_annotationDisplayOptions.Mode),
                 annotationOutlineThickness: _annotationDisplayOptions.OutlineThickness);
-            return (Bitmap: bitmap, VisibleItems: visibleItems, VisibleTiles: visibleTiles, ResidentPayloads: residentPayloads);
+            // The worker can redraw its scratch section as soon as this copy completes.
+            // WPF owns the pixels it presents, including while the UI thread is busy.
+            var snapshot = new WriteableBitmap(bitmap);
+            snapshot.Freeze();
+            return (Bitmap: snapshot, VisibleItems: visibleItems, VisibleTiles: visibleTiles, ResidentPayloads: residentPayloads);
         }, cancellationToken);
 
         // If a newer render request has started since we began, discard
@@ -618,7 +614,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         if (!_renderRequestTracker.IsCurrent(requestVersion))
             return;
 
-        PublishFrame(factory, frame.Bitmap, frame.VisibleItems, frame.VisibleTiles, camera, width, height, requestVersion, frameIdentity);
+        PublishFrame(frame.Bitmap, frame.VisibleItems, frame.VisibleTiles, camera, frameIdentity);
         _renderRequestTracker.Advance();
 
         stopwatch.Stop();
@@ -631,12 +627,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
         var averageGenerationMilliseconds = completedTiles.Length == 0
             ? 0
             : completedTiles.Average(tile => tile.GenerationDuration!.Value.TotalMilliseconds);
-        var completedConversionTiles = completedTiles
-            .Where(tile => tile.BitmapConversionDuration.HasValue)
-            .ToArray();
-        var averageConversionMilliseconds = completedConversionTiles.Length == 0
-            ? 0
-            : completedConversionTiles.Average(tile => tile.BitmapConversionDuration!.Value.TotalMilliseconds);
         // Update loading indicator: show the busy bar when tile generation
         // is actively running or queued (ICW-319 method surface).
         var hasPendingTileWork = coordinatorCounters.PendingCount > 0;
@@ -664,9 +654,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
             var totalTiles = _tiles.Count;
             var fetchedTiles = _backgroundTileMaterializer.ResidentCount;
             var cacheDiagnostics = _backgroundTileMaterializer.GetDiagnosticsSnapshot(queuedTileCount);
-            var generatedMs = completedTiles.Length == 0
-                ? 0.0
-                : completedTiles.Average(t => t.GenerationDuration?.TotalMilliseconds ?? 0);
+            var generatedMs = averageGenerationMilliseconds;
 
             Serilog.Log.Information(
                 "FrameDiag: {FrameCount,6}f | avg {AvgMs,7:F1}ms | " +
@@ -698,48 +686,23 @@ public partial class MainWindow : Window, ICanvasSceneSource
         }
     }
 
-    private ZeroCopyBitmapFactory AcquireBackBuffer(int width, int height)
-    {
-        return _frameBufferPool.AcquireBackBuffer(width, height);
-    }
-
     private void PublishFrame(
-        ZeroCopyBitmapFactory renderedBuffer,
         BitmapSource bitmap,
         IReadOnlyList<SampleAnnotation> annotations,
         IReadOnlyList<SampleImageTile> visibleTiles,
         CameraSnapshot camera,
-        int frameWidth,
-        int frameHeight,
-        int revision,
         CanvasFrameIdentity identity)
     {
         _lastPublishedCamera = camera;
         _lastPublishedVisibleTiles = visibleTiles;
-        // The canvas consumes a CanvasFrame value, never a host-built UIElement
-        // tree (ICW-315, ADR-0007). The raster handoff is zero-copy: the canvas
-        // displays the frozen ImageSource and never touches its backing memory
-        // section. IReadOnlyList<out T> covariance carries the SampleAnnotation
-        // list through the ICanvasItem contract without a mapping. The revision
-        // is the render request version (ICW-328); the canvas discards any
-        // frame older than the last one displayed.
         var frame = new CanvasFrame(
             raster: bitmap,
             items: annotations,
-            viewport: camera.GetViewportBounds(frameWidth, frameHeight),
-            visibleItemCount: annotations.Count,
+            viewport: camera.GetViewportBounds(bitmap.PixelWidth, bitmap.PixelHeight),
             totalItemCount: _spatialIndex.Count,
-            width: frameWidth,
-            height: frameHeight,
-            revision: revision,
             identity: identity,
             layerPlan: CreateLayerPlan(identity));
         CanvasSurface.PublishFrame(frame);
-        // Triple-buffer rotation (ICW-P0-BUFFER-REUSE-SYNC). The buffer that
-        // was displayed until now moves to the retired slot instead of being
-        // recycled as the back buffer immediately, so WPF's compositor has a
-        // full frame cycle to finish reading it before it is rewritten.
-        _frameBufferPool.Publish(renderedBuffer);
     }
 
     private void OnCanvasFrameLayersPublishing(object? sender, CanvasFrame frame)
@@ -895,10 +858,12 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
     private async Task OnCanvasSelectionChangedAsync(ICanvasItem? item)
     {
-        var annotation = item as SampleAnnotation;
-        _selectedAnnotationId = annotation?.Id;
+        _selectedAnnotationId = item?.Id;
             _selectionRevision++;
             _annotationLayerRevision++;
+        var annotation = item is null
+            ? null
+            : _annotations.FirstOrDefault(candidate => candidate.Id == item.Id);
         UpdateSelectedAnnotationFeatures(annotation);
         await RequestRenderAsync();
     }
@@ -990,7 +955,10 @@ public partial class MainWindow : Window, ICanvasSceneSource
             camera.ScaleY,
             minimumScaleX,
             minimumScaleY);
-        ZoomPresetComboBox.Text = $"{percent:F0}%";
+        var uniformFit = Math.Max(minimumScaleX, minimumScaleY);
+        ZoomPresetComboBox.Text = Math.Abs(camera.ScaleX - camera.ScaleY) <= uniformFit * 1e-8
+            ? $"{percent:F0}%"
+            : $"X {camera.ScaleX / uniformFit:P1}  Y {camera.ScaleY / uniformFit:P1}";
     }
 
     private void OnZoomPresetSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1114,46 +1082,26 @@ public partial class MainWindow : Window, ICanvasSceneSource
         var (minimumScaleX, minimumScaleY) = CanvasSurface.ViewModel.ComputeMinimumZoom(width, height);
         var baseUniformScale = Math.Max(minimumScaleX, minimumScaleY);
         var targetScale = baseUniformScale * (percent / 100.0);
-        var delta = targetScale / _camera.ScaleX;
-
-        _camera.Zoom(delta, delta, new ScreenPoint(width / 2, height / 2));
+        ApplyTargetZoom(targetScale, minimumScaleX, minimumScaleY, width, height);
     }
 
-    private void ApplyFitToWidthZoom()
+    private void ApplyFitToWidthZoom() => ApplyFitZoom(fitWidth: true);
+
+    private void ApplyFitToHeightZoom() => ApplyFitZoom(fitWidth: false);
+
+    private void ApplyFitZoom(bool fitWidth)
     {
-        var viewportSize = CanvasSurface.GetViewportSize();
-        var width = Math.Max(1, viewportSize.Width);
-        var height = Math.Max(1, viewportSize.Height);
-        var (minimumScaleX, minimumScaleY) = CanvasSurface.ViewModel.ComputeMinimumZoom(width, height);
-        ApplyScaleWithUniformFirst(minimumScaleX, minimumScaleY, width, height);
+        var viewport = CanvasSurface.GetViewportSize();
+        var width = Math.Max(1, viewport.Width);
+        var height = Math.Max(1, viewport.Height);
+        var (floorX, floorY) = CanvasSurface.ViewModel.ComputeMinimumZoom(width, height);
+        ApplyTargetZoom(fitWidth ? floorX : floorY, floorX, floorY, width, height);
     }
 
-    private void ApplyFitToHeightZoom()
+    private void ApplyTargetZoom(double target, double floorX, double floorY, double width, double height)
     {
-        var viewportSize = CanvasSurface.GetViewportSize();
-        var width = Math.Max(1, viewportSize.Width);
-        var height = Math.Max(1, viewportSize.Height);
-        var (minimumScaleX, minimumScaleY) = CanvasSurface.ViewModel.ComputeMinimumZoom(width, height);
-        ApplyScaleWithUniformFirst(minimumScaleY, minimumScaleY, width, height);
-    }
-
-    private void ApplyScaleWithUniformFirst(double preferredUniformScale, double fallbackScaleY, double viewportWidth, double viewportHeight)
-    {
-        var (minimumScaleX, minimumScaleY) = CanvasSurface.ViewModel.ComputeMinimumZoom(viewportWidth, viewportHeight);
-        var minimumUniform = Math.Max(minimumScaleX, minimumScaleY);
-
-        if (preferredUniformScale >= minimumUniform)
-        {
-            var uniformDelta = preferredUniformScale / _camera.ScaleX;
-            _camera.Zoom(uniformDelta, uniformDelta, new ScreenPoint(viewportWidth / 2, viewportHeight / 2));
-            return;
-        }
-
-        var targetScaleX = Math.Max(minimumScaleX, preferredUniformScale);
-        var targetScaleY = Math.Max(minimumScaleY, fallbackScaleY);
-        var deltaX = targetScaleX / _camera.ScaleX;
-        var deltaY = targetScaleY / _camera.ScaleY;
-        _camera.Zoom(deltaX, deltaY, new ScreenPoint(viewportWidth / 2, viewportHeight / 2));
+        _camera.Zoom(Math.Max(target, floorX) / _camera.ScaleX,
+            Math.Max(target, floorY) / _camera.ScaleY, new ScreenPoint(width / 2, height / 2));
     }
 
     private void OnViewportSizeChanged(object sender, SizeChangedEventArgs e)
@@ -1261,6 +1209,25 @@ public partial class MainWindow : Window, ICanvasSceneSource
         await RequestRenderAsync();
     }
 
+    private void OnMaximumLabelSeverityChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        SafeAsyncEventHandler.Handle(
+            OnMaximumLabelSeverityChangedAsync,
+            ReportAsyncEventFailure,
+            "maximum label severity update");
+    }
+
+    private async Task OnMaximumLabelSeverityChangedAsync()
+    {
+        if (!IsLoaded)
+        {
+            return;
+        }
+
+        ApplyDisplayOptionsFromUi();
+        await RequestRenderAsync();
+    }
+
     private void OnLabelDisplaySelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         SafeAsyncEventHandler.Handle(
@@ -1353,6 +1320,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
             Math.Round(OutlineThicknessSlider.Value, 2),
             Math.Round(LabelSizeSlider.Value, 2),
             (int)Math.Round(LabelLimitSlider.Value),
+            (int)Math.Round(MaximumLabelSeveritySliderTextBox.Value),
             (AnnotationLabelDisplay)Math.Clamp(LabelDisplayComboBox.SelectedIndex, 0, 5),
             ShowLabelsCheckBox.IsChecked ?? true,
             ShowBoxesCheckBox.IsChecked ?? true);
@@ -1366,6 +1334,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         _sampleProviderSet.VisualProvider.ApplyOptions(
             (int)_annotationDisplayOptions.LabelDisplay,
             _annotationDisplayOptions.LabelLimit,
+            _annotationDisplayOptions.MaximumSeverity,
             ToAnnotationBoxRenderMode(_annotationDisplayOptions.Mode),
             _annotationDisplayOptions.OutlineThickness,
             _annotationDisplayOptions.LabelSize,
@@ -1584,10 +1553,12 @@ public partial class MainWindow : Window, ICanvasSceneSource
         _lifetime.Cancel();
 
         await _renderAction.DisposeAsync();
-        CompositionTarget.Rendering -= OnCompositionTargetRendering;
+        await _generationGate.WaitAsync();
+        _generationGate.Release();
+        CanvasSurface.FrameLayersPublishing -= OnCanvasFrameLayersPublishing;
         CanvasSurface.DetachFrameShell();
-        _frameBufferPool.Dispose();
-        _tileCoordinator.CancelAll();
+        _scratchBuffer?.Dispose();
+        _backgroundTileMaterializer.Dispose();
         _tileCoordinator.Dispose();
         _generationGate.Dispose();
         _lifetime.Dispose();
@@ -1607,6 +1578,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
             AnnotationDisplayMode = DisplayModeComboBox.SelectedIndex,
             OutlineThickness = OutlineThicknessSlider.Value,
             LabelSize = LabelSizeSlider.Value,
+            MaximumLabelSeverity = (int)Math.Round(MaximumLabelSeveritySliderTextBox.Value),
             LabelDisplay = LabelDisplayComboBox.SelectedIndex,
             ShowLabels = ShowLabelsCheckBox.IsChecked ?? true,
             ShowBoxes = ShowBoxesCheckBox.IsChecked ?? true,
@@ -1713,6 +1685,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         double OutlineThickness,
         double LabelSize,
         int LabelLimit,
+        int MaximumSeverity,
         AnnotationLabelDisplay LabelDisplay,
         bool ShowLabels,
         bool ShowBoxes)
@@ -1722,6 +1695,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
             2,
             8.5,
             512,
+            CanvasUserSettings.DefaultMaximumLabelSeverity,
             AnnotationLabelDisplay.Class,
             true,
             true);

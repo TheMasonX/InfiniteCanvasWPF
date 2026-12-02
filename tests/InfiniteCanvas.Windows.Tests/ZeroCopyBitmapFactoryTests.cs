@@ -54,6 +54,44 @@ public class ZeroCopyBitmapFactoryTests
     }
 
     [Test]
+    public void GenerateFrozenBitmap_DrawsHigherPriorityOverlappingTileLast()
+    {
+        var lower = new SampleImageTile(
+            "lower",
+            new SpatialBounds(0, 0, 8, 8),
+            8,
+            8,
+            () => Enumerable.Repeat((byte)40, 64).ToArray(),
+            [],
+            priority: 1);
+        var higher = new SampleImageTile(
+            "higher",
+            new SpatialBounds(0, 0, 8, 8),
+            8,
+            8,
+            () => Enumerable.Repeat((byte)200, 64).ToArray(),
+            [],
+            priority: 2);
+        _ = lower.Pixels;
+        _ = higher.Pixels;
+        var tiles = new[] { higher, lower };
+        var residentPayloads = tiles.ToDictionary(
+            tile => tile.CreateBackgroundTileRequest(0).CacheKey,
+            tile => new BackgroundTilePayload(tile.CreateBackgroundTileRequest(0), tile.Pixels));
+        using var factory = new ZeroCopyBitmapFactory(8, 8);
+
+        var bitmap = factory.GenerateFrozenBitmap(
+            tiles,
+            [],
+            new CameraTransform().Capture(),
+            residentPayloads);
+        var pixels = new byte[8 * 8 * 4];
+        bitmap.CopyPixels(pixels, 8 * 4, 0);
+
+        Assert.That(ReadGray(pixels, 8, 0, 0), Is.EqualTo(200));
+    }
+
+    [Test]
     public void GenerateFrozenBitmap_ComposesAggregateAnnotationBoxes()
     {
         var annotation = new SampleAnnotation(
@@ -200,6 +238,7 @@ public class ZeroCopyBitmapFactoryTests
             [tile],
             [],
             new CameraTransform().Capture(),
+            showImageTiles: false,
             showBackgroundImages: false);
         var pixels = new byte[64 * 32 * 4];
         bitmap.CopyPixels(pixels, 64 * 4, 0);
@@ -336,8 +375,9 @@ public class ZeroCopyBitmapFactoryTests
         }
     }
 
-    [Test]
-    public void GenerateFrozenBitmap_ComposesAdjacentMipPayloadsLikeOneWidePayload()
+    [TestCase(0.5, 0)]
+    [TestCase(0.85, -1.2)]
+    public void GenerateFrozenBitmap_ComposesAdjacentMipPayloadsLikeOneWidePayload(double scale, double offset)
     {
         var leftTile = new SampleImageTile(
             "left-mip-tile",
@@ -364,8 +404,9 @@ public class ZeroCopyBitmapFactoryTests
             []);
         var widePayload = new BackgroundTilePayload(wideTile.CreateBackgroundTileRequest(1), [0, 10, 40, 50, 20, 30, 60, 70]);
         var camera = new CameraTransform();
-        Assert.That(camera.Zoom(0.5, new ScreenPoint(0, 0)), Is.True);
+        Assert.That(camera.Zoom(scale, new ScreenPoint(0, 0)), Is.True);
 
+        camera.Pan(offset, 0);
         using var tiledFactory = new ZeroCopyBitmapFactory(4, 2);
         var tiledBitmap = tiledFactory.GenerateFrozenBitmap(
             [leftTile, rightTile],

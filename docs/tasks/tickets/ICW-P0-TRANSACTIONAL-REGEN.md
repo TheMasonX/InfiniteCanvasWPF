@@ -114,6 +114,20 @@ The rollback path needs the old defect template pool to not have been disposed p
 dotnet test tests/InfiniteCanvas.Tests --configuration Release --filter "RegenRollback|RegenerateFailure"
 ```
 
+## Evidence Update, 2026-08-10
+
+Focused background-tile tests pass 16/16. The Core Release suite passes 229/229. The Windows Release suite passes 45/45. The App Release build passes.
+
+No test matched `RegenRollback` or `RegenerateFailure`. The existing suites therefore do not prove rollback. Keep this P0 task Proposed until ICW-102 permits restoration of the previous bitmap pools.
+
+### Agent Guidance
+
+Add a deterministic generation failure seam before changing `RegenerateSceneAsync`. First establish one valid scene. Then cause only the second generation operation to fail after pre-publication mutation begins.
+
+Assert the original tile references, annotations, bounds, spatial index, displayed raster, and settings remain observable after failure. Assert one error status and one logged exception. Assert a later successful regeneration still works.
+
+Test shutdown cancellation separately. Do not infer cancellation behavior from the ordinary exception path. Do not dispose the previous defect pool before rollback becomes impossible.
+
 ## Notes
 
 This ticket is causally linked to ICW-102: defect bitmap pool disposal must be fenced before rollback can restore old tiles safely. The dependency is real — do not implement this before ICW-102 lands.

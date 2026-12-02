@@ -64,3 +64,11 @@ Verified at HEAD c552830: the ICW-316/ICW-316A audits confirmed input abstractio
 
 - ICW-312 (data source abstraction)
 - ADR-0007 (component boundary)
+
+## Audit Synthesis Update, 2026-08-22
+
+Keep this task user-deferred and narrow its future scope to a small immutable interaction options model.
+The first host must select wheel, modifier, pan, selection, and region behavior without subclassing the control.
+Do not create a broad policy or plugin framework.
+
+Validation requires a control test for each approved mode and preservation of the current default behavior.

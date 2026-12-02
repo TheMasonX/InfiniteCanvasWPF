@@ -14,6 +14,20 @@ namespace InfiniteCanvas.Controls;
 /// </summary>
 public sealed class CanvasFrame
 {
+    /// <summary>Builds a frame from the raster and visible items captured for one render request.</summary>
+    public CanvasFrame(
+        BitmapSource raster,
+        IReadOnlyList<ICanvasItem> items,
+        SpatialBounds viewport,
+        int totalItemCount,
+        CanvasFrameIdentity identity,
+        CanvasLayerPlan? layerPlan = null)
+        : this(raster, items, viewport, items?.Count ?? throw new ArgumentNullException(nameof(items)),
+            totalItemCount, raster?.PixelWidth ?? throw new ArgumentNullException(nameof(raster)),
+            raster.PixelHeight, checked((int)identity.RenderSequence), identity, layerPlan)
+    {
+    }
+
     public CanvasFrame(
         BitmapSource raster,
         IReadOnlyList<ICanvasItem> items,

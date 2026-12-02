@@ -44,7 +44,7 @@ Create a reusable `audit-synthesis` skill for skeptical, source-verified synthes
 - Tracker entries identify validation commands and the next step.
 - The audit workflow creates a master findings list before council review.
 - The council workflow uses three independent seats by default.
-- Delegated work writes recovery artifacts under the user-supplied directory, or `D:\Temp\Subagents\<run-id>\` by default.
+- Delegated work writes recovery artifacts outside the repository under an approved external directory.
 
 ## Validation
 

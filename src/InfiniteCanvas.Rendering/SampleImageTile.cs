@@ -63,7 +63,8 @@ public sealed class SampleImageTile
         byte placeholderValue = 128,
         Func<int, byte[]>? mipPixelFactory = null,
         Func<CancellationToken, byte[]>? cancellablePixelFactory = null,
-        Func<int, CancellationToken, byte[]>? cancellableMipPixelFactory = null)
+        Func<int, CancellationToken, byte[]>? cancellableMipPixelFactory = null,
+        double priority = 0)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         ArgumentNullException.ThrowIfNull(pixelFactory);
@@ -76,6 +77,12 @@ public sealed class SampleImageTile
 
         Id = id;
         Bounds = bounds;
+        if (!double.IsFinite(priority))
+        {
+            throw new ArgumentOutOfRangeException(nameof(priority));
+        }
+
+        Priority = priority;
         PixelWidth = pixelWidth;
         PixelHeight = pixelHeight;
         _placeholderValue = placeholderValue;
@@ -118,6 +125,8 @@ public sealed class SampleImageTile
 
     public SpatialBounds Bounds { get; }
 
+    public double Priority { get; }
+
     public int PixelWidth { get; }
 
     public int PixelHeight { get; }
@@ -134,7 +143,8 @@ public sealed class SampleImageTile
                 Bounds,
                 PixelWidth,
                 PixelHeight,
-                PlaceholderValue),
+                PlaceholderValue,
+                Priority),
             mipLevel);
     }
 
@@ -421,7 +431,7 @@ public sealed class SampleImageTile
         var claimant = GetClaimantId();
         for (var mip = 0; mip <= BackgroundTileMipPolicy.MaxMipLevel; mip++)
         {
-            var oldKey = new BackgroundTileCacheKey("synthetic", Id, oldRevision, mip);
+            var oldKey = new BackgroundTileCacheKey(SourceId, Id, oldRevision, mip);
             _coordinator?.RemoveClaimant(oldKey, claimant);
         }
 
@@ -581,7 +591,7 @@ public sealed class SampleImageTile
             return;
         }
 
-        var key = new BackgroundTileCacheKey("synthetic", Id, Volatile.Read(ref _generationEpoch), 0);
+        var key = new BackgroundTileCacheKey(SourceId, Id, Volatile.Read(ref _generationEpoch), 0);
         var reservationBytes = GetByteCostForMip(PixelWidth, PixelHeight, 0);
         RenderingDiagnostics.RecordCurrent(RenderingDiagnosticOutcome.Requested, 0, residentPayloadBytes: reservationBytes);
 
@@ -789,7 +799,7 @@ public sealed class SampleImageTile
             }
         }
 
-        var key = new BackgroundTileCacheKey("synthetic", Id, Volatile.Read(ref _generationEpoch), mipLevel);
+        var key = new BackgroundTileCacheKey(SourceId, Id, Volatile.Read(ref _generationEpoch), mipLevel);
         var reservationBytes = GetByteCostForMip(PixelWidth, PixelHeight, mipLevel);
         RenderingDiagnostics.RecordCurrent(RenderingDiagnosticOutcome.Requested, mipLevel, residentPayloadBytes: reservationBytes);
 
@@ -958,11 +968,12 @@ public class SampleAnnotation : ISpatialEntity, ICanvasItem
     public SpatialBounds Bounds {get; }
     public Bgra32Color Color {get; }
     public string Classification {get; }
+    public int SeverityLevel { get; }
 
     private readonly Lazy<IReadOnlyDictionary<string, object>> _featuresLazy;
     private readonly Lazy<AnnotationMetrics> _metricsLazy;
 
-    public SampleAnnotation(string id, string tileId, string objectId, SpatialBounds bounds, Bgra32Color color, string classification, Func<IReadOnlyDictionary<string, object>> features, int defectPixelWidth, int defectPixelHeight, byte[] defectPixels, AnnotationMetrics? metrics = null)
+    public SampleAnnotation(string id, string tileId, string objectId, SpatialBounds bounds, Bgra32Color color, string classification, Func<IReadOnlyDictionary<string, object>> features, int defectPixelWidth, int defectPixelHeight, byte[] defectPixels, AnnotationMetrics? metrics = null, int severityLevel = 0)
     {
         Id = id;
         TileId = tileId;
@@ -970,6 +981,7 @@ public class SampleAnnotation : ISpatialEntity, ICanvasItem
         Bounds = bounds;
         Color = color;
         Classification = classification;
+        SeverityLevel = severityLevel;
         _featuresLazy = new(features);
         _metricsLazy = new(() => metrics ?? ReadMetrics(_featuresLazy.Value));
         DefectPixelWidth = defectPixelWidth;

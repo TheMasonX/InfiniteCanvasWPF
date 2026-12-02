@@ -116,30 +116,26 @@ public sealed class BackgroundTileMaterializer : IDisposable
     {
         lock (_gate)
         {
-            var bestDistance = int.MaxValue;
-            BackgroundTilePayload? bestPayload = null;
-            foreach (var entry in _resident)
+            var key = request.CacheKey;
+            if (_resident.TryGetValue(key, out var exact))
             {
-                if (!string.Equals(entry.Key.SourceId, request.CacheKey.SourceId, StringComparison.Ordinal)
-                    || !string.Equals(entry.Key.TileId, request.CacheKey.TileId, StringComparison.Ordinal)
-                    || entry.Key.ContentRevision != request.CacheKey.ContentRevision)
-                {
-                    continue;
-                }
-
-                var distance = Math.Abs(entry.Key.MipLevel - request.MipLevel);
-                if (distance < bestDistance
-                    || (distance == bestDistance && entry.Key.MipLevel < (bestPayload?.Request.MipLevel ?? int.MaxValue)))
-                {
-                    bestDistance = distance;
-                    bestPayload = entry.Value.Payload;
-                }
+                payload = exact.Payload;
+                return true;
             }
 
-            if (bestPayload is not null)
+            // Probe only this tile's mip family, closest first. Prefer the finer
+            // payload when two resident levels are equally far from the request.
+            for (var distance = 1; distance <= BackgroundTileMipPolicy.MaxMipLevel; distance++)
             {
-                payload = bestPayload;
-                return true;
+                var finer = key.MipLevel - distance;
+                var coarser = key.MipLevel + distance;
+                if ((finer >= 0 && _resident.TryGetValue(key with { MipLevel = finer }, out var entry))
+                    || (coarser <= BackgroundTileMipPolicy.MaxMipLevel
+                        && _resident.TryGetValue(key with { MipLevel = coarser }, out entry)))
+                {
+                    payload = entry.Payload;
+                    return true;
+                }
             }
         }
 
@@ -272,9 +268,11 @@ public sealed class BackgroundTileMaterializer : IDisposable
             _staleCompletionCount = 0;
             _cancellationCount = 0;
             _lastResetAtUtc = DateTimeOffset.UtcNow;
-        }
 
-        _coordinator.CancelAll();
+            // Keep invalidation and coordinator cancellation in one gate. This
+            // prevents a same-key request from coalescing onto pre-reset work.
+            _coordinator.CancelAll();
+        }
     }
 
     public void Dispose()

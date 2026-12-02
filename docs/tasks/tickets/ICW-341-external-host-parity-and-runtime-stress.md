@@ -28,7 +28,7 @@ links:
   - benchmarks/InfiniteCanvas.Benchmarks/TileWorkCoordinatorBenchmarks.cs
   - docs/benchmarks/BENCHMARKS.md
 created: 2026-08-07
-updated: 2026-08-08
+updated: 2026-08-23
 ---
 
 ## Summary
@@ -67,7 +67,8 @@ The first vertical slice now uses a neutral external tile source, scene source, 
 ## Validation
 
 - Command: `dotnet test tests/InfiniteCanvas.Windows.Tests/InfiniteCanvas.Windows.Tests.csproj --configuration Release`; `dotnet run --project benchmarks/InfiniteCanvas.Benchmarks/InfiniteCanvas.Benchmarks.csproj --configuration Release -- --filter *TileWorkCoordinator*`.
-- Result: The external host fixture proves neutral materialization and frame publication. It does not prove MainWindow regeneration atomicity, legacy tile-owned materialization removal, same-epoch completion ordering, or long-running runtime stress.
+- Result: The external host fixture proves neutral materialization and frame publication. Source-neutral priority ordering has focused contract and compositor evidence. The isolated background-image visibility failure was a stale test expectation and now passes. MainWindow regeneration atomicity, legacy materialization removal, same-epoch completion ordering, repeated close, and long-running runtime stress remain open.
+- Evidence update, 2026-08-10: focused Windows host, external viewport, and zero-copy tests pass 37/37. The Windows Release suite passes 45/45. The coordinator benchmark archive completed, but it does not exercise the external host. Same-epoch completion, reset-and-re-request, callback failure, and host navigation stress remain unimplemented.
 
 ## Notes
 
@@ -78,6 +79,12 @@ The runtime stress fixture must force a same-key request through that interval.
 
 The MVP proof stays in the Windows consumer-host test assembly. It does not add a second renderer, a production host abstraction, or a new executable.
 
+### Agent Guidance
+
+Keep each missing gate separate. Reuse the ICW-076 materializer test for same-key reset behavior. Use ICW-340 for callback failure semantics. This task verifies their effect through the external host only after the focused tests define the contracts.
+
+For host stress, use a bounded deterministic sequence of pan, zoom, resize, regeneration, failure, and close actions. Record the frame identity, raster source identity, resident keys, and cleanup counters after each action. Do not use elapsed time as a correctness oracle.
+
 ## Latest Audit Findings
 
 - [F-003, same-epoch duplicate completion lacks direct proof](../../audits/external-material-inspection-readiness-audit-26-08-08-12-35-58.md)
@@ -86,6 +93,19 @@ The MVP proof stays in the Windows consumer-host test assembly. It does not add 
 - [F-007, deterministic demo data is not fully extracted](../../audits/external-material-source-annotation-readiness-audit-26-08-08.md)
 
 ## Related Tasks
+
+## Audit Synthesis Update, 2026-08-22
+
+Add evidence gates for same-epoch completion, reset and re-request ordering, callback failure, arbitrary overlap ordering, source-session separation, adapter isolation, and repeated close.
+Record active work, reservations, callback counts, frame identity, and native resource state after each stress action.
+Do not claim external viewport readiness until ICW-029, ICW-076, ICW-340, ICW-338, and ICW-343 gates pass.
+
+The Windows Release suite previously passed 47/47. The current run passes 47/48 because `GenerateFrozenBitmap_SkipsTileIndexLabelsWhenBackgroundImagesHidden` fails independently of this slice.
+Focused materializer reset ordering and canceled-success tests pass 3/3.
+Repeated close during active generation, adapter isolation, overlap ordering, and the full consumer matrix remain open.
+
+The 2026-08-23 implementation slice adds a neutral-host matrix test for viewport sizing, scene bounds, raster visibility, ordered layers, and point selection. The focused consumer-host test passes.
+This is a partial host-parity gate only.
 
 - ICW-337
 - ICW-076

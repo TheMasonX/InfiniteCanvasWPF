@@ -26,6 +26,22 @@ Treat every external claim as unverified until source evidence supports it. Do n
 - DesignDoc.md, README.md, ADRs, requirements, source, tests, benchmarks, and task trackers.
 - Optional runtime logs, traces, reproductions, or user decisions.
 
+## Execution Modes
+
+- **Full reconciliation:** verify all supplied claims, reconcile prior reports, and update durable planning records.
+- **Net-new:** report only findings whose mechanism is not already covered, while retaining provenance links for corrections and duplicates.
+- **Validation-first:** when the user supplies an existing synthesis or fixed-point report, verify its accepted and fixed claims before extracting new claims.
+
+If the user does not specify a mode, use full reconciliation. State the selected mode, scope, exclusions, and fixed point in the run manifest and report.
+
+## Missing-Artifact Policy
+
+- If a named report template, tracker, ADR, task directory, or design document is absent, record it as an unavailable source and use the nearest repository-approved format. Do not invent prior task coverage.
+- If a required fixed point cannot be resolved, stop the diff-specific portion and report the exact failed reference. Continue only with explicitly non-diff evidence.
+- If a fixed-point diff is empty, distinguish an intentionally empty review from an invalid reference. Continue only when the user asked for a no-change verification; otherwise stop and report the empty diff.
+- If task creation or tracker mutation is unavailable, complete the evidence report with proposed task actions, mark them as pending durable-record synchronization, and do not claim that records were created.
+- If council delegation is unavailable or not authorized, perform the required review in-process and label it as self-simulated; do not imply independent seats were run.
+
 ## Procedure
 
 ### 1. Establish the recovery workspace
@@ -47,6 +63,7 @@ Copy or summarize temporary artifacts into the final report only after verificat
 - State the scope, exclusions, review mode, and timestamp.
 - For diff review, verify the reference with `git rev-parse`, then inspect `git diff <ref>...HEAD` and `git log <ref>..HEAD --oneline`.
 - Stop if a required fixed point does not resolve or the required diff is empty.
+- For non-diff reviews, record `Fixed point: N/A` rather than manufacturing a reference.
 
 ### 3. Inventory sources before reading claims
 
@@ -138,7 +155,7 @@ Use calibrated percentages. Explain the evidence and the uncertainty behind ever
 
 ### 9. Run the supplementary council review
 
-After extraction and initial verification, invoke the `council` skill for high-impact or multi-source reconciliations.
+After extraction and initial verification, invoke the `council` skill for high-impact or multi-source reconciliations, subject to the Missing-Artifact Policy.
 Use three independent seats by default, plus the main-agent synthesizer.
 Increase the seat count only when the scope requires additional specialist coverage.
 Pass every seat the same evidence pack and master findings list from the recovery workspace.
@@ -218,4 +235,10 @@ The complete template and field definitions are in [docs/formats/report-FORMAT.m
 - `/audit-synthesis independently verify the latest external audit against source at HEAD`
 - `/audit-synthesis correct provenance and task duplication across the audit series`
 - `/audit-synthesis review the rendering audit with Standards and Spec axes`
+
+## References
+
+- [`../../docs/formats/report-FORMAT.md`](../../docs/formats/report-FORMAT.md) — synthesis report contract
+- [`../council/SKILL.md`](../council/SKILL.md) — supplementary council review
+- [`../subagent-swarm/SKILL.md`](../subagent-swarm/SKILL.md) — delegated research when authorized
 

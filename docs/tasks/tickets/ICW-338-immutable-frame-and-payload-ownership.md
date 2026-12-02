@@ -69,3 +69,9 @@ This task narrows the immutability claim from ICW-316A and the payload contract 
 - ICW-337
 - ICW-076
 - ICW-316A
+
+## Audit Synthesis Update, 2026-08-22
+
+Retain payload ownership as separate from callback failure handling.
+Add item-state stability tests that mutate a host item after publication and concurrent-read tests for accepted frame items.
+The accepted frame must expose stable identity and bounds for its full lifetime.

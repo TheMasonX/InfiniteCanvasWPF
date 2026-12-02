@@ -492,38 +492,38 @@ public sealed class TileWorkCoordinator : IDisposable
                 var pixels = await item.Factory(item.WorkToken).ConfigureAwait(false);
 
                 var wasCanceled = false;
+                var disposed = false;
                 lock (_lock)
                 {
-                    if (_disposed)
-                        return;
-
                     wasCanceled = item.State == TileWorkItemState.Canceled;
-                    if (!wasCanceled)
+                    disposed = _disposed;
+                    if (!disposed && !wasCanceled)
                     {
                         item.State = TileWorkItemState.Completed;
                         Interlocked.Increment(ref _completedCount);
-                        _items.Remove(item.CacheKey);
                     }
-
-                    // Always decrement active count when the worker physically stops.
-                    // This ensures the concurrency cap reflects real execution, not
-                    // cancellation-request state. If CancelWorkItem ran first, it does
-                    // not decrement — only this termination path does.
-                    _activeCount--;
-                    Log.Verbose("Coord COMPLETE {SourceId}/{TileId} mip{MipLevel} rev{Rev} (active now {Active})",
-                        item.CacheKey.SourceId, item.CacheKey.TileId, item.CacheKey.MipLevel,
-                        item.CacheKey.ContentRevision, _activeCount);
                 }
+
+                HandleWorkStopped(item, wasCanceled ? TileWorkItemState.Canceled : TileWorkItemState.Completed);
+
+                if (disposed)
+                    return;
 
                 // Release work-level ownership before claimant callbacks. The
                 // claimant callbacks can then observe the completed payload,
                 // while work-level cleanup still runs when no claimant remains.
-                item.DispatchWorkCompleted(pixels);
-                // Always dispatch completion so the tile can reset its
-                // generation-queued flag, even if the item was canceled
-                // (the factory ran to completion). The tile's callback
-                // handles epoch checks and decides whether to publish.
-                item.DispatchCompleted(pixels);
+                if (wasCanceled)
+                {
+                    var cancellation = new OperationCanceledException(
+                        "Tile work was canceled during generation");
+                    item.DispatchWorkFailed(cancellation);
+                    item.DispatchFailed(cancellation);
+                }
+                else
+                {
+                    item.DispatchWorkCompleted(pixels);
+                    item.DispatchCompleted(pixels);
+                }
                 DrainQueue();
             }
             catch (OperationCanceledException)
@@ -532,11 +532,13 @@ public sealed class TileWorkCoordinator : IDisposable
                     item.CacheKey.SourceId, item.CacheKey.TileId, item.CacheKey.MipLevel,
                     item.CacheKey.ContentRevision);
                 HandleWorkStopped(item, TileWorkItemState.Canceled);
-                item.DispatchWorkFailed(new OperationCanceledException(
-                    "Tile work was canceled during generation"));
-                // Notify tile that work was canceled so it can reset flags.
-                item.DispatchFailed(new OperationCanceledException(
-                    "Tile work was canceled during generation"));
+                if (!IsDisposed())
+                {
+                    item.DispatchWorkFailed(new OperationCanceledException(
+                        "Tile work was canceled during generation"));
+                    item.DispatchFailed(new OperationCanceledException(
+                        "Tile work was canceled during generation"));
+                }
                 DrainQueue();
             }
             catch (Exception ex)
@@ -545,8 +547,11 @@ public sealed class TileWorkCoordinator : IDisposable
                     item.CacheKey.SourceId, item.CacheKey.TileId, item.CacheKey.MipLevel,
                     item.CacheKey.ContentRevision);
                 HandleWorkStopped(item, TileWorkItemState.Failed);
-                item.DispatchWorkFailed(ex);
-                item.DispatchFailed(ex);
+                if (!IsDisposed())
+                {
+                    item.DispatchWorkFailed(ex);
+                    item.DispatchFailed(ex);
+                }
                 DrainQueue();
             }
         }, _disposeCts.Token);
@@ -561,24 +566,16 @@ public sealed class TileWorkCoordinator : IDisposable
             // canceled externally. This ensures the concurrency cap correctly
             // represents physical execution.
             //
-            // If disposed, skip other cleanup — CancelAll/Dispose already
-            // removed the item and released its reservation.
-            if (_disposed)
-            {
-                _activeCount = Math.Max(0, _activeCount - 1);
-                return;
-            }
-
             // If the item was already canceled externally (by CancelWorkItem),
             // skip state/diagnostic changes but still decrement active count
             // because this worker is physically done.
             var alreadyCanceled = item.State == TileWorkItemState.Canceled;
-            if (!alreadyCanceled)
+            if (!_disposed && !alreadyCanceled)
             {
                 item.State = finalState;
                 if (finalState == TileWorkItemState.Canceled)
                     Interlocked.Increment(ref _canceledCount);
-                else
+                else if (finalState == TileWorkItemState.Failed)
                     Interlocked.Increment(ref _failedCount);
             }
 
@@ -596,6 +593,14 @@ public sealed class TileWorkCoordinator : IDisposable
             }
 
             item.DisposeReservation();
+        }
+    }
+
+    private bool IsDisposed()
+    {
+        lock (_lock)
+        {
+            return _disposed;
         }
     }
 

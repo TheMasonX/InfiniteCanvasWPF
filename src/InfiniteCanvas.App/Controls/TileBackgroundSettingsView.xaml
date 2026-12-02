@@ -23,7 +23,7 @@
                                     NumericType="Integer"
                                     Value="{Binding TargetValue, Mode=TwoWay}" />
             <controls:SliderTextBox Label="Noise amplitude"
-                                    Minimum="0" Maximum="24" TickFrequency="1"
+                                    Minimum="0" Maximum="128" TickFrequency="1"
                                     NumericType="Integer"
                                     Value="{Binding Noise, Mode=TwoWay}" />
             <controls:SliderTextBox Label="Defect circles"

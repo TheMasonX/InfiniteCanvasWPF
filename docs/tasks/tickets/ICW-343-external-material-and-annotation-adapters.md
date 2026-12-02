@@ -30,7 +30,7 @@ links:
   - src/InfiniteCanvas.Rendering/SampleImageTileSource.cs
   - src/InfiniteCanvas.App/MainWindow.xaml.cs
 created: 2026-08-08
-updated: 2026-08-08
+updated: 2026-08-23
 ---
 
 ## Summary
@@ -70,7 +70,7 @@ The active raster path still accepts sample tiles and sample annotations.
 ## Validation
 
 - Command: `dotnet test tests/InfiniteCanvas.Tests/InfiniteCanvas.Tests.csproj --configuration Release`; `dotnet test tests/InfiniteCanvas.Windows.Tests/InfiniteCanvas.Windows.Tests.csproj --configuration Release`; `dotnet build src/InfiniteCanvas.App/InfiniteCanvas.App.csproj --configuration Release`; `pwsh -NoProfile -File scripts/Validate-TaskTracker.ps1 -Path docs/tasks`
-- Result: Pending design and implementation. Current source review confirms that the materializer contracts are partial and that sample tile and annotation types remain in the active raster path.
+- Result: Source-neutral tile priority and deterministic back-to-front ordering are implemented. Focused Core contract tests pass 3/3, and focused Windows compositor tests pass 20/20. Heterogeneous annotation adapters and sample-data extraction remain open.
 
 ## Notes
 
@@ -86,3 +86,14 @@ ADR-0008 records the proposed boundary and the open API shape.
 - ICW-339
 - ICW-340
 - ICW-341
+
+## Audit Synthesis Update, 2026-08-22
+
+Add neutral host fixtures for arbitrary tile bounds, reversed input order, priority ordering, equal-priority tile-ID tie breaking, and source-session separation.
+Add one adapter fixture for defect, marker, and region data without reusable references to sample types.
+Keep camera geometry and sample generation outside reusable contracts.
+
+Record the approved minimum layer matrix before adding richer layer contracts.
+
+The 2026-08-23 test slice consumes neutral `ICanvasItem` and `ICanvasSceneSource` fixtures.
+It does not yet prove material or annotation adapter isolation.

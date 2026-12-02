@@ -404,7 +404,7 @@ S1, S12.
 | S13 | `docs/audits/icw-viewport-requirements-audit.md`, `docs/audits/infinitecanvaswpf-implementer-handoff-26-08-06-19-53-24.md` | audit and handoff | 2026-08-06 | yes | Viewport requirements and implementation status claims. |
 | S14 | `docs/audits/infinitecanvaswpf-icw-delta-findings-26-08-06-04-56-54.md`, `docs/audits/infinitecanvaswpf-icw-delta-findings-26-08-09-19-00-39.md`, `docs/audits/infinitecanvaswpf-icw-delta-findings-26-08-10-01-04-29.md`, `docs/audits/infinitecanvaswpf-icw-delta-findings-26-08-10-23-03-40.md` | audit files | 2026-08-06 through 2026-08-10 | yes | Delta claims and stale historical states. |
 | S15 | `docs/tasks/tickets/ICW-P0-TRANSACTIONAL-REGEN.md` | task | working tree | yes | Existing owner for transactional regeneration. |
-| S16 | `D:\Temp\Subagents\audit-synthesis-20260810-second-pass\master-findings-extract.json` | recovery artifact | 2026-08-10 | yes | Extracted claim inventory. Intermediate artifact remains outside repository. |
+| S16 | Private recovery artifact, stable source ID only | recovery artifact | 2026-08-10 | yes | Extracted claim inventory. Intermediate artifact remains outside repository. |
 
 ## Task and Sprint Updates
 

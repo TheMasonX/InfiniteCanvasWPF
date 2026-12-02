@@ -8,7 +8,7 @@ public sealed class AnnotationOverlayPoolingWiringTests
     [Test]
     public void CanvasControl_UsesRetainedAnnotationVisualsAndUnregistersStaleEntries()
     {
-        var controlCode = File.ReadAllText(Path.Combine(RepositoryRoot, "src", "InfiniteCanvas.Controls", "CanvasControl.xaml.cs"));
+        var controlCode = File.ReadAllText(Path.Combine(RepositoryRoot, "src", "InfiniteCanvas.Controls", "CanvasControl.Annotations.cs"));
         var providerCode = File.ReadAllText(Path.Combine(RepositoryRoot, "src", "InfiniteCanvas.Rendering", "AnnotationLabelProvider.cs"));
         var appCode = File.ReadAllText(Path.Combine(RepositoryRoot, "src", "InfiniteCanvas.App", "MainWindow.xaml.cs"));
 
@@ -21,6 +21,9 @@ public sealed class AnnotationOverlayPoolingWiringTests
             Assert.That(controlCode, Does.Contain("annotationLayer.Children.Clear();"));
             Assert.That(controlCode, Does.Contain("_lastAnnotationItems = null;"));
             Assert.That(controlCode, Does.Contain("_selectionOutlineAnimator.Apply"));
+            Assert.That(controlCode, Does.Contain("SelectedAnnotationZIndex = int.MaxValue"));
+            Assert.That(controlCode, Does.Contain("state.Outline.Width = width"));
+            Assert.That(controlCode, Does.Contain("Canvas.SetZIndex"));
             Assert.That(controlCode, Does.Contain("UnregisterItemVisual(pair.Value.Element)"));
             Assert.That(controlCode, Does.Contain("new FontFamily(\"Consolas\")"));
             Assert.That(providerCode, Does.Contain("AnnotationLabelProvider"));

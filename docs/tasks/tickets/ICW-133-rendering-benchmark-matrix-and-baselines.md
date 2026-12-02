@@ -3,7 +3,7 @@ id: ICW-133
 author: Copilot
 key: ICW-133
 title: Build a stage-isolated rendering benchmark matrix
-status: Done
+status: In Progress
 type: Improvement
 priority: P1
 tags:
@@ -22,7 +22,7 @@ links:
   - docs/benchmarks/BENCHMARKS.md
   - BenchmarkDotNet.Artifacts/results/InfiniteCanvas.Benchmarks.TileMaterializationBenchmarks-report-github.md
 created: 2026-07-26
-updated: 2026-08-10
+updated: 2026-08-23
 ---
 
 ## Summary
@@ -57,7 +57,7 @@ The current artifact reports 95.41 ms at 2048 and 675.74 ms at 8192 with `Iterat
 
 Wave Q completed the matrix and archived repeated evidence in `docs/handoffs/2026-08-06-wave-q-rendering-benchmark-matrix.md`. The run used three warmup and iteration samples through the stable benchmark attributes, with one warmup and three iterations for the focused capture. BenchmarkDotNet warned that small mip workloads run below 100 ms, so the results remain baseline evidence and do not support percentage claims.
 
-Audit synthesis follow-up: no benchmark source currently calls `RenderingDiagnostics.Activate`. The activation decision remains open. Do not enable diagnostics globally because the production contract is opt-in.
+Audit synthesis follow-up: no benchmark source currently calls `RenderingDiagnostics.Activate`. Add one deterministic first-consumer probe and archive its stage output. Do not enable diagnostics globally because the production contract is opt-in.
 
 ## Related Tasks
 

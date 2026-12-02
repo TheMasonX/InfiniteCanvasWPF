@@ -3,7 +3,7 @@ id: ICW-132
 author: Copilot
 key: ICW-132
 title: Add stage-level rendering performance instrumentation
-status: Done
+status: In Progress
 type: Improvement
 priority: P1
 tags:
@@ -23,7 +23,7 @@ links:
   - src/InfiniteCanvas.Rendering/ZeroCopyBitmapFactory.Windows.cs
   - docs/requirements/functional-requirements-and-invariants.md
 created: 2026-07-26
-updated: 2026-08-10
+updated: 2026-08-23
 ---
 
 ## Summary
@@ -50,7 +50,7 @@ Make profiling actionable by attributing rendering cost to native noise generati
 
 The diagnostics surface does not yet export a BenchmarkDotNet report. ICW-133 remains responsible for repeated benchmark runs and archived hardware metadata.
 
-Audit synthesis follow-up: `RenderingDiagnostics.Activate` has a current test caller but no benchmark caller. Preserve opt-in activation. ICW-132 owns the activation contract and ICW-133 owns the benchmark consumer decision and evidence.
+Audit synthesis follow-up: `RenderingDiagnostics.Activate` has a current test caller but no first-consumer benchmark caller. Preserve opt-in activation. ICW-132 owns the activation contract and ICW-133 owns the benchmark consumer decision and evidence.
 
 ## Validation
 

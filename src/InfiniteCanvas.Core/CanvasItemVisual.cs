@@ -32,9 +32,13 @@ public interface ICanvasItemVisualProvider
 
     int MaxItems { get; }
 
+    int MaximumSeverity => int.MaxValue;
+
     bool CanProvide(ICanvasItem item);
 
     double GetPriority(ICanvasItem item);
+
+    int GetSeverity(ICanvasItem item) => 0;
 
     CanvasItemVisual GetVisual(ICanvasItem item);
 }

@@ -1,15 +1,15 @@
 {
   "fixedPoint": "267e8c13e5decafa9150d4141067700511139643",
-  "generatedUtc": "2026-08-11T00:50:07.6810177Z",
+  "generatedUtc": "2026-08-23T20:14:08.1109208Z",
   "counts": {
     "fixedPointMarkdown": 411,
     "fixedPointAudits": 108,
     "fixedPointTickets": 245,
     "fixedPointHandoffs": 58,
-    "currentAudits": 121,
-    "currentTickets": 239,
-    "currentHandoffs": 59,
-    "recoveryInputs": 14
+    "currentAudits": 125,
+    "currentTickets": 252,
+    "currentHandoffs": 62,
+    "recoveryInputs": 4
   },
   "duplicateKeys": [],
   "duplicateIds": [],
@@ -180,6 +180,12 @@
     "ICW-349-demo-canvas-host-surface-extraction",
     "ICW-350-coordinator-and-cache-summary-log-flooding",
     "ICW-351-vertical-tile-strip-mip-merging",
+    "ICW-354",
+    "ICW-357",
+    "ICW-358",
+    "ICW-359",
+    "ICW-361",
+    "ICW-362",
     "TESTS-001-coalescing-tests-determinism",
     "ticket-core-zero-copy-lifetime",
     "ticket-rendering-zero-copy-safety",
@@ -200,6 +206,8 @@
     "2026-07-25-viewmodel-command-cancellation-and-errors",
     "AGT-002",
     "AGT-005",
+    "AGT-008",
+    "AGT-010",
     "ICW-001-presented-bitmap-lease",
     "ICW-002-unmapviewoffile-logging",
     "ICW-003-tilecachebudget-lru",
@@ -381,6 +389,15 @@
     "ICW-349-demo-canvas-host-surface-extraction",
     "ICW-350-coordinator-and-cache-summary-log-flooding",
     "ICW-351-vertical-tile-strip-mip-merging",
+    "ICW-354",
+    "ICW-355",
+    "ICW-357",
+    "ICW-358",
+    "ICW-359",
+    "ICW-360",
+    "ICW-361",
+    "ICW-362",
+    "ICW-363",
     "ICW-P0-ACTIVECOUNT-residuals",
     "ICW-P0-BUFFER-REUSE-SYNC",
     "ICW-P0-LEASE-RELEASE",
@@ -397,6 +414,7 @@
     "ticket-viewmodels-concurrency-and-rendering"
   ],
   "activeMissingTicket": [
+    "AGT-009",
     "ICW-350",
     "ICW-351",
     "ICW-347",
@@ -609,77 +627,63 @@
     "ICW-305",
     "ICW-014"
   ],
-  "statusMismatches": [],
+  "statusMismatches": [
+    {
+      "Id": "ICW-337",
+      "Ticket": "docs/tasks/tickets/ICW-337-external-material-inspection-readiness.md",
+      "TicketStatus": "Proposed",
+      "Tracker": "docs/tasks/active-tasks.md",
+      "TrackerStatus": "In Progress"
+    },
+    {
+      "Id": "ICW-337",
+      "Ticket": "docs/tasks/tickets/ICW-337-external-material-inspection-readiness.md",
+      "TicketStatus": "Proposed",
+      "Tracker": "docs/tasks/task-tracker.md",
+      "TrackerStatus": "In Progress"
+    },
+    {
+      "Id": "ICW-343",
+      "Ticket": "docs/tasks/tickets/ICW-343-external-material-and-annotation-adapters.md",
+      "TicketStatus": "Proposed",
+      "Tracker": "docs/tasks/active-tasks.md",
+      "TrackerStatus": "In Progress"
+    },
+    {
+      "Id": "ICW-343",
+      "Ticket": "docs/tasks/tickets/ICW-343-external-material-and-annotation-adapters.md",
+      "TicketStatus": "Proposed",
+      "Tracker": "docs/tasks/task-tracker.md",
+      "TrackerStatus": "In Progress"
+    },
+    {
+      "Id": "ICW-360",
+      "Ticket": "docs/tasks/tickets/ICW-360-defect-approximation-in-background-image.md",
+      "TicketStatus": "Proposed",
+      "Tracker": "docs/tasks/active-tasks.md",
+      "TrackerStatus": "In Progress"
+    }
+  ],
   "activeArchivedReferences": [],
   "recoveryInputs": [
     {
-      "Path": "docs/audits/audit-synthesis-reconciliation-26-08-10-18-46-21.md",
+      "Path": "docs/audits/external-viewport-audit-synthesis-26-08-22-09-51-25.md",
       "SuppliedDate": "",
       "ReviewStatus": "Unreviewed recovery input"
     },
     {
-      "Path": "docs/audits/icw-simplification-audit-delta-13.md",
+      "Path": "docs/audits/simplification-modularization-council-review-26-08-10-20-45-03.md",
       "SuppliedDate": "",
       "ReviewStatus": "Unreviewed recovery input"
     },
     {
-      "Path": "docs/audits/icw-streamlining-audit-delta-10.md",
-      "SuppliedDate": "",
+      "Path": "docs/handoffs/2026-08-22-viewport-mvp-high-roi-quick-fixes.md",
+      "SuppliedDate": "2026-08-22",
       "ReviewStatus": "Unreviewed recovery input"
     },
     {
-      "Path": "docs/audits/icw-streamlining-audit-delta-11.md",
-      "SuppliedDate": "",
-      "ReviewStatus": "Unreviewed recovery input"
-    },
-    {
-      "Path": "docs/audits/icw-streamlining-audit-delta-12.md",
-      "SuppliedDate": "",
-      "ReviewStatus": "Unreviewed recovery input"
-    },
-    {
-      "Path": "docs/audits/icw-streamlining-audit-delta-9.md",
-      "SuppliedDate": "",
-      "ReviewStatus": "Unreviewed recovery input"
-    },
-    {
-      "Path": "docs/audits/icw-viewport-requirements-audit.md",
-      "SuppliedDate": "",
-      "ReviewStatus": "Unreviewed recovery input"
-    },
-    {
-      "Path": "docs/audits/infinitecanvaswpf-icw-delta-findings-26-08-06-04-56-54.md",
-      "SuppliedDate": "",
-      "ReviewStatus": "Unreviewed recovery input"
-    },
-    {
-      "Path": "docs/audits/infinitecanvaswpf-icw-delta-findings-26-08-09-19-00-39.md",
-      "SuppliedDate": "",
-      "ReviewStatus": "Unreviewed recovery input"
-    },
-    {
-      "Path": "docs/audits/infinitecanvaswpf-icw-delta-findings-26-08-10-01-04-29.md",
-      "SuppliedDate": "",
-      "ReviewStatus": "Unreviewed recovery input"
-    },
-    {
-      "Path": "docs/audits/infinitecanvaswpf-icw-delta-findings-26-08-10-23-03-40.md",
-      "SuppliedDate": "",
-      "ReviewStatus": "Unreviewed recovery input"
-    },
-    {
-      "Path": "docs/audits/infinitecanvaswpf-icw-strategic-complexity-audit-26-08-10-23-26-34.md",
-      "SuppliedDate": "",
-      "ReviewStatus": "Unreviewed recovery input"
-    },
-    {
-      "Path": "docs/audits/infinitecanvaswpf-implementer-handoff-26-08-06-19-53-24.md",
-      "SuppliedDate": "",
-      "ReviewStatus": "Unreviewed recovery input"
-    },
-    {
-      "Path": "docs/handoffs/2026-08-10-icw-081-documentation-archive-handoff.md",
-      "SuppliedDate": "2026-08-10",
+      "Path": "docs/handoffs/2026-08-23-rendering-performance-and-first-consumer-mvp.md",
+      "SuppliedDate": "2026-08-23",
       "ReviewStatus": "Unreviewed recovery input"
     }
   ]

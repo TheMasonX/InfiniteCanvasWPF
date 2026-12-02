@@ -129,6 +129,13 @@ Archive policy:
 - Do not archive the only source of a requirement, acceptance gate, runtime result, or unresolved risk.
 - Move archive records in one inventory operation. Record before and after counts, duplicate identities, orphan files, tracker parity, and active references.
 
+## Audit Synthesis Update, 2026-08-22
+
+The private 2026-08-11 audit corpus was read directly from its external location.
+Its files remain outside the repository and are represented only by aggregate provenance in the synthesis report.
+Record the private recovery manifest as an untracked input during the next archive inventory.
+Do not copy private filenames, source paths, or report prose into active repository records.
+
 Handoff gates:
 
 1. Pin the repository revision and produce separate fixed-point and untracked-input manifests.

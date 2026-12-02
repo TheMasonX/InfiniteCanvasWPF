@@ -15,6 +15,12 @@ namespace InfiniteCanvas.App.Controls;
 /// </remarks>
 public partial class SliderTextBox : UserControl
 {
+    public static readonly RoutedEvent ValueChangedEvent = EventManager.RegisterRoutedEvent(
+        nameof(ValueChanged),
+        RoutingStrategy.Bubble,
+        typeof(RoutedPropertyChangedEventHandler<double>),
+        typeof(SliderTextBox));
+
     public static readonly DependencyProperty LabelProperty = DependencyProperty.Register(
         nameof(Label),
         typeof(string),
@@ -98,6 +104,12 @@ public partial class SliderTextBox : UserControl
         set => SetValue(ValueProperty, value);
     }
 
+    public event RoutedPropertyChangedEventHandler<double> ValueChanged
+    {
+        add => AddHandler(ValueChangedEvent, value);
+        remove => RemoveHandler(ValueChangedEvent, value);
+    }
+
     public bool ShowSlider
     {
         get => (bool)GetValue(ShowSliderProperty);
@@ -109,6 +121,10 @@ public partial class SliderTextBox : UserControl
         if (d is SliderTextBox control)
         {
             control.UpdateTextBoxFromValue((double)e.NewValue);
+            control.RaiseEvent(new RoutedPropertyChangedEventArgs<double>(
+                (double)e.OldValue,
+                (double)e.NewValue,
+                ValueChangedEvent));
         }
     }
 
