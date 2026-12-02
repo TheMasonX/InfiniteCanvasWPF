@@ -61,7 +61,7 @@ public sealed class CanvasControlConsumerHostTests
 
         control.PublishFrame(CreateFrame(new HostItem("neutral", new SpatialBounds(10, 20, 30, 40)), 1));
 
-        var annotationLayer = control.GetOverlayHost().AnnotationLayer;
+        var annotationLayer = control.AnnotationLayer;
         Assert.That(annotationLayer, Is.Not.Null);
         Assert.That(annotationLayer!.Children.OfType<Border>(), Has.Some.Matches<Border>(item =>
             item.Tag is HostItem hostItem && hostItem.Id == "neutral"));
@@ -78,7 +78,7 @@ public sealed class CanvasControlConsumerHostTests
         var frame = CreateFrame(new HostItem("neutral", new SpatialBounds(10, 20, 30, 40)), 1);
 
         control.PublishFrame(frame);
-        var annotationLayer = control.GetOverlayHost().AnnotationLayer!;
+        var annotationLayer = control.AnnotationLayer!;
         var retainedElement = annotationLayer.Children.OfType<Border>()
             .Single(element => element.Tag is HostItem);
 
@@ -137,7 +137,7 @@ public sealed class CanvasControlConsumerHostTests
         var selectedVisual = FindAnnotationVisual(control, selected);
 
         control.PublishFrame(CreateFrame([nearby, selected], 2));
-        var annotationLayer = control.GetOverlayHost().AnnotationLayer!;
+        var annotationLayer = control.AnnotationLayer!;
 
         Assert.Multiple(() =>
         {
@@ -181,7 +181,7 @@ public sealed class CanvasControlConsumerHostTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(control.GetOverlayHost().AnnotationLayer!.Children.OfType<Border>(),
+            Assert.That(control.AnnotationLayer!.Children.OfType<Border>(),
                 Has.None.Matches<Border>(element => element.Tag is HostItem item && item.Id == selected.Id));
             Assert.That(outline.HasAnimatedProperties, Is.False);
             Assert.That(outline.StrokeDashArray, Is.Null);
@@ -259,7 +259,7 @@ public sealed class CanvasControlConsumerHostTests
             Assert.That(control.ViewModel.VisibleItems.Single().Id, Is.EqualTo("accepted"));
             Assert.That(control.ViewModel.VisibleItemCount, Is.EqualTo(1));
             Assert.That(temporaryVisual.ToolTip, Is.Null);
-            Assert.That(control.GetOverlayHost().AnnotationLayer!.Children.OfType<Border>(),
+            Assert.That(control.AnnotationLayer!.Children.OfType<Border>(),
                 Has.None.SameAs(temporaryVisual));
         });
     }
@@ -658,6 +658,32 @@ public sealed class CanvasControlConsumerHostTests
         }
     }
 
+    [Test]
+    public void HostLayersRetainTheirOrderAndCanBeReplacedOrDetached()
+    {
+        var mask = new Image { IsHitTestVisible = false };
+        var tools = new Grid();
+        var control = new CanvasControl { BackgroundOverlay = mask, ForegroundOverlay = tools };
+        var frame = CreateFrame(new HostItem("mark", new SpatialBounds(1, 2, 3, 4)), 1);
+        control.PublishFrame(frame);
+
+        var shell = (Grid)control.AnnotationLayer!.Parent;
+        var lower = (Decorator)mask.Parent;
+        var upper = (Decorator)tools.Parent;
+        Assert.That(shell.Children.IndexOf(lower), Is.LessThan(shell.Children.IndexOf(control.AnnotationLayer)));
+        Assert.That(shell.Children.IndexOf(upper), Is.GreaterThan(shell.Children.IndexOf(control.AnnotationLayer)));
+
+        control.ClearFrame();
+        Assert.That(upper.Visibility, Is.EqualTo(Visibility.Collapsed));
+        control.DetachFrameShell();
+        control.PublishFrame(frame);
+        Assert.That(upper.Visibility, Is.EqualTo(Visibility.Visible));
+        Assert.That(upper.Parent, Is.SameAs(control.AnnotationLayer!.Parent));
+        control.ForegroundOverlay = new Canvas();
+        Assert.That(tools.Parent, Is.Null);
+        Assert.That(upper.Child, Is.SameAs(control.ForegroundOverlay));
+    }
+
     private static BitmapSource CreateFrozenRaster(int width, int height)
     {
         var bitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
@@ -678,7 +704,7 @@ public sealed class CanvasControlConsumerHostTests
     }
 
     private static Border FindAnnotationVisual(CanvasControl control, ICanvasItem item) =>
-        control.GetOverlayHost().AnnotationLayer!.Children.OfType<Border>()
+        control.AnnotationLayer!.Children.OfType<Border>()
             .Single(element => ReferenceEquals(element.Tag, item));
 
     private static CanvasFrame CreateFrame(ICanvasItem item, int revision, CanvasFrameIdentity? identity = null) =>

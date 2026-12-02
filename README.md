@@ -46,6 +46,29 @@ Surface.SetLoadingState(null, visible: false);
 See [the external host test](tests/InfiniteCanvas.Windows.Tests/ExternalViewportHostTests.cs)
 for a tile source and a complete frame-to-selection example.
 
+### Add inspection overlays
+
+Place any WPF element in `BackgroundOverlay` (above the raster, below annotations)
+or `ForegroundOverlay` (above annotations). Stack multiple layers inside a WPF
+`Grid` and use `Panel.ZIndex` to order its children. For example:
+
+```xml
+<ic:CanvasControl.ForegroundOverlay>
+    <Grid>
+        <Image Source="{Binding SegmentationMask}" Opacity="0.4" Stretch="Fill" IsHitTestVisible="False" />
+        <ItemsControl ItemsSource="{Binding Measurements}" />
+    </Grid>
+</ic:CanvasControl.ForegroundOverlay>
+```
+
+Update viewport-dependent overlays in `FramePublished`. Its frame supplies the
+accepted raster dimensions and world viewport: a world X projects to
+`(x - frame.Viewport.X) * frame.Width / frame.Viewport.Width`, with the same
+calculation for Y using height. Use ordinary WPF input handlers for interactive
+elements. Set `IsHitTestVisible="False"` for decoration that should pass input
+through. The control retains both overlays between frames and clips them to
+the image. The demo tile grid uses this same public API.
+
 ### Follow a live inspection strip
 
 Enable `FollowLiveEnd` on the control for a vertical feed. Publish the updated

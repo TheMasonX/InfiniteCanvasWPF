@@ -113,7 +113,7 @@ public partial class CanvasControl : UserControl
     {
         ClearRegisteredItemVisuals();
         _tooltipCache.Clear();
-        _tileGridLayer?.Children.Clear();
+        SetOverlayVisibility(Visibility.Collapsed);
         ClearAnnotationLayer();
         SetSelection(null);
         SetPixelometerReadout("WORLD X --  Y --", "TILE --", "PIXEL --");
@@ -174,19 +174,13 @@ public partial class CanvasControl : UserControl
     /// <summary>Current viewport size in device-independent units.</summary>
     public Size GetViewportSize() => new(ViewportHost.ActualWidth, ViewportHost.ActualHeight);
 
-    /// <summary>
-    /// Internal overlay host for host-side composition. Internal so the raw
-    /// canvases never become library API (ICW-319); ICW-316 owns whether
-    /// overlay composition moves into the library.
-    /// </summary>
-    internal CanvasOverlayHost GetOverlayHost() => new(_tileGridLayer, _annotationLayer);
+    internal Canvas? AnnotationLayer => _annotationLayer;
 
     // Persistent frame shell (ICW-317 pattern, owned by the control since
     // ICW-315). The shell attaches to the Viewbox once; each frame only swaps
     // Image.Source, so the visible frame has no teardown gap to flash black.
     private Grid? _frameShell;
     private Image? _frameImage;
-    private Canvas? _tileGridLayer;
     private Canvas? _annotationLayer;
     private readonly HashSet<FrameworkElement> _registeredItemVisuals = [];
     private readonly Dictionary<FrameworkElement, DeferredCanvasToolTip> _tooltipCache = [];
@@ -278,6 +272,7 @@ public partial class CanvasControl : UserControl
         }
 
         ViewModel.ApplyFrame(frame.Viewport, frame.VisibleItemCount, frame.TotalItemCount, frame.Items);
+        SetOverlayVisibility(Visibility.Visible);
         FramePublished?.Invoke(this, frame);
     }
 
@@ -303,23 +298,18 @@ public partial class CanvasControl : UserControl
             Stretch = Stretch.Fill,
             SnapsToDevicePixels = true
         };
-        var tileGridLayer = new Canvas
-        {
-            ClipToBounds = true,
-            IsHitTestVisible = false
-        };
         var annotationLayer = new Canvas
         {
             ClipToBounds = true
         };
         shell.Children.Add(image);
-        shell.Children.Add(tileGridLayer);
+        shell.Children.Add(_backgroundOverlayHost);
         shell.Children.Add(annotationLayer);
+        shell.Children.Add(_foregroundOverlayHost);
         FramePresenter.Child = shell;
 
         _frameShell = shell;
         _frameImage = image;
-        _tileGridLayer = tileGridLayer;
         _annotationLayer = annotationLayer;
     }
 
@@ -329,10 +319,11 @@ public partial class CanvasControl : UserControl
         ClearRegisteredItemVisuals();
         _tooltipCache.Clear();
         ClearAnnotationLayer();
+        _frameShell?.Children.Remove(_backgroundOverlayHost);
+        _frameShell?.Children.Remove(_foregroundOverlayHost);
         FramePresenter.Child = null;
         _frameShell = null;
         _frameImage = null;
-        _tileGridLayer = null;
         _annotationLayer = null;
     }
 
@@ -742,22 +733,4 @@ public partial class CanvasControl : UserControl
     {
         SetViewportSize(ViewportHost.ActualWidth, ViewportHost.ActualHeight);
     }
-}
-
-/// <summary>
-/// Internal overlay surface of <see cref="CanvasControl"/> for host-side
-/// composition (ICW-319). The raw canvases never appear on the public control
-/// surface.
-/// </summary>
-internal sealed class CanvasOverlayHost
-{
-    public CanvasOverlayHost(Canvas? tileGridLayer, Canvas? annotationLayer)
-    {
-        TileGridLayer = tileGridLayer;
-        AnnotationLayer = annotationLayer;
-    }
-
-    public Canvas? TileGridLayer { get; }
-
-    public Canvas? AnnotationLayer { get; }
 }

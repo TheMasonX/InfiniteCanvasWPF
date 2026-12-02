@@ -36,6 +36,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
     private IReadOnlyDictionary<string, SpatialBounds> _tileBoundsById = new Dictionary<string, SpatialBounds>();
     private SpatialBounds _sceneBounds;
     private ZeroCopyBitmapFactory? _scratchBuffer;
+    private readonly Canvas _tileGridOverlay = new() { IsHitTestVisible = false };
     private CameraSnapshot _lastPublishedCamera;
     private IReadOnlyList<SampleImageTile> _lastPublishedVisibleTiles = [];
     private CameraSnapshot? _lastGridCamera;
@@ -83,6 +84,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
     public MainWindow()
     {
         InitializeComponent();
+        CanvasSurface.BackgroundOverlay = _tileGridOverlay;
 
         _camera = CanvasSurface.ViewModel.Camera;
         CanvasSurface.ViewportChanged += OnCanvasViewportChanged;
@@ -92,7 +94,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         CanvasSurface.SizeChanged += OnViewportSizeChanged;
         // The canvas owns the frame shell and raster display (ICW-315). The
         // host keeps overlay composition and populates it per published frame.
-        CanvasSurface.FrameLayersPublishing += OnCanvasFrameLayersPublishing;
+        CanvasSurface.FramePublished += OnCanvasFramePublished;
         CanvasSurface.ProviderSet = _sampleProviderSet;
         // The window is the concrete data-source implementation behind the
         // canvas boundary (ICW-312, ADR-0007). The control consumes content
@@ -693,7 +695,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         CanvasSurface.PublishFrame(frame);
     }
 
-    private void OnCanvasFrameLayersPublishing(object? sender, CanvasFrame frame)
+    private void OnCanvasFramePublished(object? sender, CanvasFrame frame)
     {
         // The reusable canvas owns annotation visuals. The host retains only
         // the sample-specific tile-grid composition until its adapter slice.
@@ -733,7 +735,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
     private void UpdateTileGridLayer(CameraSnapshot camera, IReadOnlyList<SampleImageTile> visibleTiles, int frameWidth, int frameHeight)
     {
-        var gridLayer = CanvasSurface.GetOverlayHost().TileGridLayer!;
+        var gridLayer = _tileGridOverlay;
         if (!_showTileGrid)
         {
             gridLayer.Children.Clear();
@@ -1376,7 +1378,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         await _renderAction.DisposeAsync();
         await _generationGate.WaitAsync();
         _generationGate.Release();
-        CanvasSurface.FrameLayersPublishing -= OnCanvasFrameLayersPublishing;
+        CanvasSurface.FramePublished -= OnCanvasFramePublished;
         CanvasSurface.DetachFrameShell();
         _scratchBuffer?.Dispose();
         _backgroundTileMaterializer.Dispose();
