@@ -37,6 +37,7 @@ public partial class CanvasControl : UserControl
         };
         Loaded += (_, _) => ConnectLiveSource();
         Unloaded += (_, _) => DisconnectLiveSource();
+        ViewportHost.LostMouseCapture += (_, _) => CancelRegionDrag();
         Unloaded += OnControlUnloaded;
     }
 
@@ -115,6 +116,9 @@ public partial class CanvasControl : UserControl
         _tooltipCache.Clear();
         SetOverlayVisibility(Visibility.Collapsed);
         ClearAnnotationLayer();
+        CancelRegionDrag();
+        SelectedRegion = null;
+        ShowRegion(null);
         SetSelection(null);
         SetPixelometerReadout("WORLD X --  Y --", "TILE --", "PIXEL --");
     }
@@ -264,6 +268,8 @@ public partial class CanvasControl : UserControl
         ClearRegisteredItemVisuals();
         _frameShell!.Width = frame.Width;
         _frameShell.Height = frame.Height;
+        _regionViewport = frame.Viewport;
+        ShowRegion(_regionPreview ?? SelectedRegion);
         UpdateAnnotationLayer(frame.Items, frame.Viewport, frame.Width, frame.Height);
         if (_frameImage is not null)
         {
@@ -368,6 +374,15 @@ public partial class CanvasControl : UserControl
             return;
         }
 
+        Focus();
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        {
+            if (BeginRegionDrag(e.GetPosition(RegionLayer), Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)))
+                ViewportHost.CaptureMouse();
+            e.Handled = true;
+            return;
+        }
+
         _lastPointerPosition = e.GetPosition(ViewportHost);
         _pointerMovedDuringDrag = false;
         ViewportHost.CaptureMouse();
@@ -378,6 +393,14 @@ public partial class CanvasControl : UserControl
     {
         if (_anchorPanOrigin is not null)
         {
+            return;
+        }
+
+        if (_regionStart is not null)
+        {
+            EndRegionDrag(e.GetPosition(RegionLayer));
+            ViewportHost.ReleaseMouseCapture();
+            e.Handled = true;
             return;
         }
 
@@ -396,6 +419,12 @@ public partial class CanvasControl : UserControl
     private void OnViewportMouseMove(object sender, MouseEventArgs e)
     {
         var current = e.GetPosition(ViewportHost);
+        if (_regionStart is not null)
+        {
+            UpdateRegionDrag(e.GetPosition(RegionLayer));
+            e.Handled = true;
+            return;
+        }
         PointerMoved?.Invoke(this, e);
         if (_anchorPanOrigin is not null)
         {

@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             Focusable="True"
              mc:Ignorable="d"
              Background="#A4A8AB"
              ClipToBounds="True">
@@ -33,6 +34,10 @@
                 <RowDefinition Height="925*" />
             </Grid.RowDefinitions>
             <Viewbox x:Name="FramePresenter" Stretch="Fill" StretchDirection="Both" Grid.RowSpan="2" />
+            <Canvas x:Name="RegionLayer" Grid.RowSpan="2" IsHitTestVisible="False" ClipToBounds="True">
+                <Rectangle x:Name="RegionOutline" Visibility="Collapsed" Fill="#2035D0BA"
+                           Stroke="#FF35D0BA" StrokeThickness="2" StrokeDashArray="4 2" />
+            </Canvas>
             <Canvas x:Name="ViewportScrollbarOverlay" Grid.RowSpan="2" IsHitTestVisible="True">
                 <Border x:Name="HorizontalScrollbarTrack" Width="120" Height="10"
                         Background="#664B5563" CornerRadius="5" Visibility="Collapsed"

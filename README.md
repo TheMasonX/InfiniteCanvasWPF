@@ -79,6 +79,12 @@ raises `ViewportChanged`. Use your normal frame renderer in that handler.
 Disable follow to inspect a fixed position. The demo’s **Follow live end** switch
 also works on its generated scene.
 
+Click the viewport to focus it. Down and Up cycle forward and backward through
+defects by center Y, then X, then ordinal ID, wrapping at each end. Ctrl+drag
+draws a world-space region. Ctrl+Shift+drag within nine screen units of a
+corner moves that corner. Ctrl+click clears the region. While a region is
+active, cycling includes only defects whose centers lie inside or on its edge.
+
 ## Run the MVP
 
 The demo starts with a deterministic 2-by-32 inspection scene containing 64 lazily generated

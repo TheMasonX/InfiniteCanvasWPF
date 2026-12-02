@@ -684,6 +684,48 @@ public sealed class CanvasControlConsumerHostTests
         Assert.That(upper.Child, Is.SameAs(control.ForegroundOverlay));
     }
 
+    [Test]
+    public void RegionDragEditClearAndCenterOrderedCycling()
+    {
+        var items = new ICanvasItem[]
+        {
+            new HostItem("last", new SpatialBounds(10, 75, 8, 8)),
+            new HostItem("right", new SpatialBounds(35, 20, 8, 8)),
+            new HostItem("left", new SpatialBounds(15, 20, 8, 8)),
+            new HostItem("overlap", new SpatialBounds(49, 40, 20, 8))
+        };
+        var source = new HostSceneSource { Items = items };
+        var control = new CanvasControl { SceneSource = source };
+        var window = new Window { Content = control, Width = 310, Height = 310, ShowInTaskbar = false };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            control.PublishFrame(CreateFrame(items, 1));
+            var layer = (Canvas)control.FindName("RegionLayer");
+            Point At(double x, double y) => new(x * layer.ActualWidth / 100, y * layer.ActualHeight / 100);
+            Assert.That(control.BeginRegionDrag(At(50, 60), false), Is.True);
+            control.EndRegionDrag(At(10, 10));
+            control.CycleSelection(true);
+            Assert.That(control.SelectedItem?.Id, Is.EqualTo("left"));
+            control.CycleSelection(true);
+            Assert.That(control.SelectedItem?.Id, Is.EqualTo("right"));
+            control.CycleSelection(true);
+            Assert.That(control.SelectedItem?.Id, Is.EqualTo("left"));
+            Assert.That(control.BeginRegionDrag(At(50, 60), true), Is.True);
+            control.EndRegionDrag(At(90, 90));
+            control.CycleSelection(false);
+            Assert.That(control.SelectedItem?.Id, Is.EqualTo("last"));
+            control.BeginRegionDrag(At(25, 25), false);
+            control.EndRegionDrag(At(25, 25));
+            Assert.That(control.SelectedRegion, Is.Null);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private static BitmapSource CreateFrozenRaster(int width, int height)
     {
         var bitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
@@ -799,8 +841,8 @@ public sealed class CanvasControlConsumerHostTests
         public event EventHandler<CanvasSceneChangedEventArgs>? SceneChanged;
 #pragma warning restore CS0067
 
-        public IReadOnlyList<ICanvasItem> QueryVisible(SpatialBounds viewport) =>
-            [new HostItem("a", new SpatialBounds(0, 0, 10, 10))];
+        public IReadOnlyList<ICanvasItem> Items { get; init; } = [new HostItem("a", new SpatialBounds(0, 0, 10, 10))];
+        public IReadOnlyList<ICanvasItem> QueryVisible(SpatialBounds viewport) => Items;
 
         public IReadOnlyList<ICanvasItem> QueryPoint(double worldX, double worldY) =>
             [];
