@@ -46,6 +46,16 @@ Surface.SetLoadingState(null, visible: false);
 See [the external host test](tests/InfiniteCanvas.Windows.Tests/ExternalViewportHostTests.cs)
 for a tile source and a complete frame-to-selection example.
 
+### Follow a live inspection strip
+
+Enable `FollowLiveEnd` on the control for a vertical feed. Publish the updated
+scene bounds, items, and revision together in your scene source, then raise
+`SceneChanged`. Acquisition threads may raise this event directly. The control
+coalesces notifications on the WPF dispatcher, moves to the bottom edge, and
+raises `ViewportChanged`. Use your normal frame renderer in that handler.
+Disable follow to inspect a fixed position. The demo’s **Follow live end** switch
+also works on its generated scene.
+
 ## Run the MVP
 
 The demo starts with a deterministic 2-by-32 inspection scene containing 64 lazily generated

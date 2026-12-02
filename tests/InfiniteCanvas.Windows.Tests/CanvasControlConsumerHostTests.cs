@@ -627,6 +627,37 @@ public sealed class CanvasControlConsumerHostTests
         Assert.That(changes, Is.EqualTo(new ICanvasItem?[] { null }));
     }
 
+    [Test]
+    public void LiveFollowTracksWorkerUpdatesAndCanPause()
+    {
+        var source = new HostSceneSource();
+        var control = new CanvasControl { SceneSource = source, FollowLiveEnd = true };
+        var window = new Window { Content = control, Width = 200, Height = 150, ShowInTaskbar = false };
+        try
+        {
+            window.Show();
+            var updates = 0;
+            control.ViewportChanged += (_, _) => updates++;
+            Task.Run(() =>
+            {
+                source.GrowTo(1000);
+                source.GrowTo(2000);
+            }).GetAwaiter().GetResult();
+            control.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Assert.That(control.ViewModel.Viewport.Bottom, Is.EqualTo(2000).Within(0.01));
+            Assert.That(updates, Is.EqualTo(1));
+
+            control.FollowLiveEnd = false;
+            source.GrowTo(3000);
+            control.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Assert.That(control.ViewModel.Viewport.Bottom, Is.EqualTo(2000).Within(0.01));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private static BitmapSource CreateFrozenRaster(int width, int height)
     {
         var bitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
@@ -726,7 +757,13 @@ public sealed class CanvasControlConsumerHostTests
 
     private sealed class HostSceneSource : ICanvasSceneSource
     {
-        public SpatialBounds SceneBounds { get; } = new(0, 0, 100, 100);
+        public SpatialBounds SceneBounds { get; private set; } = new(0, 0, 100, 100);
+
+        public void GrowTo(double height)
+        {
+            SceneBounds = new SpatialBounds(0, 0, 300, height);
+            SceneChanged?.Invoke(this, new CanvasSceneChangedEventArgs(Identity));
+        }
 
         public CanvasFrameIdentity Identity { get; } = CanvasFrameIdentity.Default();
 

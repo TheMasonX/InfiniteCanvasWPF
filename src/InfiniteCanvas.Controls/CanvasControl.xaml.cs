@@ -35,6 +35,8 @@ public partial class CanvasControl : UserControl
         {
             IsEnabled = false
         };
+        Loaded += (_, _) => ConnectLiveSource();
+        Unloaded += (_, _) => DisconnectLiveSource();
         Unloaded += OnControlUnloaded;
     }
 
@@ -51,7 +53,7 @@ public partial class CanvasControl : UserControl
         nameof(SceneSource),
         typeof(ICanvasSceneSource),
         typeof(CanvasControl),
-        new PropertyMetadata(null));
+        new PropertyMetadata(null, OnLiveConfigurationChanged));
 
     public ICanvasSceneSource? SceneSource
     {
