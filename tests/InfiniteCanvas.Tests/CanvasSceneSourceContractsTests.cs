@@ -69,6 +69,14 @@ public sealed class CanvasSceneSourceContractsTests
     }
 
     [Test]
+    public void ResidentSampleDistinguishesBlackOverlayFromMissingOverlay()
+    {
+        var background = new CanvasPixelSample(97, 0, "tile", "resident");
+        Assert.That(background.DisplayValue, Is.EqualTo(97));
+        Assert.That((background with { DisplayValue = 0 }).DisplayValue, Is.Zero);
+    }
+
+    [Test]
     public void HostLoop_DrivesViewModelFromFakeSceneSource_WithoutAppTypes()
     {
         var sceneBounds = new SpatialBounds(0, 0, 1000, 500);

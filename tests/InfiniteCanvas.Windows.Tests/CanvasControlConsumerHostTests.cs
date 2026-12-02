@@ -611,6 +611,22 @@ public sealed class CanvasControlConsumerHostTests
         });
     }
 
+    [Test]
+    public void ClearingFrameReleasesSelectionAndNotifiesHostOnce()
+    {
+        var control = new CanvasControl { SceneSource = new SelectableHostSceneSource() };
+        control.SelectAtViewportPoint(new Point(25, 25));
+        Assert.That(control.SelectedItem, Is.Not.Null);
+        var changes = new List<ICanvasItem?>();
+        control.SelectionChanged += (_, args) => changes.Add(args.SelectedItem);
+
+        control.ClearFrame();
+        control.ClearFrame();
+
+        Assert.That(control.SelectedItem, Is.Null);
+        Assert.That(changes, Is.EqualTo(new ICanvasItem?[] { null }));
+    }
+
     private static BitmapSource CreateFrozenRaster(int width, int height)
     {
         var bitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);

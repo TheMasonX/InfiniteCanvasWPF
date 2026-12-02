@@ -34,7 +34,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
     private readonly string _sourceSessionId = Guid.NewGuid().ToString("N");
     private IReadOnlyList<SampleImageTile> _tiles = [];
     private IReadOnlyDictionary<string, SpatialBounds> _tileBoundsById = new Dictionary<string, SpatialBounds>();
-    private IReadOnlyList<SampleAnnotation> _annotations = [];
     private SpatialBounds _sceneBounds;
     private ZeroCopyBitmapFactory? _scratchBuffer;
     private CameraSnapshot _lastPublishedCamera;
@@ -42,7 +41,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
     private CameraSnapshot? _lastGridCamera;
     private string[]? _lastGridTileIds;
     private Point? _hoverPointerPosition;
-    private string? _selectedAnnotationId;
     private AnnotationDisplayOptions _annotationDisplayOptions = AnnotationDisplayOptions.Default;
     private int _tileColumns = 2;
     private int _tileRows = 32;
@@ -89,7 +87,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         _camera = CanvasSurface.ViewModel.Camera;
         CanvasSurface.ViewportChanged += OnCanvasViewportChanged;
         CanvasSurface.PointerMoved += OnCanvasPointerMoved;
-        CanvasSurface.PointerWheel += OnCanvasPointerWheel;
+        CanvasSurface.PointerWheel += OnCanvasPointerMoved;
         CanvasSurface.SelectionChanged += OnCanvasSelectionChanged;
         CanvasSurface.SizeChanged += OnViewportSizeChanged;
         // The canvas owns the frame shell and raster display (ICW-315). The
@@ -213,20 +211,13 @@ public partial class MainWindow : Window, ICanvasSceneSource
             readoutHeight = dimensions.Height;
         }
 
-        // Named point-query contract (ICW-316A F-001): no magic probe box at
-        // the read site.
-        var hitAnnotations = QueryPoint(worldX, worldY);
-        var defect = DefectOverlaySampler.ResolveDisplayValue(
-            background,
-            hitAnnotations.OfType<SampleAnnotation>(),
-            worldX,
-            worldY);
-
-        sample = new CanvasPixelSample(
-            background,
-            defect,
-            tile.Id,
-            new BackgroundTileReadoutInfo(tile.Id, readoutMipLevel, readoutWidth, readoutHeight).Format());
+        var annotations = QueryPoint(worldX, worldY).OfType<SampleAnnotation>();
+        var defect = DefectOverlaySampler.SampleDefect(annotations, worldX, worldY);
+        var tileInfo = new BackgroundTileReadoutInfo(tile.Id, readoutMipLevel, readoutWidth, readoutHeight);
+        sample = new CanvasPixelSample(background, defect.GetValueOrDefault(), tile.Id, tileInfo.Format())
+        {
+            DisplayValue = defect ?? background
+        };
         return true;
     }
 
@@ -329,12 +320,11 @@ public partial class MainWindow : Window, ICanvasSceneSource
         BeginBusyOperation();
         try
         {
-            CanvasSurface.ClearFrame();
             CanvasSurface.SetLoadingState("GENERATING TILE MATERIAL", visible: true);
+            CanvasSurface.ClearFrame();
             RegenerateButton.IsEnabled = false;
 
             InitializeSpatialState();
-            _selectedAnnotationId = null;
             CanvasSurface.ResetCamera();
             _sceneRevision++;
             _backgroundLayerRevision++;
@@ -394,10 +384,8 @@ public partial class MainWindow : Window, ICanvasSceneSource
             _sceneBounds = GetSceneBounds(_tiles);
             CanvasSurface.SetSceneBounds(_sceneBounds);
 
-            _annotations = _tiles.SelectMany(tile => tile.Annotations).ToArray();
-            _spatialIndex.AddRange(_annotations);
-            UpdateSelectedAnnotationFeatures();
-            StatusText.Text = $"Publishing {_annotations.Count:N0} classified annotations";
+            _spatialIndex.AddRange(_tiles.SelectMany(tile => tile.Annotations));
+            StatusText.Text = $"Publishing {_spatialIndex.Count:N0} classified annotations";
             await _spatialIndex.PublishSnapshotAsync(_lifetime.Token);
 
             if (fitToWidth)
@@ -600,7 +588,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
                 showBackgroundImages: _showBackgroundImages,
                 showSparseImageTiles: _showSparseImageTiles,
                 showAnnotationBoxes: _annotationDisplayOptions.ShowBoxes,
-                annotationBoxRenderMode: ToAnnotationBoxRenderMode(_annotationDisplayOptions.Mode),
+                annotationBoxRenderMode: _annotationDisplayOptions.Mode,
                 annotationOutlineThickness: _annotationDisplayOptions.OutlineThickness);
             // The worker can redraw its scratch section as soon as this copy completes.
             // WPF owns the pixels it presents, including while the UI thread is busy.
@@ -680,7 +668,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
             _diagnosticsStopwatch.Restart();
         }
 
-        if (_hoverPointerPosition is Point hoverPointer)
+        if (CanvasSurface.IsMouseOver && _hoverPointerPosition is Point hoverPointer)
         {
             UpdatePixelometer(hoverPointer);
         }
@@ -738,7 +726,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
             new(CanvasLayerKind.TileGrid, _showTileGrid, identity.LayerRevisions.TileGrid),
             new(CanvasLayerKind.Annotations, true, identity.LayerRevisions.Annotations),
             new(CanvasLayerKind.Labels, _annotationDisplayOptions.ShowLabels, identity.LayerRevisions.Annotations),
-            new(CanvasLayerKind.Selection, _selectedAnnotationId is not null, identity.SelectionRevision),
+            new(CanvasLayerKind.Selection, CanvasSurface.SelectedItem is not null, identity.SelectionRevision),
             new(CanvasLayerKind.Pixelometer, true, identity.LayerRevisions.Pixelometer)
         ]);
     }
@@ -813,16 +801,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
         }
     }
 
-    private static AnnotationBoxRenderMode ToAnnotationBoxRenderMode(AnnotationDisplayMode mode)
-    {
-        return mode switch
-        {
-            AnnotationDisplayMode.Fill => AnnotationBoxRenderMode.Fill,
-            AnnotationDisplayMode.OutlineAndFill => AnnotationBoxRenderMode.OutlineAndFill,
-            _ => AnnotationBoxRenderMode.Outline
-        };
-    }
-
     private void FitSceneToWidth()
     {
         ApplyFitToWidthZoom();
@@ -858,14 +836,14 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
     private async Task OnCanvasSelectionChangedAsync(ICanvasItem? item)
     {
-        _selectedAnnotationId = item?.Id;
-            _selectionRevision++;
-            _annotationLayerRevision++;
-        var annotation = item is null
-            ? null
-            : _annotations.FirstOrDefault(candidate => candidate.Id == item.Id);
-        UpdateSelectedAnnotationFeatures(annotation);
-        await RequestRenderAsync();
+        _selectionRevision++;
+        _annotationLayerRevision++;
+        _selectedAnnotationFeatures = item is SampleAnnotation annotation ? annotation.GetFeatureDisplayItems() : [];
+        FeatureDataGrid.ItemsSource = SelectedAnnotationFeatures;
+        if (!CanvasSurface.IsLoadingVisible)
+        {
+            await RequestRenderAsync();
+        }
     }
 
     private void OnShowBackgroundImagesChanged(object sender, RoutedEventArgs e)
@@ -936,15 +914,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
             _defectLayerRevision++;
         UpdateRasterVisibility();
         await RequestRenderAsync();
-    }
-
-    private void OnCanvasPointerWheel(object? sender, MouseWheelEventArgs e)
-    {
-        // Wheel zoom is handled by the canvas control (ICW-311). The window
-        // only observes the pointer for its pixelometer readout.
-        var origin = CanvasSurface.GetViewportPointer(e);
-        _hoverPointerPosition = origin;
-        UpdatePixelometer(origin);
     }
 
     private void UpdateZoomDisplay(CameraSnapshot camera, double viewportWidth, double viewportHeight)
@@ -1133,156 +1102,24 @@ public partial class MainWindow : Window, ICanvasSceneSource
         }
     }
 
-    private void OnDisplayModeSelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        SafeAsyncEventHandler.Handle(
-            () => OnDisplayModeSelectionChangedAsync(sender, e),
-            ReportAsyncEventFailure,
-            "display mode update");
-    }
+    private void OnAnnotationValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e) => RefreshAnnotationOptions();
 
-    private async Task OnDisplayModeSelectionChangedAsync(object sender, SelectionChangedEventArgs e)
+    private void OnAnnotationChoiceChanged(object sender, SelectionChangedEventArgs e) => RefreshAnnotationOptions();
+
+    private void OnAnnotationOptionsChanged(object sender, RoutedEventArgs e) => RefreshAnnotationOptions();
+
+    private void RefreshAnnotationOptions()
     {
-        if (!IsLoaded)
+        if (IsLoaded)
         {
-            return;
+            SafeAsyncEventHandler.Handle(RefreshAnnotationOptionsAsync, ReportAsyncEventFailure, "annotation display update");
         }
+    }
 
+    private Task RefreshAnnotationOptionsAsync()
+    {
         ApplyDisplayOptionsFromUi();
-        await RequestRenderAsync();
-    }
-
-    private void OnOutlineThicknessChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        SafeAsyncEventHandler.Handle(
-            () => OnOutlineThicknessChangedAsync(sender, e),
-            ReportAsyncEventFailure,
-            "outline thickness update");
-    }
-
-    private async Task OnOutlineThicknessChangedAsync(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        if (!IsLoaded)
-        {
-            return;
-        }
-
-        ApplyDisplayOptionsFromUi();
-        await RequestRenderAsync();
-    }
-
-    private void OnLabelSizeChanged(object sender, RoutedEventArgs e)
-    {
-        SafeAsyncEventHandler.Handle(
-            () => OnLabelSizeChangedAsync(sender, e),
-            ReportAsyncEventFailure,
-            "label size update");
-    }
-
-    private async Task OnLabelSizeChangedAsync(object sender, RoutedEventArgs e)
-    {
-        if (!IsLoaded)
-        {
-            return;
-        }
-
-        ApplyDisplayOptionsFromUi();
-        await RequestRenderAsync();
-    }
-
-    private void OnAnnotationLabelLimitChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        SafeAsyncEventHandler.Handle(
-            () => OnAnnotationLabelLimitChangedAsync(sender, e),
-            ReportAsyncEventFailure,
-            "label limit update");
-    }
-
-    private async Task OnAnnotationLabelLimitChangedAsync(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        if (!IsLoaded)
-        {
-            return;
-        }
-
-        ApplyDisplayOptionsFromUi();
-        await RequestRenderAsync();
-    }
-
-    private void OnMaximumLabelSeverityChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        SafeAsyncEventHandler.Handle(
-            OnMaximumLabelSeverityChangedAsync,
-            ReportAsyncEventFailure,
-            "maximum label severity update");
-    }
-
-    private async Task OnMaximumLabelSeverityChangedAsync()
-    {
-        if (!IsLoaded)
-        {
-            return;
-        }
-
-        ApplyDisplayOptionsFromUi();
-        await RequestRenderAsync();
-    }
-
-    private void OnLabelDisplaySelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        SafeAsyncEventHandler.Handle(
-            () => OnLabelDisplaySelectionChangedAsync(sender, e),
-            ReportAsyncEventFailure,
-            "label display update");
-    }
-
-    private async Task OnLabelDisplaySelectionChangedAsync(object sender, SelectionChangedEventArgs e)
-    {
-        if (!IsLoaded)
-        {
-            return;
-        }
-
-        ApplyDisplayOptionsFromUi();
-        await RequestRenderAsync();
-    }
-
-    private void OnShowLabelsChanged(object sender, RoutedEventArgs e)
-    {
-        SafeAsyncEventHandler.Handle(
-            () => OnShowLabelsChangedAsync(sender, e),
-            ReportAsyncEventFailure,
-            "label visibility update");
-    }
-
-    private async Task OnShowLabelsChangedAsync(object sender, RoutedEventArgs e)
-    {
-        if (!IsLoaded)
-        {
-            return;
-        }
-
-        ApplyDisplayOptionsFromUi();
-        await RequestRenderAsync();
-    }
-
-    private void OnShowBoxesChanged(object sender, RoutedEventArgs e)
-    {
-        SafeAsyncEventHandler.Handle(
-            () => OnShowBoxesChangedAsync(sender, e),
-            ReportAsyncEventFailure,
-            "box visibility update");
-    }
-
-    private async Task OnShowBoxesChangedAsync(object sender, RoutedEventArgs e)
-    {
-        if (!IsLoaded)
-        {
-            return;
-        }
-
-        ApplyDisplayOptionsFromUi();
-        await RequestRenderAsync();
+        return RequestRenderAsync();
     }
 
     private void OnShowTileGridChanged(object sender, RoutedEventArgs e)
@@ -1310,12 +1147,12 @@ public partial class MainWindow : Window, ICanvasSceneSource
     {
         var selectedMode = DisplayModeComboBox.SelectedIndex switch
         {
-            1 => AnnotationDisplayMode.Fill,
-            2 => AnnotationDisplayMode.OutlineAndFill,
-            _ => AnnotationDisplayMode.Outline
+            1 => AnnotationBoxRenderMode.Fill,
+            2 => AnnotationBoxRenderMode.OutlineAndFill,
+            _ => AnnotationBoxRenderMode.Outline
         };
 
-            var nextOptions = new AnnotationDisplayOptions(
+        var nextOptions = new AnnotationDisplayOptions(
             selectedMode,
             Math.Round(OutlineThicknessSlider.Value, 2),
             Math.Round(LabelSizeSlider.Value, 2),
@@ -1324,18 +1161,18 @@ public partial class MainWindow : Window, ICanvasSceneSource
             (AnnotationLabelDisplay)Math.Clamp(LabelDisplayComboBox.SelectedIndex, 0, 5),
             ShowLabelsCheckBox.IsChecked ?? true,
             ShowBoxesCheckBox.IsChecked ?? true);
-            if (_annotationDisplayOptions != nextOptions)
-            {
-                _annotationDisplayOptions = nextOptions;
-                _displayRevision++;
-                _annotationLayerRevision++;
-            }
+        if (_annotationDisplayOptions != nextOptions)
+        {
+            _annotationDisplayOptions = nextOptions;
+            _displayRevision++;
+            _annotationLayerRevision++;
+        }
 
         _sampleProviderSet.VisualProvider.ApplyOptions(
             (int)_annotationDisplayOptions.LabelDisplay,
             _annotationDisplayOptions.LabelLimit,
             _annotationDisplayOptions.MaximumSeverity,
-            ToAnnotationBoxRenderMode(_annotationDisplayOptions.Mode),
+            _annotationDisplayOptions.Mode,
             _annotationDisplayOptions.OutlineThickness,
             _annotationDisplayOptions.LabelSize,
             _annotationDisplayOptions.ShowLabels,
@@ -1365,8 +1202,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
             return;
         }
 
-        _selectedAnnotationId = null;
-        UpdateSelectedAnnotationFeatures();
         await RegenerateSceneAsync(fitToWidth: true);
     }
 
@@ -1455,20 +1290,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
             _lastCacheSummaryVisibleCount = visibleCount;
             Serilog.Log.Debug("Cache summary: {Summary} (visible backgrounds {Visible})", cacheSummary, visibleCount);
         }
-    }
-
-    private void UpdateSelectedAnnotationFeatures(SampleAnnotation? annotation = null)
-    {
-        var selectedAnnotation = annotation ?? _annotations.FirstOrDefault(item => item.Id == _selectedAnnotationId);
-        if (selectedAnnotation is null)
-        {
-            _selectedAnnotationFeatures = [];
-            FeatureDataGrid.ItemsSource = SelectedAnnotationFeatures;
-            return;
-        }
-
-        _selectedAnnotationFeatures = selectedAnnotation.GetFeatureDisplayItems();
-        FeatureDataGrid.ItemsSource = SelectedAnnotationFeatures;
     }
 
     private bool TryReadGenerationOptions(out string validationError)
@@ -1644,7 +1465,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         if (sceneSource is not null
             && sceneSource.TryReadResidentPixel(worldX, worldY, mipLevel, out var sample))
         {
-            var finalValue = ResolveDisplayPixelValue(sample.Background, worldX, worldY);
+            var finalValue = _showSparseImageTiles ? sample.DisplayValue : sample.Background;
             CanvasSurface.SetPixelometerReadout(
                 worldLine,
                 sample.TileInfo,
@@ -1653,14 +1474,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
         }
 
         CanvasSurface.SetPixelometerReadout(worldLine, "TILE --", "PIXEL --");
-    }
-
-    private byte ResolveDisplayPixelValue(byte backgroundValue, double worldX, double worldY)
-    {
-        // Named point-query contract (ICW-316A F-001): the epsilon probe is
-        // contained in QueryPoint, not at the read site.
-        var hitAnnotations = QueryPoint(worldX, worldY);
-        return DefectOverlaySampler.ResolveDisplayValue(backgroundValue, hitAnnotations.OfType<SampleAnnotation>(), worldX, worldY);
     }
 
     private void BeginBusyOperation()
@@ -1681,7 +1494,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
     }
 
     private sealed record AnnotationDisplayOptions(
-        AnnotationDisplayMode Mode,
+        AnnotationBoxRenderMode Mode,
         double OutlineThickness,
         double LabelSize,
         int LabelLimit,
@@ -1691,7 +1504,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         bool ShowBoxes)
     {
         public static AnnotationDisplayOptions Default { get; } = new(
-            AnnotationDisplayMode.Outline,
+            AnnotationBoxRenderMode.Outline,
             2,
             8.5,
             512,
@@ -1700,12 +1513,4 @@ public partial class MainWindow : Window, ICanvasSceneSource
             true,
             true);
     }
-
-    private enum AnnotationDisplayMode
-    {
-        Outline,
-        Fill,
-        OutlineAndFill
-    }
-
 }

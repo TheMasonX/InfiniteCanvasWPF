@@ -13,14 +13,22 @@ public static class DefectOverlaySampler
 
     public static byte ResolveDisplayValue(byte currentValue, IEnumerable<SampleAnnotation> annotations, double worldX, double worldY)
     {
-        ArgumentNullException.ThrowIfNull(annotations);
+        return SampleDefect(annotations, worldX, worldY) ?? currentValue;
+    }
 
-        var resolvedValue = currentValue;
+    public static byte? SampleDefect(IEnumerable<SampleAnnotation> annotations, double worldX, double worldY)
+    {
+        ArgumentNullException.ThrowIfNull(annotations);
+        byte? value = null;
         foreach (var annotation in annotations)
         {
-            resolvedValue = ResolveDisplayValue(resolvedValue, annotation, worldX, worldY);
+            ArgumentNullException.ThrowIfNull(annotation);
+            if (annotation.TryGetDefectValue(worldX, worldY, out var pixel))
+            {
+                value = pixel;
+            }
         }
 
-        return resolvedValue;
+        return value;
     }
 }

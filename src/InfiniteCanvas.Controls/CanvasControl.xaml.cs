@@ -113,6 +113,7 @@ public partial class CanvasControl : UserControl
         _tooltipCache.Clear();
         _tileGridLayer?.Children.Clear();
         ClearAnnotationLayer();
+        SetSelection(null);
         SetPixelometerReadout("WORLD X --  Y --", "TILE --", "PIXEL --");
     }
 
@@ -195,7 +196,6 @@ public partial class CanvasControl : UserControl
     /// minimum so a host's first frame, even with the default revision of
     /// zero, is accepted.
     /// </summary>
-    private int _lastPublishedRevision = int.MinValue;
     private CanvasFrameIdentity? _lastPublishedIdentity;
 
     /// <summary>
@@ -240,13 +240,7 @@ public partial class CanvasControl : UserControl
         // version; a frame older than the last one displayed is stale and must
         // not overwrite newer frame state. Equal revisions are accepted as an
         // idempotent republish of the same frame.
-        if (_lastPublishedIdentity is { } previousIdentity
-            && string.Equals(
-                frame.Identity.SourceSessionId,
-                previousIdentity.SourceSessionId,
-                StringComparison.Ordinal)
-            && (frame.Revision < _lastPublishedRevision
-                || !frame.Identity.CanReplace(previousIdentity)))
+        if (_lastPublishedIdentity is { } previousIdentity && !frame.Identity.CanReplace(previousIdentity))
         {
             return;
         }
@@ -270,7 +264,6 @@ public partial class CanvasControl : UserControl
             throw;
         }
 
-        _lastPublishedRevision = frame.Revision;
         _lastPublishedIdentity = frame.Identity;
         ClearRegisteredItemVisuals();
         _frameShell!.Width = frame.Width;
@@ -449,6 +442,11 @@ public partial class CanvasControl : UserControl
         var worldY = (viewportPoint.Y - camera.OffsetY) / camera.ScaleY;
         var selected = SceneSource.QueryPoint(worldX, worldY)
             .FirstOrDefault(item => CanvasItemHitTesting.Contains(item, worldX, worldY));
+        SetSelection(selected);
+    }
+
+    private void SetSelection(ICanvasItem? selected)
+    {
         if (ReferenceEquals(SelectedItem, selected))
         {
             return;

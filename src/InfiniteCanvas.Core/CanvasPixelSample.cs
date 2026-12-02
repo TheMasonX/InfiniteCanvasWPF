@@ -13,4 +13,15 @@ public readonly record struct CanvasPixelSample(
     byte Background,
     byte Defect,
     string TileId,
-    string TileInfo);
+    string TileInfo)
+{
+    private readonly byte? _displayValue;
+
+    /// <summary>Gray8 value after overlay composition. Sources with a true black
+    /// overlay can explicitly set this to zero to distinguish it from no defect.</summary>
+    public byte DisplayValue
+    {
+        get => _displayValue ?? (Defect == 0 ? Background : Defect);
+        init => _displayValue = value;
+    }
+}
