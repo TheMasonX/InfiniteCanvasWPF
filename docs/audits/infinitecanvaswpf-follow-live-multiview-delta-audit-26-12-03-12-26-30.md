@@ -47,7 +47,7 @@ These changes were reviewed as code, not accepted solely from their commit messa
 
 ### A-01 — Follow Live is wired to the primary pane, not to each viewer
 
-**Severity:** P1  
+**Severity:** P1
 **Confidence:** 100% source-level; runtime symptom consistent with user's report.
 
 The primary `CanvasSurface` binds `FollowLiveEnd` to the single `FollowLiveCheckBox` in `MainWindow.xaml`. `AddMap` creates new `CanvasControl` instances without binding that property or creating a pane-local control. A new control's dependency property defaults to `false`. The live source event subscription is correctly control-local, but only panes whose property is true subscribe and move their own camera.
@@ -62,7 +62,7 @@ Evidence:
 
 ### A-02 — Explicit pause and temporary navigation pause are not distinct states
 
-**Severity:** P1  
+**Severity:** P1
 **Confidence:** 98% source-level; intended UX should be confirmed against the user.
 
 `NotifyManualNavigation` sets `FollowLiveEnd=false` and starts the idle timer. `NotifyFollowLiveControlInteraction` also starts that timer. The global Live Settings panel's preview interaction handler is wired to `CanvasSurface`. If a play/pause button simply toggles the current property and invokes the existing interaction hook, an explicit pause can be automatically undone by the idle timer. That is not a reliable latched play/pause contract.
@@ -76,7 +76,7 @@ Evidence:
 
 ### A-03 — Tile-grid overlay is primary-pane-only
 
-**Severity:** P1  
+**Severity:** P1
 **Confidence:** 100% source-level.
 
 The host stores one `_tileGridOverlay`, adds it only when `pane == CanvasSurface`, and updates it only from `CanvasSurface.FramePublished` using the primary camera and visible tile list. Other map panes receive slit and edge overlays but not the tile grid. A second camera cannot display the correct tile boundaries through this singleton.
@@ -89,7 +89,7 @@ Evidence:
 
 ### A-04 — Selecting a generated view eagerly generates its entire historical tile set
 
-**Severity:** P1 for large configured scenes; measured cost still open.  
+**Severity:** P1 for large configured scenes; measured cost still open.
 **Confidence:** 99% source-level.
 
 `GeneratedView.EnsureRowsAsync` calculates `end = owner._tiles.Count / layout.Columns` and loops from the view's first generated row to that end. The call occurs before the pane's frame is composed. A newly selected distinct view therefore generates metadata and annotations for the whole existing scene, not only rows intersecting the current viewport. The generated view count is clamped to 4096 when loaded, but the Add View command itself has no matching cap.
@@ -104,7 +104,7 @@ This multiplies demo scene/index work by the number of distinct generated feeds 
 
 ### A-05 — Multi-row live catch-up can mutate unpublished state before an early return
 
-**Severity:** P2 pending deterministic reproduction  
+**Severity:** P2 pending deterministic reproduction
 **Confidence:** 95% code-path; recovery impact not yet demonstrated as a user-visible failure.
 
 The append loop adds generated tiles to the host list, background source, bounds map, and report data one row at a time. It checks whether live mode was disabled after each asynchronous row generation and may return after an earlier row has already been appended. Scene bounds, index publication, revisions, and `SceneChanged` occur after the loop. This leaves a temporary mismatch between backing collections and published scene state; a later tick may converge, but that is not a tested transaction contract.
@@ -116,7 +116,7 @@ Evidence:
 
 ### A-06 — View assignments persist, but viewport navigation and follow state do not
 
-**Severity:** P2  
+**Severity:** P2
 **Confidence:** 100% source-level.
 
 The app persists `ViewCount` and ordered `ViewportAssignments`. It does not persist each pane's camera/region, explicit follow latch, or per-pane idle-resume settings. Restored panes are created from the primary camera's current viewport bounds, so user-arranged top/bottom or overview/detail regions are not restored independently.
@@ -130,7 +130,7 @@ Evidence:
 
 ### A-07 — Source selector shows bare integers instead of named views
 
-**Severity:** P2 UX defect  
+**Severity:** P2 UX defect
 **Confidence:** 100% source-level.
 
 The selector uses `ObservableCollection<int>` and binds those integer objects directly. Its separate label says `View`, leaving the selection displayed as `1` or `2`. The requested format is `View 1`, `View 2`, etc.
@@ -142,7 +142,7 @@ Evidence:
 
 ### A-08 — View-source count and viewport count have no enforced operational limit
 
-**Severity:** P2 resource/UX risk  
+**Severity:** P2 resource/UX risk
 **Confidence:** 99% source-level.
 
 The view-source load path clamps to 4096, while `OnAddView` simply increments and appends. `AddViewport` has no explicit maximum. Each viewport registers interest, owns a render buffer, participates in the global render loop, and may create overlays. The shared cache budget does not bound per-pane frame buffers, view metadata, WPF visuals, or registration overhead.
@@ -156,7 +156,7 @@ Evidence:
 
 ### A-09 — Demo layer/display behavior is still globally configured, despite independent view cameras
 
-**Severity:** P2 integration gap; partly an intentional demo policy  
+**Severity:** P2 integration gap; partly an intentional demo policy
 **Confidence:** 100% source-level.
 
 The README explicitly says display settings are shared in the demo. Overlay visibility bindings use the same global checkboxes, and annotation/raster settings are host-global. That is acceptable for the current demo if deliberate, but it does not prove the requested production viewport can configure overview, detail, material, and defect layers differently. The current tile-grid singleton is a correctness bug (A-03); the broader per-view configuration is a missing integration capability.
@@ -170,7 +170,7 @@ Evidence:
 
 ### A-10 — Detail-view real estate is fixed and not representative of the target workflow
 
-**Severity:** P2 demo-host limitation  
+**Severity:** P2 demo-host limitation
 **Confidence:** 100% source-level.
 
 The defect viewer is fixed at 175 DIP high inside a 280-DIP sidebar, while map panes use a two-column UniformGrid. The layout has no splitter between overview and detail panes and does not adapt its space allocation to a high-detail inspection workflow. The reusable control is independent of this limitation, but the sample host does not yet demonstrate the flexible layout requirement.
@@ -183,7 +183,7 @@ Evidence:
 
 ### A-11 — Multi-viewport benchmark is a raster-kernel benchmark, not a full-host readiness proof
 
-**Severity:** P2 evidence gap  
+**Severity:** P2 evidence gap
 **Confidence:** 100% benchmark scope.
 
 `MultiViewportBenchmarks` measures warm `RenderMaterialSnapshot` calls for 1–4 panes using synthetic resident payloads. It does not exercise the WPF dispatcher, pane render scheduling, source-row generation, annotation queries, interest aggregation, asynchronous materialization, live ingestion, overlays, or pane removal. Its reported raster timings are useful, but must not be used as an end-to-end latency or memory-bound claim.
@@ -196,7 +196,7 @@ Evidence:
 
 ### A-12 — Task evidence/status drift after the multi-view commits
 
-**Severity:** P2 engineering integrity  
+**Severity:** P2 engineering integrity
 **Confidence:** 100% repository evidence.
 
 ICW-381 and ICW-383 remained `Proposed` in both live trackers after implementation evidence was added to their tickets. The active ICW-381 description still claimed that the coordinator/materializer had only one replaceable interest set and was unsafe for multiple panes, while `ViewportInterestRegistry` and per-pane app registrations now exist. Conversely, the tickets' implementation notes should not imply full acceptance: direct registry aggregation/detach tests and complete region lifecycle semantics remain unverified.
