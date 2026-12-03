@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace InfiniteCanvas.Core;
 
-public sealed record CanvasUserSettings
+public sealed record CanvasUserSettings : CanvasDisplaySettings
 {
     public const int CurrentVersion = 1;
 
@@ -57,79 +57,27 @@ public sealed record CanvasUserSettings
 
     public const byte MaxBackgroundNoise = 128;
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DemoSimulationSettings Simulation { get; init; } = new();
+
     public int Version { get; init; } = CurrentVersion;
-
-    public int ViewCount { get; init; } = 2;
-
-    public string ViewportAssignments { get; init; } = "1,2";
-
-    public bool LiveMode { get; init; }
-
-    public int LiveIntervalMilliseconds { get; init; } = DefaultLiveIntervalMilliseconds;
-
-    public double MaterialSpeedRowsPerSecond { get; init; } = DefaultMaterialSpeedRowsPerSecond;
-
-    public bool FollowLiveEnd { get; init; }
-
-    public bool FollowLiveIdleResumeEnabled { get; init; } = true;
-
-    public int FollowLiveIdleResumeDelaySeconds { get; init; } = DefaultFollowLiveIdleResumeDelaySeconds;
-
-    public int TileColumns { get; init; } = 2;
-
-    public int TileRows { get; init; } = 32;
-
-    public int TilePixelWidth { get; init; } = DefaultTilePixelWidth;
-
-    public int TilePixelHeight { get; init; } = DefaultTilePixelHeight;
-
-    public int ObjectsPerTile { get; init; } = 16;
-
-    public int GenerationSeed { get; init; } = 1729;
-
-    public int AnnotationDisplayMode { get; init; }
-
-    public double OutlineThickness { get; init; } = 2;
-
-    public double LabelSize { get; init; } = 8.5;
-
-    public int LabelDisplay { get; init; }
-
-    public int AnnotationLabelLimit { get; init; } = DefaultAnnotationLabelLimit;
-
-    public int MaximumLabelSeverity { get; init; } = DefaultMaximumLabelSeverity;
-
-    public bool ShowLabels { get; init; } = true;
-
-    public bool ShowBoxes { get; init; } = true;
-
-    public bool ShowTileGrid { get; init; } = false;
-
-    public bool ShowSparseImageTiles { get; init; } = true;
-
-    public bool ShowImageTiles { get; init; } = true;
-
-    public bool ShowBackgroundImages { get; init; } = true;
-
-    public bool ShowBackgroundTileLabels { get; init; } = true;
-
-    public byte BackgroundTargetValue { get; init; } = 128;
-
-    public byte BackgroundNoise { get; init; } = 8;
-
-    public int BackgroundCircleCount { get; init; } = 3;
-
-    public double BackgroundNoiseScale { get; init; } = 1;
-
-    public int BackgroundNoiseOctaves { get; init; } = 5;
-
-    public double BackgroundNoiseLacunarity { get; init; } = 2.5;
-
-    public double BackgroundNoiseGain { get; init; } = 0.6;
-
-    public double BackgroundNoiseAmplitude { get; init; } = 1;
-
-    public double MinimumSparseTilePixelSize { get; init; } = DefaultMinimumSparseTilePixelSize;
+    public int ViewCount { get => Simulation.ViewCount; init => Simulation = Simulation with { ViewCount = value }; }
+    public double MaterialSpeedRowsPerSecond { get => Simulation.MaterialSpeedRowsPerSecond; init => Simulation = Simulation with { MaterialSpeedRowsPerSecond = value }; }
+    public int TileColumns { get => Simulation.TileColumns; init => Simulation = Simulation with { TileColumns = value }; }
+    public int TileRows { get => Simulation.TileRows; init => Simulation = Simulation with { TileRows = value }; }
+    public int TilePixelWidth { get => Simulation.TilePixelWidth; init => Simulation = Simulation with { TilePixelWidth = value }; }
+    public int TilePixelHeight { get => Simulation.TilePixelHeight; init => Simulation = Simulation with { TilePixelHeight = value }; }
+    public int ObjectsPerTile { get => Simulation.ObjectsPerTile; init => Simulation = Simulation with { ObjectsPerTile = value }; }
+    public int GenerationSeed { get => Simulation.GenerationSeed; init => Simulation = Simulation with { GenerationSeed = value }; }
+    public bool ShowBackgroundTileLabels { get => Simulation.ShowBackgroundTileLabels; init => Simulation = Simulation with { ShowBackgroundTileLabels = value }; }
+    public byte BackgroundTargetValue { get => Simulation.BackgroundTargetValue; init => Simulation = Simulation with { BackgroundTargetValue = value }; }
+    public byte BackgroundNoise { get => Simulation.BackgroundNoise; init => Simulation = Simulation with { BackgroundNoise = value }; }
+    public int BackgroundCircleCount { get => Simulation.BackgroundCircleCount; init => Simulation = Simulation with { BackgroundCircleCount = value }; }
+    public double BackgroundNoiseScale { get => Simulation.BackgroundNoiseScale; init => Simulation = Simulation with { BackgroundNoiseScale = value }; }
+    public int BackgroundNoiseOctaves { get => Simulation.BackgroundNoiseOctaves; init => Simulation = Simulation with { BackgroundNoiseOctaves = value }; }
+    public double BackgroundNoiseLacunarity { get => Simulation.BackgroundNoiseLacunarity; init => Simulation = Simulation with { BackgroundNoiseLacunarity = value }; }
+    public double BackgroundNoiseGain { get => Simulation.BackgroundNoiseGain; init => Simulation = Simulation with { BackgroundNoiseGain = value }; }
+    public double BackgroundNoiseAmplitude { get => Simulation.BackgroundNoiseAmplitude; init => Simulation = Simulation with { BackgroundNoiseAmplitude = value }; }
 
     public static bool ValidateObjectsPerTile(int value) => value is >= 0 and <= MaxObjectsPerTile;
 
@@ -161,6 +109,10 @@ public sealed record CanvasUserSettings
 
     public bool IsValid =>
         Version == CurrentVersion
+        && Simulation.SlitCount is >= 0 and <= 128
+        && Simulation.LeftEdgeFraction >= 0 && Simulation.RightEdgeFraction <= 1
+        && Simulation.LeftEdgeFraction < Simulation.RightEdgeFraction
+        && Simulation.EdgeWanderFraction is >= 0 and <= 0.5
         && ValidateLiveIntervalMilliseconds(LiveIntervalMilliseconds)
         && ValidateMaterialSpeedRowsPerSecond(MaterialSpeedRowsPerSecond)
         && ValidateFollowLiveIdleResumeDelaySeconds(FollowLiveIdleResumeDelaySeconds)
@@ -204,7 +156,26 @@ public static class CanvasUserSettingsStore
                 return new CanvasUserSettings();
             }
 
-            var settings = JsonSerializer.Deserialize<CanvasUserSettings>(File.ReadAllText(path), SerializerOptions);
+            using var document = JsonDocument.Parse(File.ReadAllText(path));
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return new();
+            CanvasUserSettings? settings;
+            if (root.TryGetProperty("DemoSimulation", out var demo))
+            {
+                if (!root.TryGetProperty("Display", out var display) ||
+                    display.ValueKind != JsonValueKind.Object || demo.ValueKind != JsonValueKind.Object ||
+                    !root.TryGetProperty("Version", out var version) || version.ValueKind != JsonValueKind.Number ||
+                    !version.TryGetInt32(out var value) || value != CanvasUserSettings.CurrentVersion) return new();
+                var simulation = demo.Deserialize<DemoSimulationSettings>()!;
+                if (demo.TryGetProperty(nameof(simulation.MaterialWidth), out var width))
+                {
+                    if (width.ValueKind != JsonValueKind.Number || !width.TryGetInt32(out var pixels) ||
+                        simulation.TileColumns < 1 || pixels % simulation.TileColumns != 0) return new();
+                    simulation = simulation with { TilePixelWidth = pixels / simulation.TileColumns };
+                }
+                settings = display.Deserialize<CanvasUserSettings>()! with { Simulation = simulation };
+            }
+            else settings = root.Deserialize<CanvasUserSettings>();
             if (settings is not { IsValid: true })
             {
                 return new CanvasUserSettings();
@@ -239,7 +210,7 @@ public static class CanvasUserSettingsStore
         }
 
         var temporaryPath = path + ".tmp";
-        File.WriteAllText(temporaryPath, JsonSerializer.Serialize(settings, SerializerOptions));
+        File.WriteAllText(temporaryPath, JsonSerializer.Serialize(new { settings.Version, Display = (CanvasDisplaySettings)settings, DemoSimulation = settings.Simulation }, SerializerOptions));
         File.Move(temporaryPath, path, true);
     }
 }

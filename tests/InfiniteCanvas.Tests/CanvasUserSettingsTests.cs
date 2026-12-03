@@ -6,6 +6,27 @@ namespace InfiniteCanvas.Tests;
 public class CanvasUserSettingsTests
 {
     [Test]
+    public void LegacyMaterialSettingsMigrateToSimulationAndKeepRefreshWithDisplay()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, """{"TileColumns":4,"TilePixelWidth":640,"MaterialSpeedRowsPerSecond":1.5,"LiveIntervalMilliseconds":350}""");
+            var settings = CanvasUserSettingsStore.Load(path);
+            CanvasUserSettingsStore.Save(path, settings);
+            using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+            var display = json.RootElement.GetProperty("Display");
+            var simulation = json.RootElement.GetProperty("DemoSimulation");
+            Assert.That(simulation.GetProperty("MaterialWidth").GetInt32(), Is.EqualTo(2560));
+            Assert.That(simulation.GetProperty("MaterialSpeedRowsPerSecond").GetDouble(), Is.EqualTo(1.5));
+            Assert.That(display.GetProperty("LiveIntervalMilliseconds").GetInt32(), Is.EqualTo(350));
+            Assert.That(display.TryGetProperty("MaterialSpeedRowsPerSecond", out _), Is.False);
+            Assert.That(CanvasUserSettingsStore.Load(path), Is.EqualTo(settings));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Test]
     public void SaveAndLoad_RoundTripsValidSettings()
     {
         var directory = Path.Combine(Path.GetTempPath(), $"InfiniteCanvas-{Guid.NewGuid():N}");

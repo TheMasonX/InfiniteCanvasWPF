@@ -101,6 +101,18 @@ Click a defect or use the arrow keys in a map to show that same object and
 its surrounding material in the sidebar defect viewer. Changing the selected
 map's source or removing that map clears the viewer.
 
+Every map draws the physical web's slit and edge reports with its own camera.
+The **Demo simulation** section controls the number of available feeds, material
+speed, tile layout and texture, defects per tile, slit count, edge positions and
+wander. Regenerate the scene to apply geometry and generator edits. Material
+speed applies immediately. The live refresh interval is a display setting.
+
+The demo settings file has separate `Display` and `DemoSimulation` sections.
+Consumers can use `CanvasDisplaySettings` with their own data source. Simulation
+width is in pixels and must divide evenly across the tile columns. Edge positions
+and wander are fractions of that width in JSON and percentages in the UI.
+Existing flat settings are read and migrated on the next save.
+
 Place ordinary `CanvasControl` instances in a WPF grid sized for the workstation.
 Give the top and bottom maps distinct sources and provider sets. Give a detail
 pane the source for the selected side. Each pane has its own camera, visible

@@ -1,0 +1,85 @@
+using System.Windows;
+using InfiniteCanvas.Core;
+using InfiniteCanvas.Rendering;
+
+namespace InfiniteCanvas.App;
+
+public partial class MainWindow
+{
+    private void AccumulateTravel()
+    {
+        if (!_materialClock.IsRunning) return;
+        _pendingRows += _materialClock.Elapsed.TotalSeconds * _rowsPerSecond;
+        _materialClock.Restart();
+    }
+
+    private void OnMaterialSpeedChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        AccumulateTravel();
+        _rowsPerSecond = e.NewValue;
+    }
+
+    private void OnLiveModeChanged(object sender, RoutedEventArgs e)
+    {
+        AccumulateTravel();
+        _liveTimer.IsEnabled = LiveModeCheckBox.IsChecked == true;
+        if (_liveTimer.IsEnabled) _materialClock.Restart();
+        else _materialClock.Reset();
+    }
+
+    private async Task AppendLiveRowAsync()
+    {
+        if (_liveOptions is not { } options || _lifetime.IsCancellationRequested || !_generationGate.Wait(0)) return;
+        try
+        {
+            AccumulateTravel();
+            var travel = _pendingRows;
+            var bottom = _sceneBounds.Bottom + travel * options.PixelHeight;
+            while (_tiles[^1].Bounds.Bottom < bottom)
+            {
+                var row = _tiles.Count / options.Columns;
+                var previous = _tiles[^1];
+                var batch = await Task.Run(() => SampleImageGenerator.GenerateNextRow(options, row, previous), _lifetime.Token);
+                if (!_liveTimer.IsEnabled || _lifetime.IsCancellationRequested) return;
+                _tiles.AddRange(batch);
+                _backgroundTileSource.AppendTiles(batch);
+                foreach (var tile in batch) _tileBoundsById[tile.Id] = tile.Bounds;
+                foreach (var defect in batch.SelectMany(tile => tile.Annotations).OrderBy(item => item.Bounds.Y))
+                    _arrivingDefects.Enqueue(defect);
+                _materialReports.AppendRow(row, batch[0].Bounds.Y, batch[^1].Bounds.Bottom);
+            }
+
+            _pendingRows -= travel;
+            var arrived = new List<SampleAnnotation>();
+            while (_arrivingDefects.TryPeek(out var next) && next.Bounds.Y <= bottom)
+                arrived.Add(_arrivingDefects.Dequeue());
+            _spatialIndex.AddRange(arrived);
+            _sceneBounds = new SpatialBounds(_sceneBounds.X, _sceneBounds.Y, _sceneBounds.Width, bottom - _sceneBounds.Y);
+            _materialReports.ExtendTo(_sceneBounds);
+            _sceneRevision++;
+            _backgroundLayerRevision++;
+            _annotationLayerRevision++;
+            _defectLayerRevision++;
+            _tileGridLayerRevision++;
+            _pixelometerRevision++;
+            CanvasSurface.ViewModel.SetSceneBounds(_sceneBounds);
+            CanvasSurface.RefreshScrollbars();
+            SceneSummaryText.Text = $"{_tiles.Count:N0} TILE INSPECTION SCENE ({options.Columns} x {_tiles.Count / options.Columns})";
+            SceneChanged?.Invoke(this, new CanvasSceneChangedEventArgs(Identity));
+            foreach (var feed in _otherViews.Values) feed.NotifyChanged();
+            // Follow mode requests its frame after moving the camera in response to SceneChanged.
+            if (!CanvasSurface.FollowLiveEnd)
+                SafeAsyncEventHandler.Handle(RequestRenderAsync, ReportAsyncEventFailure, "live frame refresh");
+            _unindexedDefects += arrived.Count;
+            if (_unindexedDefects >= 4096)
+            {
+                await _spatialIndex.PublishSnapshotAsync(_lifetime.Token);
+                _unindexedDefects = 0;
+            }
+        }
+        finally
+        {
+            _generationGate.Release();
+        }
+    }
+}

@@ -51,8 +51,9 @@ public partial class MainWindow : Window, ICanvasSceneSource
     private readonly Dictionary<CanvasControl, PaneFrameState> _publishedPanes = new();
     private readonly record struct PaneFrameState(CameraSnapshot Camera, int Width, int Height,
         CanvasFrameIdentity Content, long ResidentVersion);
-    private readonly WebEdgeOverlay _webEdges = new() { IsHitTestVisible = false, ClipToBounds = true };
-    private readonly SlitOverlay _slits = new() { IsHitTestVisible = false };
+    private readonly DemoMaterialReports _materialReports = new();
+    private readonly Dictionary<CanvasControl, (SlitOverlay Slits, WebEdgeOverlay Edges)> _mapOverlays = [];
+
     private readonly Canvas _tileGridOverlay = new() { IsHitTestVisible = false };
     private CameraSnapshot _lastPublishedCamera;
     private IReadOnlyList<SampleImageTile> _lastPublishedVisibleTiles = [];
@@ -102,26 +103,9 @@ public partial class MainWindow : Window, ICanvasSceneSource
     public MainWindow()
     {
         InitializeComponent();
-        CanvasSurface.BackgroundOverlay = new Grid { Children = { _webEdges, _tileGridOverlay, _slits } };
-        _webEdges.SetBinding(VisibilityProperty, new System.Windows.Data.Binding("IsChecked")
-        {
-            Source = ShowWebEdgesCheckBox,
-            Converter = new BooleanToVisibilityConverter()
-        });
-        var defaultOffwebBrush = _webEdges.OffwebBrush;
-        void UpdateEdges(object sender, RoutedEventArgs e)
-        {
-            _webEdges.ShowMissing = ShowMissingCheckBox.IsChecked == true;
-            _webEdges.OffwebBrush = FillOffwebCheckBox.IsChecked == true ? defaultOffwebBrush : null;
-            _webEdges.InvalidateVisual();
-        }
-        FillOffwebCheckBox.Click += UpdateEdges;
-        ShowMissingCheckBox.Click += UpdateEdges;
-        _slits.SetBinding(VisibilityProperty, new System.Windows.Data.Binding("IsChecked")
-        {
-            Source = ShowSlitsCheckBox,
-            Converter = new BooleanToVisibilityConverter()
-        });
+        AttachMapOverlays(CanvasSurface);
+        FillOffwebCheckBox.Click += (_, _) => UpdateEdgeAppearance();
+        ShowMissingCheckBox.Click += (_, _) => UpdateEdgeAppearance();
 
         _camera = CanvasSurface.ViewModel.Camera;
         CanvasSurface.ViewportChanged += OnCanvasViewportChanged;
@@ -338,6 +322,15 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
     private void ApplySettingsToUi(CanvasUserSettings settings)
     {
+        SlitCount.Value = settings.Simulation.SlitCount;
+        LeftEdge.Value = 100 * settings.Simulation.LeftEdgeFraction;
+        RightEdge.Value = 100 * settings.Simulation.RightEdgeFraction;
+        EdgeWander.Value = 100 * settings.Simulation.EdgeWanderFraction;
+        ShowSlitsCheckBox.IsChecked = settings.ShowSlits;
+        ShowWebEdgesCheckBox.IsChecked = settings.ShowWebEdges;
+        FillOffwebCheckBox.IsChecked = settings.FillOffweb;
+        ShowMissingCheckBox.IsChecked = settings.MarkMissingEdges;
+        UpdateEdgeAppearance();
         LoadViewConfiguration(settings);
         LiveModeCheckBox.IsChecked = settings.LiveMode;
         LiveInterval.Value = settings.LiveIntervalMilliseconds;
@@ -449,8 +442,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
             _tileBoundsById = tileBoundsById;
 
             _sceneBounds = GetSceneBounds(_tiles);
-            _webEdges.SetReports(_sceneBounds, WebEdgeOverlay.DemoReports(_sceneBounds, _tilePixelHeight));
-            _slits.LoadDemoReports(_sceneBounds, _tilePixelHeight);
+            _materialReports.Reset(_sceneBounds, options, ReadReportSettings());
             CanvasSurface.SetSceneBounds(_sceneBounds);
 
             _spatialIndex.AddRange(_tiles.SelectMany(tile => tile.Annotations));
@@ -487,84 +479,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
     private void OnLiveSettingsInteraction(object sender, RoutedEventArgs e) =>
         CanvasSurface.NotifyFollowLiveControlInteraction();
-
-    private void AccumulateTravel()
-    {
-        if (!_materialClock.IsRunning) return;
-        _pendingRows += _materialClock.Elapsed.TotalSeconds * _rowsPerSecond;
-        _materialClock.Restart();
-    }
-
-    private void OnMaterialSpeedChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        AccumulateTravel();
-        _rowsPerSecond = e.NewValue;
-    }
-
-    private void OnLiveModeChanged(object sender, RoutedEventArgs e)
-    {
-        AccumulateTravel();
-        _liveTimer.IsEnabled = LiveModeCheckBox.IsChecked == true;
-        if (_liveTimer.IsEnabled) _materialClock.Restart();
-        else _materialClock.Reset();
-    }
-
-    private async Task AppendLiveRowAsync()
-    {
-        if (_liveOptions is not { } options || _lifetime.IsCancellationRequested || !_generationGate.Wait(0)) return;
-        try
-        {
-            AccumulateTravel();
-            var travel = _pendingRows;
-            var bottom = _sceneBounds.Bottom + travel * options.PixelHeight;
-            while (_tiles[^1].Bounds.Bottom < bottom)
-            {
-                var row = _tiles.Count / options.Columns;
-                var previous = _tiles[^1];
-                var batch = await Task.Run(() => SampleImageGenerator.GenerateNextRow(options, row, previous), _lifetime.Token);
-                if (!_liveTimer.IsEnabled || _lifetime.IsCancellationRequested) return;
-                _tiles.AddRange(batch);
-                _backgroundTileSource.AppendTiles(batch);
-                foreach (var tile in batch) _tileBoundsById[tile.Id] = tile.Bounds;
-                foreach (var defect in batch.SelectMany(tile => tile.Annotations).OrderBy(item => item.Bounds.Y))
-                    _arrivingDefects.Enqueue(defect);
-                _slits.AppendLiveReport(_sceneBounds, batch[0].Bounds.Y, options.Seed, row);
-                _webEdges.AppendReport(_sceneBounds, WebEdgeOverlay.DemoReport(_sceneBounds, row + 1, batch[^1].Bounds.Bottom));
-            }
-
-            _pendingRows -= travel;
-            var arrived = new List<SampleAnnotation>();
-            while (_arrivingDefects.TryPeek(out var next) && next.Bounds.Y <= bottom)
-                arrived.Add(_arrivingDefects.Dequeue());
-            _spatialIndex.AddRange(arrived);
-            _sceneBounds = new SpatialBounds(_sceneBounds.X, _sceneBounds.Y, _sceneBounds.Width, bottom - _sceneBounds.Y);
-            _slits.ExtendTo(_sceneBounds.Bottom);
-            _sceneRevision++;
-            _backgroundLayerRevision++;
-            _annotationLayerRevision++;
-            _defectLayerRevision++;
-            _tileGridLayerRevision++;
-            _pixelometerRevision++;
-            CanvasSurface.ViewModel.SetSceneBounds(_sceneBounds);
-            CanvasSurface.RefreshScrollbars();
-            SceneSummaryText.Text = $"{_tiles.Count:N0} TILE INSPECTION SCENE ({options.Columns} x {_tiles.Count / options.Columns})";
-            SceneChanged?.Invoke(this, new CanvasSceneChangedEventArgs(Identity));
-            foreach (var feed in _otherViews.Values) feed.NotifyChanged();
-            // Follow mode requests its frame after moving the camera in response to SceneChanged.
-            if (!CanvasSurface.FollowLiveEnd)
-                SafeAsyncEventHandler.Handle(RequestRenderAsync, ReportAsyncEventFailure, "live frame refresh");
-            _unindexedDefects += arrived.Count;
-            if (_unindexedDefects >= 4096)
-            {
-                await _spatialIndex.PublishSnapshotAsync(_lifetime.Token);
-                _unindexedDefects = 0;
-            }
-        }
-        finally
-        {
-            _generationGate.Release();
-        }
-    }
 
     private void OnBackgroundTileMaterialized()
     {
@@ -900,8 +814,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
     private void OnCanvasFramePublished(object? sender, CanvasFrame frame)
     {
-        _webEdges.SetViewport(frame.Viewport);
-        _slits.SetViewport(frame.Viewport);
+
         UpdateTileGridLayer(_lastPublishedCamera, _lastPublishedVisibleTiles, frame.Width, frame.Height);
     }
 
@@ -1541,8 +1454,21 @@ public partial class MainWindow : Window, ICanvasSceneSource
         }
     }
 
+    private DemoSimulationSettings ReadReportSettings() => new()
+    {
+        SlitCount = (int)Math.Round(SlitCount.Value),
+        LeftEdgeFraction = LeftEdge.Value / 100,
+        RightEdgeFraction = RightEdge.Value / 100,
+        EdgeWanderFraction = EdgeWander.Value / 100
+    };
+
     private bool TryReadGenerationOptions(out string validationError)
     {
+        if (LeftEdge.Value >= RightEdge.Value)
+        {
+            validationError = "Left edge must be to the left of the right edge.";
+            return false;
+        }
         validationError = string.Empty;
 
         // The SliderTextBox controls clamp each value to its configured range,
@@ -1640,6 +1566,11 @@ public partial class MainWindow : Window, ICanvasSceneSource
     {
         var settings = new CanvasUserSettings
         {
+            Simulation = LeftEdge.Value < RightEdge.Value ? ReadReportSettings() : _materialReports.Settings,
+            ShowSlits = ShowSlitsCheckBox.IsChecked == true,
+            ShowWebEdges = ShowWebEdgesCheckBox.IsChecked == true,
+            MarkMissingEdges = ShowMissingCheckBox.IsChecked == true,
+            FillOffweb = FillOffwebCheckBox.IsChecked == true,
             ViewCount = _viewNumbers.Count,
             ViewportAssignments = string.Join(",", _startupMaps ?? MapGrid.Children.Cast<DockPanel>()
                 .Select(host => (int)_selectors[host.Children.OfType<CanvasControl>().Single()].SelectedItem).ToArray()),

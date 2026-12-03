@@ -8,6 +8,39 @@ namespace InfiniteCanvas.App;
 
 public partial class MainWindow
 {
+    private void AttachMapOverlays(CanvasControl pane)
+    {
+        var slits = new SlitOverlay(_materialReports);
+        var edges = new WebEdgeOverlay(_materialReports);
+        var layer = new Grid { IsHitTestVisible = false, ClipToBounds = true };
+        layer.Children.Add(edges);
+        if (pane == CanvasSurface) layer.Children.Add(_tileGridOverlay);
+        layer.Children.Add(slits);
+        pane.BackgroundOverlay = layer;
+        _mapOverlays.Add(pane, (slits, edges));
+        foreach (var (visual, toggle) in new (FrameworkElement, CheckBox)[] { (edges, ShowWebEdgesCheckBox), (slits, ShowSlitsCheckBox) })
+            visual.SetBinding(VisibilityProperty, new Binding("IsChecked") { Source = toggle, Converter = new BooleanToVisibilityConverter() });
+        UpdateEdgeAppearance();
+        pane.FramePublished += UpdateMapOverlays;
+    }
+
+    private void UpdateEdgeAppearance()
+    {
+        foreach (var (_, edges) in _mapOverlays.Values)
+        {
+            edges.ShowMissing = ShowMissingCheckBox.IsChecked == true;
+            edges.OffwebBrush = FillOffwebCheckBox.IsChecked == true ? WebEdgeOverlay.DefaultFill : null;
+            edges.InvalidateVisual();
+        }
+    }
+
+    private void UpdateMapOverlays(object? sender, CanvasFrame frame)
+    {
+        var (slits, edges) = _mapOverlays[(CanvasControl)sender!];
+        slits.SetViewport(frame.Viewport);
+        edges.SetViewport(frame.Viewport);
+    }
+
     private void RegisterPane(CanvasControl pane)
     {
         pane.SceneSource = this;
@@ -52,6 +85,7 @@ public partial class MainWindow
     {
         var pane = new CanvasControl { Margin = new Thickness(2, 0, 0, 0), ReadoutVisibility = Visibility.Collapsed };
         RegisterPane(pane);
+        AttachMapOverlays(pane);
         foreach (var property in new[] { CanvasControl.SelectionColorProperty, CanvasControl.SelectionThicknessProperty,
                      CanvasControl.SelectionShapeProperty, CanvasControl.AnimateSelectionProperty })
             pane.SetBinding(property, new Binding(property.Name) { Source = CanvasSurface });
@@ -76,6 +110,8 @@ public partial class MainWindow
         var host = (DockPanel)MapGrid.Children[MapGrid.Children.Count - 1];
         var pane = (CanvasControl)host.Children[1];
         _selectors.Remove(pane);
+        _mapOverlays.Remove(pane);
+        pane.FramePublished -= UpdateMapOverlays;
         pane.SetSelection(null);
         pane.SelectionChanged -= OnCanvasSelectionChanged;
         pane.ViewportChanged -= OnCanvasViewportChanged;

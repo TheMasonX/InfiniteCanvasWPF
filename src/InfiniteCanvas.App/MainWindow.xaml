@@ -71,9 +71,6 @@
 
             <DockPanel Grid.Column="0">
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="6,3">
-                    <TextBlock x:Name="ViewCountText" VerticalAlignment="Center" />
-                    <Button Content="+" ToolTip="Add view" Click="OnAddView" Margin="4,0" />
-                    <Button x:Name="RemoveViewButton" Content="-" ToolTip="Remove last view" Click="OnRemoveView" Margin="0,0,12,0" />
                     <Button x:Name="AddViewportButton" Content="Add viewport" Click="OnAddViewport" />
                     <Button x:Name="RemoveViewportButton" Content="Remove last" Margin="6,0" Click="OnRemoveViewport" IsEnabled="False" />
                 </StackPanel>
@@ -123,11 +120,9 @@
                             <StackPanel>
                                 <CheckBox x:Name="LiveModeCheckBox" Content="Live mode"
                                           Checked="OnLiveModeChanged" Unchecked="OnLiveModeChanged" />
-                                <appcontrols:SliderTextBox x:Name="LiveInterval" Label="Live interval (ms)" ShowSlider="False"
+                                <appcontrols:SliderTextBox x:Name="LiveInterval" Label="Live refresh interval (ms)" ShowSlider="False"
                                     NumericType="Integer" Minimum="100" Maximum="5000" Value="200"
                                     ValueChanged="OnLiveIntervalChanged" />
-                                <appcontrols:SliderTextBox x:Name="MaterialSpeed" Label="Material speed (rows/s)" ShowSlider="False"
-                                    Minimum="0.05" Maximum="2" Value="0.25" ValueChanged="OnMaterialSpeedChanged" />
                                 <CheckBox x:Name="FollowLiveCheckBox" Content="Follow live end" />
                                 <CheckBox x:Name="FollowLiveIdleResumeCheckBox" Content="Resume following after idle"
                                           IsChecked="True" Margin="0,4,0,0" />
@@ -245,18 +240,28 @@
                                   Checked="OnMinifiedNativePixelInterpolationChanged"
                                   Unchecked="OnMinifiedNativePixelInterpolationChanged" />
 
-                        <appcontrols:TileBackgroundSettingsView Margin="0,12,0,0"
-                                                                  ViewModel="{Binding DataContext.TileBackgroundSettings, RelativeSource={RelativeSource AncestorType=Window}}" />
-
+                        <appcontrols:SliderTextBox x:Name="MinimumSparseTilePixelSizeSliderTextBox" Label="Minimum sparse tile pixels"
+                                                        Minimum="0" Maximum="4096" TickFrequency="16"
+                                                        NumericType="Double" Value="0" />
                         <Border Height="1" Margin="0,14,0,12" Background="{StaticResource BorderBrush}" />
 
                         <Expander Padding="8" Margin="0,12,0,0"
                                   Background="#151A20" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
                             <Expander.Header>
-                                <TextBlock Text="SCENE MATERIAL" FontFamily="Cascadia Mono" FontSize="12"
+                                <TextBlock Text="DEMO SIMULATION" FontFamily="Cascadia Mono" FontSize="12"
                                            FontWeight="SemiBold" Foreground="{StaticResource SecondaryTextBrush}" />
                             </Expander.Header>
                             <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="ViewCountText" VerticalAlignment="Center" />
+                                    <Button Content="+" ToolTip="Add view" Click="OnAddView" Margin="4,0" />
+                                    <Button x:Name="RemoveViewButton" Content="-" ToolTip="Remove last view" Click="OnRemoveView" Margin="0,0,12,0" />
+                                </StackPanel>
+                                <appcontrols:SliderTextBox x:Name="MaterialSpeed" Label="Material speed (rows/s)" ShowSlider="False"
+                                    Minimum="0.05" Maximum="2" Value="0.25" ValueChanged="OnMaterialSpeedChanged" />
+                                <appcontrols:TileBackgroundSettingsView Margin="0,12,0,0"
+                                                                  ViewModel="{Binding DataContext.TileBackgroundSettings, RelativeSource={RelativeSource AncestorType=Window}}" />
+
                                 <appcontrols:SliderTextBox x:Name="TilesXSliderTextBox" Label="Tiles X"
                                                         Minimum="1" Maximum="32" TickFrequency="1"
                                                         NumericType="Integer" Value="2" />
@@ -269,12 +274,21 @@
                                 <appcontrols:SliderTextBox x:Name="TilePixelHeightSliderTextBox" Label="Tile pixel height"
                                                         Minimum="1" Maximum="16384" TickFrequency="256"
                                                         NumericType="Integer" Value="4096" />
-                                <appcontrols:SliderTextBox x:Name="ObjectsPerTileSliderTextBox" Label="Objects per tile"
+                                <TextBlock Foreground="{StaticResource SecondaryTextBrush}" Margin="0,4">
+                                    <TextBlock.Text>
+                                        <MultiBinding StringFormat="Material width: {0:0} tiles × {1:0} px">
+                                            <Binding ElementName="TilesXSliderTextBox" Path="Value"/>
+                                            <Binding ElementName="TilePixelWidthSliderTextBox" Path="Value"/>
+                                        </MultiBinding>
+                                    </TextBlock.Text>
+                                </TextBlock>
+                                <appcontrols:SliderTextBox x:Name="SlitCount" Label="Slit count" Minimum="0" Maximum="128" Value="3" ShowSlider="False" NumericType="Integer" />
+                                <appcontrols:SliderTextBox x:Name="LeftEdge" Label="Left edge (% of width)" Minimum="0" Maximum="100" Value="8" ShowSlider="False" NumericType="Double" />
+                                <appcontrols:SliderTextBox x:Name="RightEdge" Label="Right edge (% of width)" Minimum="0" Maximum="100" Value="92" ShowSlider="False" NumericType="Double" />
+                                <appcontrols:SliderTextBox x:Name="EdgeWander" Label="Edge wander (% of width)" Minimum="0" Maximum="50" Value="2.7" ShowSlider="False" NumericType="Double" />
+                                <appcontrols:SliderTextBox x:Name="ObjectsPerTileSliderTextBox" Label="Defects per tile"
                                                         Minimum="0" Maximum="256" TickFrequency="1"
                                                         NumericType="Integer" Value="16" />
-                                <appcontrols:SliderTextBox x:Name="MinimumSparseTilePixelSizeSliderTextBox" Label="Minimum sparse tile pixels"
-                                                        Minimum="0" Maximum="4096" TickFrequency="16"
-                                                        NumericType="Double" Value="0" />
                                 <appcontrols:SliderTextBox x:Name="GenerationSeedSliderTextBox" Label="Generation seed"
                                                         Minimum="0" Maximum="2147483647" TickFrequency="1"
                                                         NumericType="Integer" ShowSlider="False" Value="1729" />
