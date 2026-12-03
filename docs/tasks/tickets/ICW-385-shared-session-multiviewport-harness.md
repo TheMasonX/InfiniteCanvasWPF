@@ -46,6 +46,8 @@ Current tests prove an external source can materialize and compose a determinist
 - Give every control its own camera, frame context, viewport-specific mip demand, display configuration, selection, and presentation surface.
 - Exercise same-key coalescing and different-mip requests across panes.
 - Exercise cross-source and cross-coordinate-frame isolation.
+- Exercise per-viewport Follow Live state: one pane follows a shared growing source while another remains paused; explicit pause and idle-resume behavior are independent.
+- Verify each pane's camera-relative tile-grid and overlay output, including a hidden/removed pane.
 - Exercise region-to-detail focus, overlays, annotation/provider updates, source switching, hide/show, resize, delayed/failing providers, and close during active work.
 - Add per-viewport and session-wide diagnostics and performance benchmarks.
 - Record fixture provenance, image dimensions/format, annotations, navigation paths, build/runtime, and target machine for every result.
@@ -55,6 +57,8 @@ Current tests prove an external source can materialize and compose a determinist
 - One session can serve all panes without duplicated cache or worker budgets.
 - Publishing one pane's interest, changing its mip, or closing it does not cancel/unpin work used by another.
 - A detail pane can magnify a selected region while both overview cameras remain unchanged.
+- Live growth advances only the panes whose follow latch is enabled; toggling one pane's control does not change another.
+- Tile-grid and custom layer geometry matches each pane's own frame/camera, not the primary pane.
 - Each pane displays the expected source/layer revisions with no cross-source contamination or stale overlays.
 - Delayed/faulted tile requests in one pane do not stall other panes beyond the shared concurrency policy.
 - Tests cover one, two, and three-plus active panes and include repeated attach/detach cycles.
@@ -81,3 +85,8 @@ Current tests prove an external source can materialize and compose a determinist
 ## Multi-view implementation evidence
 
 Release ShortRun of MultiViewportBenchmarks.RenderActivePanes, Windows x64/.NET 10.0.15: mean aggregate warm raster times were 2.271, 4.583, 5.162, and 5.843 ms for 1, 2, 3, and 4 panes respectively. The workload uses 480x720 overview panes and 320x240 detail panes, shared resident source-qualified pixels and per-view camera/mip selection. UI presentation, live decode and sustained working-set measurements remain open.
+
+
+## Current-state delta, 2026-12-03
+
+The app's primary Follow Live checkbox is not pane-local and the tile-grid visual is attached only to CanvasSurface. Add both behaviors to the integration fixture; do not count the current independent-camera/mip tests as proof of independent live-follow or complete per-pane overlays.
