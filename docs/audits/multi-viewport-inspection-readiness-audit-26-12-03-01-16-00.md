@@ -1,10 +1,10 @@
 # Multi-Viewport Inspection Readiness Audit
 
-**Report ID (SHA-256 scope identity):** `5946592dc70182e6964d41e87345cf017c362d74e3086b684a542b9db1badc1f`  
-**Repository:** [TheMasonX/InfiniteCanvasWPF](https://github.com/TheMasonX/InfiniteCanvasWPF)  
-**Branch:** `main`  
-**Fixed point:** `6f2fd3fa6616ab0eb9f34c1f94274b8285d470e4`  
-**Audit time:** 2026-12-03 01:16 America/Chicago  
+**Report ID (SHA-256 scope identity):** `5946592dc70182e6964d41e87345cf017c362d74e3086b684a542b9db1badc1f`
+**Repository:** [TheMasonX/InfiniteCanvasWPF](https://github.com/TheMasonX/InfiniteCanvasWPF)
+**Branch:** `main`
+**Fixed point:** `6f2fd3fa6616ab0eb9f34c1f94274b8285d470e4`
+**Audit time:** 2026-12-03 01:16 America/Chicago
 **Review type:** Delta source audit, multi-viewport product-contract review, performance/reliability review, and agentic-engineering review
 
 ## 1. Executive summary
@@ -101,7 +101,7 @@ A source/coordinate-frame identity is important here: top and bottom surfaces ma
 
 ### MV-01 — Shared tile interest and cache pinning are single-viewport state
 
-**Severity:** P1 — blocks the shared-session multi-viewport MVP  
+**Severity:** P1 — blocks the shared-session multi-viewport MVP
 **Confidence:** 100% on the current mechanism
 
 **Evidence**
@@ -140,7 +140,7 @@ Deduplicate the same complete key `(SourceId, TileId, ContentRevision, MipLevel)
 
 ### MV-02 — The accepted frame still lacks one shared immutable viewport context
 
-**Severity:** P1  
+**Severity:** P1
 **Confidence:** 99%
 
 **Evidence**
@@ -165,7 +165,7 @@ Round-trip and pixel-anchor tests cover non-zero origins, anisotropic source pit
 
 ### MV-03 — Cross-view region/focus workflow has no public contract
 
-**Severity:** P1 for the requested overview/detail workflow  
+**Severity:** P1 for the requested overview/detail workflow
 **Confidence:** 100%
 
 **Evidence**
@@ -190,7 +190,7 @@ A consumer host selects, edits, and clears a region in overview A. It receives e
 
 ### MV-04 — Layer composition is not yet a general extensible layer contract
 
-**Severity:** P1/P2 — P1 for extension-heavy consumer readiness  
+**Severity:** P1/P2 — P1 for extension-heavy consumer readiness
 **Confidence:** 99%
 
 **Evidence**
@@ -213,7 +213,7 @@ Use typed layer/provider contracts and a collection/registration lifecycle rathe
 
 ### MV-05 — Material and scene data are only partially source-neutral; Gray8 is the actual payload contract
 
-**Severity:** P1  
+**Severity:** P1
 **Confidence:** 100%
 
 **Evidence**
@@ -237,7 +237,7 @@ Keep scene/annotation providers independent from material acquisition where thei
 
 ### MV-06 — The sample host and current tests still exercise one viewport at a time
 
-**Severity:** P1  
+**Severity:** P1
 **Confidence:** 100%
 
 **Evidence**
@@ -255,7 +255,7 @@ This harness should be a real consumer-style integration fixture, not another sy
 
 ### MV-07 — Multi-view performance needs one global resource policy and per-view attribution
 
-**Severity:** P1/P2  
+**Severity:** P1/P2
 **Confidence:** 97%
 
 **Evidence**
@@ -282,7 +282,7 @@ A 60 FPS target implies a 16.67 ms frame budget, but the acceptance condition mu
 
 ### MV-08 — Current layer/data lifecycle needs explicit per-view attach/detach and invalidation rules
 
-**Severity:** P2  
+**Severity:** P2
 **Confidence:** 96%
 
 A viewport can be unloaded, hidden, resized, rebound to a source, or removed while shared acquisition continues. The existing control has Loaded/Unloaded hooks for its live source subscription, but there is no unified registration that covers interest, layer providers, pointer/selection subscriptions, render requests, and diagnostics as one viewport lifetime.
@@ -293,7 +293,7 @@ This is also the point to resolve ICW-369 through ICW-376 with deterministic rep
 
 ### MV-09 — Agentic development has a working CI foundation but lacks the multi-view behavioral gates
 
-**Severity:** P1/P2  
+**Severity:** P1/P2
 **Confidence:** 97%
 
 **What is working**
