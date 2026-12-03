@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using InfiniteCanvas.Core;
 
 namespace InfiniteCanvas.Rendering;
@@ -294,8 +295,9 @@ public readonly record struct ViewportInterestSet
             throw new ArgumentOutOfRangeException(nameof(selectedMipLevel));
         }
 
-        VisibleKeys = visibleKeys;
-        PrefetchKeys = prefetchKeys;
+        // Freeze defensive copies so later caller mutation cannot change a published snapshot.
+        VisibleKeys = visibleKeys.ToFrozenSet();
+        PrefetchKeys = prefetchKeys.ToFrozenSet();
         CenterX = centerX;
         CenterY = centerY;
         SelectedMipLevel = selectedMipLevel;
@@ -305,6 +307,9 @@ public readonly record struct ViewportInterestSet
     public IReadOnlySet<BackgroundTileCacheKey> VisibleKeys { get; }
 
     public IReadOnlySet<BackgroundTileCacheKey> PrefetchKeys { get; }
+
+    /// <summary>False only for the uninitialized default value of this struct.</summary>
+    public bool IsInitialized => VisibleKeys is not null && PrefetchKeys is not null;
 
     /// <summary>
     /// Camera center X in world coordinates, or null when no center is published.
@@ -337,12 +342,12 @@ public readonly record struct ViewportInterestSet
     /// True if the given key is in the visible or prefetch interest set.
     /// </summary>
     public bool Contains(BackgroundTileCacheKey key) =>
-        VisibleKeys.Contains(key) || PrefetchKeys.Contains(key);
+        VisibleKeys?.Contains(key) == true || PrefetchKeys?.Contains(key) == true;
 
     /// <summary>
     /// True if the given key is in the visible (highest priority) set.
     /// </summary>
-    public bool IsVisible(BackgroundTileCacheKey key) => VisibleKeys.Contains(key);
+    public bool IsVisible(BackgroundTileCacheKey key) => VisibleKeys?.Contains(key) == true;
 
     /// <summary>
     /// Returns an empty interest set (no tiles are of interest).
