@@ -3,7 +3,7 @@ id: ICW-383
 author: Copilot
 key: ICW-383
 title: Expose region changes and host-directed target/focus areas
-status: Proposed
+status: In Progress
 type: Story
 priority: P1
 tags:
@@ -71,3 +71,8 @@ The current selected region is control-local and privately set. A host cannot ob
 ## Multi-view implementation evidence
 
 CanvasControl now exposes RegionChanged for committed create/edit/clear operations, SetSelection for host-directed selection, and ShowWorldRegion for independent detail framing. A WPF test exercises an unequal-sized three-pane layout and verifies that detail magnification leaves both maps independent. The create/edit/clear test verifies the ordered notification chain.
+
+
+## Latest audit reconciliation, 2026-12-03
+
+`CanvasControl` now exposes region notifications, `ShowWorldRegion`, `ShowVerticalRange`, and host-directed selection, and the unequal-size map/detail integration test is present. The ticket remains In Progress: source-reset semantics, invalid/no-op bounds, event subscription lifetime, and complete fit-policy acceptance are not all proven by the current tests.
