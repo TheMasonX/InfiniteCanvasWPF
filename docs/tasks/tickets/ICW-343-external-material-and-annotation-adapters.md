@@ -3,7 +3,7 @@ id: ICW-343
 author: Copilot
 key: ICW-343
 title: Extract sample data and define external material and annotation adapters
-status: Proposed
+status: In Progress
 type: Story
 priority: P0
 tags:
@@ -30,7 +30,7 @@ links:
   - src/InfiniteCanvas.Rendering/SampleImageTileSource.cs
   - src/InfiniteCanvas.App/MainWindow.xaml.cs
 created: 2026-08-08
-updated: 2026-08-23
+updated: 2026-12-03
 ---
 
 ## Summary

@@ -1,9 +1,9 @@
 # External Audit Synthesis: Production Readiness and Reusable Viewport Integration
 
-> **Document type:** External-audit guidance synthesis; not an independently verified source-code finding report  
-> **Repository:** [TheMasonX/InfiniteCanvasWPF](https://github.com/TheMasonX/InfiniteCanvasWPF)  
-> **Baseline:** `main` at `dc5094fc38775127cfddb4fb3534642adb8e3bc9`  
-> **Source:** Four user-provided photographs of an external audit draft in Notepad++; consolidated and lightly normalized for readability.  
+> **Document type:** External-audit guidance synthesis; not an independently verified source-code finding report
+> **Repository:** [TheMasonX/InfiniteCanvasWPF](https://github.com/TheMasonX/InfiniteCanvasWPF)
+> **Baseline:** `main` at `dc5094fc38775127cfddb4fb3534642adb8e3bc9`
+> **Source:** Four user-provided photographs of an external audit draft in Notepad++; consolidated and lightly normalized for readability.
 > **Document fingerprint (SHA-256 of repository + title + timestamp + baseline):** `aa3d16cd2e01057c4b06799a726aa24eaa43231a203333397d13b6730618b341`
 
 ## Executive direction

@@ -55,7 +55,7 @@ public partial class CanvasControl : UserControl
         nameof(SceneSource),
         typeof(ICanvasSceneSource),
         typeof(CanvasControl),
-        new PropertyMetadata(null, OnLiveConfigurationChanged));
+        new PropertyMetadata(null, OnSceneSourceChanged));
 
     public ICanvasSceneSource? SceneSource
     {
@@ -241,6 +241,14 @@ public partial class CanvasControl : UserControl
         // version; a frame older than the last one displayed is stale and must
         // not overwrite newer frame state. Equal revisions are accepted as an
         // idempotent republish of the same frame.
+        // A named scene source is authoritative even before its first frame arrives.
+        // Legacy hosts may use the default source identity with independently named frames.
+        if (SceneSource?.Identity is { } active && active.SourceSessionId != CanvasFrameIdentity.Default().SourceSessionId
+            && (frame.Identity.SourceSessionId != active.SourceSessionId || !frame.Identity.CanReplace(active)))
+        {
+            return;
+        }
+
         if (_lastPublishedIdentity is { } previousIdentity && !frame.Identity.CanReplace(previousIdentity))
         {
             return;
@@ -272,7 +280,7 @@ public partial class CanvasControl : UserControl
         _regionViewport = frame.Viewport;
         UpdateSelectionOutline();
         ShowRegion(_regionPreview ?? SelectedRegion);
-        UpdateAnnotationLayer(frame.Items, frame.Viewport, frame.Width, frame.Height);
+        UpdateAnnotationLayer(frame);
         if (_frameImage is not null)
         {
             _frameImage.Visibility = _rasterVisible ? Visibility.Visible : Visibility.Collapsed;

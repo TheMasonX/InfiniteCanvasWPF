@@ -506,6 +506,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
                 foreach (var tile in batch) _tileBoundsById[tile.Id] = tile.Bounds;
                 foreach (var defect in batch.SelectMany(tile => tile.Annotations).OrderBy(item => item.Bounds.Y))
                     _arrivingDefects.Enqueue(defect);
+                _slits.AppendLiveReport(_sceneBounds, batch[0].Bounds.Y, options.Seed, row);
                 _webEdges.AppendReport(_sceneBounds, WebEdgeOverlay.DemoReport(_sceneBounds, row + 1, batch[^1].Bounds.Bottom));
             }
 

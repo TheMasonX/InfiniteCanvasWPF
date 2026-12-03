@@ -23,6 +23,8 @@ related:
   - ICW-340
   - ICW-343
 links:
+  - docs/audits/external-production-readiness-and-reusable-viewport-integration-audit-26-12-02-23-19-00.md
+  - docs/audits/audit-synthesis-production-readiness-26-12-02-23-37-25.md
   - src/InfiniteCanvas.App/MainWindow.xaml.cs
   - src/InfiniteCanvas.Controls/CanvasControl.xaml.cs
   - src/InfiniteCanvas.Core/ICanvasSceneSource.cs
@@ -31,7 +33,7 @@ links:
   - docs/ADR/0007-canvas-reusable-component-boundary.md
   - docs/ADR/0008-external-material-and-annotation-adapters.md
 created: 2026-08-08
-updated: 2026-08-10
+updated: 2026-12-02
 ---
 
 # ICW-349 Extract Demo-Owned Canvas Host Services
@@ -117,6 +119,12 @@ tooltip payloads, and neutral selection lookup.
 The neutral annotation visual provider slice is complete after the council fixes. Run
 the full Core and Windows suites, validate the task tracker, then extract tile
 geometry and grid composition under the linked extraction tasks.
+
+## Boundary Wording Review, 2026-12-02
+
+The acceptance criterion says `CanvasControl` depends only on Core contracts and provider sets. The Controls project also references ViewModels. The boundary test allows Core and ViewModels, but rejects App, Rendering, and Spatial references.
+
+Resolve this wording against ADR-0007 before closing this task. Do not remove the ViewModels reference without an approved architecture decision.
 
 ## Related Tasks
 

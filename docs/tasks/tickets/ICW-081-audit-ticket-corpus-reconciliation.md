@@ -28,6 +28,8 @@ links:
   - docs/audits/council-review-deep-dive-26-12-02-22-10-05.md
   - docs/audits/audit-synthesis-viewport-mvp-26-12-02-22-37-30.md
   - docs/audits/council-review-viewport-mvp-26-12-02-22-37-30.md
+  - docs/audits/audit-synthesis-production-readiness-26-12-02-23-37-25.md
+  - docs/audits/council-review-production-readiness-26-12-02-23-37-25.md
 created: 2026-07-25
 updated: 2026-12-02
 ---
@@ -177,6 +179,18 @@ The audit's fixed-point source omits the required FastNoise DLL path.
 The cited CI failure uses an earlier source commit.
 The pinned submodule has a separate test DLL, but its runtime compatibility remains unverified.
 Keep provisioning under ICW-129.
+
+## External Production-Readiness Audit Synthesis, 2026-12-02
+
+The synthesis verifies eight recommendations from the production-readiness audit. Existing tasks own the gaps, so this review creates no ICW key. ICW-341 now requires proof that materialized pixels reach the raster and records fixture provenance.
+
+Reference parity and performance claims remain conditional on a named consumer, reference control, matched fixtures, and defined workload.
+
+The council identified ambiguous boundary wording in ICW-349 and ADR-0007. The task records the discrepancy for reconciliation. This review changes no architecture decision or functional requirement.
+
+The three-seat council review supports the existing ownership map. The synthesis and council reports record source evidence, open questions, and conditional gates.
+
+The task validator passes 264 task files and skips 5 legacy markdown files. `git diff --check` passes with an existing line-ending warning for the pre-existing ICW-365 modification.
 
 The canonical ICW-021 and ICW-028 rows record Done.
 The stale duplicate ICW-028 row was removed because ICW-317 delivered the same frame-shell outcome.

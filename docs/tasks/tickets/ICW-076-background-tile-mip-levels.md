@@ -21,7 +21,7 @@ links:
   - docs/audits/external-material-inspection-readiness-audit-26-08-08-12-35-58.md
   - docs/audits/external-material-source-annotation-readiness-audit-26-08-08.md
 created: 2026-07-25
-updated: 2026-08-22
+updated: 2026-12-03
 ---
 
 # ICW-076 - Add background tile mip-level fetching for zoomed-out views
@@ -195,6 +195,12 @@ Legacy `SampleImageTile` request emitters now use the canonical `sample-image` s
 The materializer now holds its gate while `AdvanceScene` cancels coordinator work, so a same-key request cannot coalesce onto pre-reset work.
 The disposed-success, one-admission identity, and same-key reset/re-request tests pass.
 Both completion-order assertions and broader host stress remain open.
+
+## Materializer Reset Validation, 2026-12-03
+
+The focused `BackgroundTileMaterializerTests` suite passes 14/14.
+The suite covers same-key re-request, both reset completion orders, and canceled-success suppression.
+External adapter evidence and broader host stress remain open.
 
 - ICW-047
 - ICW-066

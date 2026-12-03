@@ -200,6 +200,46 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
     {
         ArgumentNullException.ThrowIfNull(tiles);
         ArgumentNullException.ThrowIfNull(annotations);
+        var descriptors = tiles.Select(tile => tile.CreateBackgroundTileRequest(0).Descriptor);
+        return ComposeResidentTiles(descriptors, camera, residentPayloads, annotations,
+            showImageTiles || showBackgroundImages, showSparseImageTiles, showAnnotationBoxes,
+            annotationBoxRenderMode, annotationOutlineThickness, interpolateMinifiedNativePixels);
+    }
+
+    /// <summary>Compose visible Gray8 material descriptors into a frozen BGRA frame.
+    /// Missing tiles use their placeholder value. The returned snapshot owns its pixels and
+    /// may be published across threads after the factory is reused or disposed.</summary>
+    public unsafe BitmapSource RenderMaterialSnapshot(
+        IReadOnlyList<BackgroundTileDescriptor> tiles, CameraSnapshot camera,
+        IReadOnlyDictionary<BackgroundTileCacheKey, BackgroundTilePayload> residentPayloads)
+    {
+        ArgumentNullException.ThrowIfNull(tiles);
+        lock (_lifetimeGate)
+        {
+            ObjectDisposedException.ThrowIf(_section is null, this);
+            ArgumentNullException.ThrowIfNull(residentPayloads);
+            var snapshot = new WriteableBitmap(Width, Height, 96, 96, PixelFormats.Bgra32, null);
+            snapshot.Lock();
+            try
+            {
+                DrawMaterial((byte*)snapshot.BackBuffer, tiles, camera, residentPayloads, true);
+                snapshot.AddDirtyRect(new System.Windows.Int32Rect(0, 0, Width, Height));
+            }
+            finally
+            {
+                snapshot.Unlock();
+            }
+            snapshot.Freeze();
+            return snapshot;
+        }
+    }
+
+    private unsafe InteropBitmap ComposeResidentTiles(IEnumerable<BackgroundTileDescriptor> descriptors,
+        CameraSnapshot camera, IReadOnlyDictionary<BackgroundTileCacheKey, BackgroundTilePayload> residentPayloads,
+        IReadOnlyList<SampleAnnotation> annotations, bool drawMaterial, bool showSparseImageTiles,
+        bool showAnnotationBoxes, AnnotationBoxRenderMode annotationBoxRenderMode, double annotationOutlineThickness,
+        bool interpolateMinifiedNativePixels)
+    {
         ArgumentNullException.ThrowIfNull(residentPayloads);
 
         lock (_lifetimeGate)
@@ -208,14 +248,9 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
             NativeMemory.Clear((void*)_view, (nuint)_layout.ByteCount);
 
             var pixels = (byte*)_view;
-            if (showImageTiles || showBackgroundImages)
+            if (drawMaterial)
             {
-                var grid = ResidentGrid.TryCreate(residentPayloads);
-                foreach (var tile in tiles.OrderBy(tile => tile.Priority).ThenBy(tile => tile.Id, StringComparer.Ordinal))
-                {
-                    DrawResidentTile(
-                        pixels, tile, tiles, camera, residentPayloads, grid, interpolateMinifiedNativePixels);
-                }
+                DrawMaterial(pixels, descriptors, camera, residentPayloads, interpolateMinifiedNativePixels);
             }
 
             if (showSparseImageTiles)
@@ -244,10 +279,20 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
         }
     }
 
+    private unsafe void DrawMaterial(byte* pixels, IEnumerable<BackgroundTileDescriptor> descriptors,
+        CameraSnapshot camera, IReadOnlyDictionary<BackgroundTileCacheKey, BackgroundTilePayload> residentPayloads,
+        bool interpolateMinifiedNativePixels)
+    {
+        var tiles = BackgroundTileCompositionOrder.Order(descriptors);
+        var grid = ResidentGrid.TryCreate(tiles, residentPayloads, camera);
+        foreach (var tile in tiles)
+            DrawResidentTile(pixels, tile, tiles, camera, residentPayloads, grid, interpolateMinifiedNativePixels);
+    }
+
     private unsafe void DrawResidentTile(
         byte* destination,
-        SampleImageTile tile,
-        IReadOnlyList<SampleImageTile> tiles,
+        BackgroundTileDescriptor tile,
+        IReadOnlyList<BackgroundTileDescriptor> tiles,
         CameraSnapshot camera,
         IReadOnlyDictionary<BackgroundTileCacheKey, BackgroundTilePayload> residentPayloads,
         ResidentGrid? grid,
@@ -255,21 +300,21 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
     {
         using var measurement = RenderingDiagnostics.MeasureCurrent(
             RenderingStage.TileComposition,
-            BackgroundTileMipPolicy.SelectMipLevel(camera));
+            BackgroundTileMipPolicy.SelectMipLevel(camera, tile));
         var topLeft = camera.WorldToScreen(tile.Bounds.X, tile.Bounds.Y);
         var bottomRight = camera.WorldToScreen(tile.Bounds.Right, tile.Bounds.Bottom);
         // A screen pixel belongs to the tile containing its center. At strip
         // overview scales several tile rows can project into a single pixel.
-        var left = Math.Clamp((int)Math.Ceiling(topLeft.X - 0.5), 0, _layout.Width);
-        var top = Math.Clamp((int)Math.Ceiling(topLeft.Y - 0.5), 0, _layout.Height);
-        var right = Math.Clamp((int)Math.Ceiling(bottomRight.X - 0.5), 0, _layout.Width);
-        var bottom = Math.Clamp((int)Math.Ceiling(bottomRight.Y - 0.5), 0, _layout.Height);
+        var left = (int)Math.Clamp(Math.Ceiling(topLeft.X - 0.5), 0, _layout.Width);
+        var top = (int)Math.Clamp(Math.Ceiling(topLeft.Y - 0.5), 0, _layout.Height);
+        var right = (int)Math.Clamp(Math.Ceiling(bottomRight.X - 0.5), 0, _layout.Width);
+        var bottom = (int)Math.Clamp(Math.Ceiling(bottomRight.Y - 0.5), 0, _layout.Height);
         if (left >= right || top >= bottom)
         {
             return;
         }
 
-        var request = tile.CreateBackgroundTileRequest(BackgroundTileMipPolicy.SelectMipLevel(camera));
+        var request = new BackgroundTileRequest(tile, BackgroundTileMipPolicy.SelectMipLevel(camera, tile));
         TryGetBestResidentPayload(request, residentPayloads, out var payload);
         var hasSourcePixels = payload is not null;
         var sourcePixels = hasSourcePixels ? payload!.OwnedPixels : default;
@@ -279,7 +324,8 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
         // Native payloads can also be minified before the next mip is selected or resident.
         var useMipInterpolation = hasSourcePixels
             && (residentMipLevel > 0
-                || (interpolateMinifiedNativePixels && (camera.ScaleX < 1 || camera.ScaleY < 1)));
+                || (interpolateMinifiedNativePixels && (camera.ScaleX * tile.Bounds.Width < tile.NativePixelWidth
+                    || camera.ScaleY * tile.Bounds.Height < tile.NativePixelHeight)));
         var maxSourceX = sourceWidth - 1;
         var maxSourceY = sourceHeight - 1;
         var placeholder = tile.PlaceholderValue;
@@ -319,6 +365,23 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
                     continue;
                 }
 
+                // Vertical scrolling often aligns columns exactly, even between mip rows.
+                if (sourceStepX == 1 && firstSourceX == Math.Floor(firstSourceX)
+                    && firstSourceX >= 0 && firstSourceX + right - left <= sourceWidth
+                    && (uint)y0 < (uint)maxSourceY)
+                {
+                    var start = y0 * sourceWidth + (int)firstSourceX;
+                    var upper = pixels.Slice(start, right - left);
+                    var lower = pixels.Slice(start + sourceWidth, right - left);
+                    for (var i = 0; i < upper.Length; i++)
+                    {
+                        var gray = (byte)(upper[i] + (lower[i] - upper[i]) * fy + 0.5);
+                        WritePackedGrayPixel(destination, destinationOffset, gray);
+                        destinationOffset += 4;
+                    }
+                    continue;
+                }
+
                 for (var screenX = left; screenX < right; screenX++)
                 {
                     var sampleX = firstSourceX + (screenX - left) * sourceStepX;
@@ -333,7 +396,7 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
                     }
                     else
                     {
-                        value = SampleTileEdge(x0, y0, fx, fy, tile.Bounds, sourceWidth, sourceHeight,
+                        value = SampleTileEdge(x0, y0, fx, fy, tile, sourceWidth, sourceHeight,
                             sourcePixels, tiles, residentPayloads, residentMipLevel, grid);
                     }
                     WritePackedGrayPixel(destination, destinationOffset, value);
@@ -641,28 +704,25 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
         return (byte)(top + (bottom - top) * fy + 0.5);
     }
 
-    private static byte SampleTileEdge(int x, int y, double fx, double fy, SpatialBounds bounds,
-        int width, int height, ReadOnlyMemory<byte> pixels, IReadOnlyList<SampleImageTile> tiles,
+    private static byte SampleTileEdge(int x, int y, double fx, double fy, BackgroundTileDescriptor tile,
+        int width, int height, ReadOnlyMemory<byte> pixels, IReadOnlyList<BackgroundTileDescriptor> tiles,
         IReadOnlyDictionary<BackgroundTileCacheKey, BackgroundTilePayload> resident, int mip, ResidentGrid? grid)
     {
         byte Sample(int sx, int sy) => GetMipPixelAcrossTileBoundary(
-            bounds.X, bounds.Y, bounds.Width, bounds.Height, width, height, sx, sy,
+            tile, width, height, sx, sy,
             pixels, tiles, resident, mip, grid);
 
         return Bilinear(Sample(x, y), Sample(x + 1, y), Sample(x, y + 1), Sample(x + 1, y + 1), fx, fy);
     }
 
     private static byte GetMipPixelAcrossTileBoundary(
-        double tileX,
-        double tileY,
-        double tileWidth,
-        double tileHeight,
+        BackgroundTileDescriptor tile,
         int sourceWidth,
         int sourceHeight,
         int sourceX,
         int sourceY,
         ReadOnlyMemory<byte> sourcePixels,
-        IReadOnlyList<SampleImageTile> tiles,
+        IReadOnlyList<BackgroundTileDescriptor> tiles,
         IReadOnlyDictionary<BackgroundTileCacheKey, BackgroundTilePayload> residentPayloads,
         int residentMipLevel, ResidentGrid? grid)
     {
@@ -691,11 +751,11 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
 
         bool TrySampleNeighbor(int x, int y, out byte value)
         {
-            var wx = tileX + (x + 0.5) * tileWidth / sourceWidth;
-            var wy = tileY + (y + 0.5) * tileHeight / sourceHeight;
+            var wx = tile.Bounds.X + (x + 0.5) * tile.Bounds.Width / sourceWidth;
+            var wy = tile.Bounds.Y + (y + 0.5) * tile.Bounds.Height / sourceHeight;
             if (grid is not null)
             {
-                if (grid.Find(wx, wy) is { } neighbor && neighbor.Request.MipLevel == residentMipLevel)
+                if (grid.Find(wx, wy) is { } neighbor && neighbor.Request.MipLevel == residentMipLevel && neighbor.Request.Descriptor.SourceId == tile.SourceId)
                 {
                     value = SamplePayload(neighbor, wx, wy);
                     return true;
@@ -704,14 +764,15 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
                 return false;
             }
 
-            for (var i = 0; i < tiles.Count; i++)
+            for (var i = tiles.Count - 1; i >= 0; i--)
             {
                 var adjacent = tiles[i];
+                if (adjacent.SourceId != tile.SourceId) continue;
                 var bounds = adjacent.Bounds;
                 if (wx < bounds.X || wx >= bounds.Right || wy < bounds.Y || wy >= bounds.Bottom)
                     continue;
 
-                if (!residentPayloads.TryGetValue(adjacent.CreateBackgroundTileRequest(residentMipLevel).CacheKey, out var payload))
+                if (!residentPayloads.TryGetValue(new BackgroundTileRequest(adjacent, residentMipLevel).CacheKey, out var payload))
                     continue;
 
                 value = SamplePayload(payload, wx, wy);
@@ -738,15 +799,18 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
     {
         private readonly Dictionary<(double Column, double Row), BackgroundTilePayload> _cells = new();
 
-        public static ResidentGrid? TryCreate(IReadOnlyDictionary<BackgroundTileCacheKey, BackgroundTilePayload> payloads)
+        public static ResidentGrid? TryCreate(IReadOnlyList<BackgroundTileDescriptor> tiles,
+            IReadOnlyDictionary<BackgroundTileCacheKey, BackgroundTilePayload> payloads, CameraSnapshot camera)
         {
-            if (payloads.Count < 2) return null;
-            var origin = payloads.Values.First().Request.Descriptor.Bounds;
+            if (tiles.Count < 2 || payloads.Count < 2) return null;
+            var origin = tiles[0].Bounds;
             if (origin.Width <= 0 || origin.Height <= 0) return null;
             var grid = new ResidentGrid(origin);
-            foreach (var payload in payloads.Values)
+            foreach (var tile in tiles)
             {
-                var bounds = payload.Request.Descriptor.Bounds;
+                var request = new BackgroundTileRequest(tile, BackgroundTileMipPolicy.SelectMipLevel(camera, tile));
+                if (!TryGetBestResidentPayload(request, payloads, out var payload) || payload is null) continue;
+                var bounds = tile.Bounds;
                 var col = (bounds.X - origin.X) / origin.Width;
                 var row = (bounds.Y - origin.Y) / origin.Height;
                 if (bounds.Width != origin.Width || bounds.Height != origin.Height

@@ -46,6 +46,48 @@ Surface.SetLoadingState(null, visible: false);
 See [the external host test](tests/InfiniteCanvas.Windows.Tests/ExternalViewportHostTests.cs)
 for a tile source and a complete frame-to-selection example.
 
+### Render recorded or live inspection imagery
+
+Reference `InfiniteCanvas.Rendering` for the Windows rasterizer. Give each
+`BackgroundTileDescriptor` a source ID, tile ID, content revision, world bounds,
+and native pixel dimensions. World bounds may be in millimetres and can have
+a nonzero origin and different horizontal and vertical pixel pitches.
+
+For one encoded image per tile, the host supplies a stream opener. For example,
+`files` below maps source-qualified tile revisions to recorded TIFF paths.
+
+```csharp
+var source = new EncodedImageTileSource((tile, cancellation) =>
+{
+    cancellation.ThrowIfCancellationRequested();
+    return ValueTask.FromResult<Stream>(
+        File.OpenRead(files[(tile.SourceId, tile.TileId, tile.ContentRevision)]));
+});
+```
+
+The adapter disposes each stream, decodes its first image, and supplies the
+requested Gray8 display mip. Its optional WPF `Rotation` argument handles
+quarter-turn camera mounting. Specify native dimensions after rotation. Keep
+original measurement values in the scene source when displaying higher-bit-depth
+imagery. An acquisition SDK or an existing pyramid can implement
+`IBackgroundTileSource` directly and return its own canonical mip bytes.
+
+Pass the source to the existing `BackgroundTileMaterializer`. For each visible
+descriptor, request `BackgroundTileMipPolicy.SelectMipLevel(camera, descriptor)`.
+Queue a refresh on completion and gather the best resident payloads by their
+actual cache keys. Render on a worker and publish the resulting frozen image on
+the UI dispatcher with a frame identity captured for the same request:
+
+```csharp
+var bitmap = renderer.RenderMaterialSnapshot(visibleTiles, camera, residentPayloads);
+```
+
+Here `renderer` is a `ZeroCopyBitmapFactory` sized to the output viewport. The
+snapshot owns its pixels and survives resizing, reuse, and disposal of the
+factory. Overlapping tiles draw in priority, tile ID, then source ID order.
+Missing tiles use their descriptor's placeholder. Give each new acquisition a
+distinct scene session ID so late frames cannot replace its imagery or selection.
+
 ### Add inspection overlays
 
 Place any WPF element in `BackgroundOverlay` (above the raster, below annotations)
@@ -61,10 +103,9 @@ or `ForegroundOverlay` (above annotations). Stack multiple layers inside a WPF
 </ic:CanvasControl.ForegroundOverlay>
 ```
 
-Update viewport-dependent overlays in `FramePublished`. Its frame supplies the
-accepted raster dimensions and world viewport: a world X projects to
-`(x - frame.Viewport.X) * frame.Width / frame.Viewport.Width`, with the same
-calculation for Y using height. Use ordinary WPF input handlers for interactive
+Update viewport-dependent overlays in `FramePublished`. Use `frame.WorldToRaster(x, y)`
+for overlay positions and `frame.RasterToWorld(x, y)` for their inverse. These
+methods use the accepted frame's pixel dimensions and world bounds. Use ordinary WPF input handlers for interactive
 elements. Set `IsHitTestVisible="False"` for decoration that should pass input
 through. The control retains both overlays between frames and clips them to
 the image. The demo tile grid uses this same public API.

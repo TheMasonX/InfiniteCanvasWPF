@@ -214,6 +214,14 @@ public static class BackgroundTileMipPolicy
         return ((nativeWidth + divisor - 1) / divisor, (nativeHeight + divisor - 1) / divisor);
     }
 
+    /// <summary>Select a level using projected display pixels per native source pixel.</summary>
+    public static int SelectMipLevel(CameraSnapshot camera, BackgroundTileDescriptor tile) =>
+        SelectMipLevel(camera with
+        {
+            ScaleX = camera.ScaleX * (tile.Bounds.Width / tile.NativePixelWidth),
+            ScaleY = camera.ScaleY * (tile.Bounds.Height / tile.NativePixelHeight)
+        });
+
     public static int SelectMipLevel(CameraSnapshot camera, int maxMipLevel = MaxMipLevel)
     {
         if (!double.IsFinite(camera.ScaleX)

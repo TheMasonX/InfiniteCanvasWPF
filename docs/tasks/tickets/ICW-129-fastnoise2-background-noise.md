@@ -17,7 +17,7 @@ links:
   - scripts/Install-FastNoiseNative.ps1
   - src/InfiniteCanvas.Rendering/InfiniteCanvas.Rendering.csproj
 created: 2026-07-26
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 # Keep FastNoise2 background noise continuous across tile seams
@@ -92,6 +92,13 @@ The local build uses a DLL whose hash matches the verified release artifact.
 GitHub Actions has not run on this worktree.
 The existing noise-continuity work and fresh-application viewport check remain open.
 
+## Remote CI Run, 2026-12-03
+
+Run 47041959945 at `d49c89ecda458b207f1da320dc5928f515e31ae6` passed native-library provisioning, restore, solution build, Core tests, Windows tests, and benchmark build.
+The quality-gates job failed only because lines 3 through 6 of the external production-readiness audit had trailing spaces.
+The local worktree now removes those spaces.
+Run CI again after this correction reaches GitHub.
+
 ## Agent Guidance
 
 Start at `SampleImageGenerator.GenerateSet` and `GenerateNoisePixelsCore`.
@@ -107,3 +114,7 @@ The failed CI run reaches restore, then fails the solution build for both Render
 The workflow has no native DLL provisioning step. Add a pinned native build or artifact source before the build.
 Validate runtime output placement, then run all build, test, benchmark, tracker, and whitespace steps.
 
+
+## Sprint verification, 2026-12-03
+
+Exact 2-by-2 world-space comparison passed across both axes at mip 0 and mip 1. Fresh Release demo showed textured material while following the live end. See [sprint evidence](../../handoffs/2026-12-03-next-sprint-proof-first.md#local-sprint-execution-2026-12-03).

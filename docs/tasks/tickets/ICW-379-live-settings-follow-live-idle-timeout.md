@@ -72,3 +72,7 @@ Group live controls under Live Settings. Add an optional idle timeout that resto
 ## Related Tasks
 
 - ICW-368
+
+## Sprint verification, 2026-12-03
+
+Desktop click and drag paused follow, idle resumed it, and reopening the demo restored follow. The runtime probe verified disabled timeout and six-value settings persistence. See [sprint evidence](../../handoffs/2026-12-03-next-sprint-proof-first.md#local-sprint-execution-2026-12-03).

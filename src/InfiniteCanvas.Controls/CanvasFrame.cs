@@ -134,6 +134,18 @@ public sealed class CanvasFrame
     /// <summary>World viewport this frame was rendered for.</summary>
     public SpatialBounds Viewport { get; }
 
+    /// <summary>Project host world coordinates into the pixel-sized overlay space of this frame.</summary>
+    public ScreenPoint WorldToRaster(double x, double y)
+    {
+        if (Viewport.Width == 0 || Viewport.Height == 0)
+            throw new InvalidOperationException("An empty viewport has no projection.");
+        return new((x - Viewport.X) / Viewport.Width * Width, (y - Viewport.Y) / Viewport.Height * Height);
+    }
+
+    /// <summary>Map a raster position into the host's world coordinate system.</summary>
+    public (double X, double Y) RasterToWorld(double x, double y) =>
+        (Viewport.X + x / Width * Viewport.Width, Viewport.Y + y / Height * Viewport.Height);
+
     public int VisibleItemCount { get; }
 
     public int TotalItemCount { get; }

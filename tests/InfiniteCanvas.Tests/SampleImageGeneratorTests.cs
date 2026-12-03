@@ -463,20 +463,20 @@ public class SampleImageGeneratorTests
         const int tileHeight = 16;
         const int seed = 42;
         var tiles = SampleImageGenerator.GenerateSet(
-            imageCount: 2,
+            imageCount: 4,
             pixelWidth: tileWidth,
             pixelHeight: tileHeight,
             targetValue: 128,
             noise: 8,
             objectsPerTile: 0,
             columns: 2,
-            rows: 1,
+            rows: 2,
             seed: seed,
             circleCount: 0,
             showTileLabels: false);
         var reference = SampleImageGenerator.GenerateMonochromeMipPixels(
             tileWidth * 2,
-            tileHeight,
+            tileHeight * 2,
             128,
             8,
             mipLevel: 1,
@@ -495,7 +495,7 @@ public class SampleImageGeneratorTests
             var expected = new byte[mipWidth * mipHeight];
             for (var row = 0; row < mipHeight; row++)
             {
-                Array.Copy(reference, (row * mipWidth * 2) + (tileIndex * mipWidth), expected, row * mipWidth, mipWidth);
+                Array.Copy(reference, ((tileIndex / 2 * mipHeight + row) * mipWidth * 2) + (tileIndex % 2 * mipWidth), expected, row * mipWidth, mipWidth);
             }
 
             Assert.That(mipPixels, Is.EqualTo(expected), $"Mip payload for tile {tileIndex} does not match the continuous world-space field.");

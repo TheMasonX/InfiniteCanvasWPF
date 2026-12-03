@@ -24,6 +24,9 @@ links:
   - docs/audits/viewport-material-inspection-readiness-delta-2026-08-07.md
   - docs/audits/external-material-inspection-readiness-audit-26-08-08-12-35-58.md
   - docs/audits/external-material-source-annotation-readiness-audit-26-08-08.md
+  - docs/audits/external-production-readiness-and-reusable-viewport-integration-audit-26-12-02-23-19-00.md
+  - docs/audits/audit-synthesis-production-readiness-26-12-02-23-37-25.md
+  - docs/audits/council-review-production-readiness-26-12-02-23-37-25.md
   - tests/InfiniteCanvas.Windows.Tests/CanvasControlConsumerHostTests.cs
   - benchmarks/InfiniteCanvas.Benchmarks/TileWorkCoordinatorBenchmarks.cs
   - docs/benchmarks/BENCHMARKS.md
@@ -46,6 +49,7 @@ The first vertical slice now uses a neutral external tile source, scene source, 
 - Check stale publication, frame stability, resource cleanup, exception reporting, and resident cache behavior.
 - Check colliding tile IDs across sources, revisions, and mip levels.
 - Check several source-provided tiles with arbitrary world offsets and priorities.
+- Prove that materialized external payload bytes reach the production raster compositor.
 - Check priority ordering and equal-priority tile ID tie breaking independently of input order.
 - Check defect, marker, and region data through one external annotation adapter.
 - Check same-epoch duplicate-worker completion ordering and scene-reset re-request interleaving after the focused materializer tests pass.
@@ -63,6 +67,8 @@ The first vertical slice now uses a neutral external tile source, scene source, 
 - Adapter runs show no reusable path dependency on `SampleImageGenerator`, `SampleAnnotation`, or camera geometry.
 - Stress results include reproducible commands and target machine metadata.
 - The evidence distinguishes unit, integration, and runtime validation levels.
+- Each evidence record identifies fixture provenance and uses one of implemented, source-verified, experimentally validated, or unproven.
+- Performance claims name the workload and target machine, and report frame-time distribution, allocations, working set, and cache or provider latency.
 
 ## Validation
 
@@ -78,6 +84,13 @@ The 2026-08-08 correctness review identified a reset interval between materializ
 The runtime stress fixture must force a same-key request through that interval.
 
 The MVP proof stays in the Windows consumer-host test assembly. It does not add a second renderer, a production host abstraction, or a new executable.
+
+The current external-host fixture uses synthetic constant bytes and creates its frame raster separately. It does not prove that materialized source pixels reach the production compositor. Keep that composition test in this task.
+
+Add a reference comparison only after ICW-337 names a consumer and reference control.
+Require matched image and annotation fixtures and repeatable navigation.
+Until then, record parity as unproven, not failed.
+Do not claim production performance without a named workload and measured results.
 
 ### Agent Guidance
 
@@ -112,3 +125,6 @@ This is a partial host-parity gate only.
 - ICW-144
 - ICW-316
 - ICW-343
+## Sprint verification, 2026-12-03
+
+New Windows compositor test passed for all 64 pixels from a materialized synthetic Gray8 ramp. Sample geometry and key conventions remain required by the compositor. See [sprint evidence](../../handoffs/2026-12-03-next-sprint-proof-first.md#local-sprint-execution-2026-12-03).

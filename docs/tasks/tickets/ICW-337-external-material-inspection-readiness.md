@@ -23,6 +23,9 @@ links:
   - docs/audits/viewport-material-inspection-readiness-delta-2026-08-07.md
   - docs/audits/external-material-inspection-readiness-audit-26-08-08-12-35-58.md
   - docs/audits/external-material-source-annotation-readiness-audit-26-08-08.md
+  - docs/audits/external-production-readiness-and-reusable-viewport-integration-audit-26-12-02-23-19-00.md
+  - docs/audits/audit-synthesis-production-readiness-26-12-02-23-37-25.md
+  - docs/audits/council-review-production-readiness-26-12-02-23-37-25.md
   - docs/ADR/0005-source-agnostic-background-tile-mips.md
   - docs/ADR/0007-canvas-reusable-component-boundary.md
   - docs/requirements/functional-requirements-and-invariants.md
@@ -129,3 +132,34 @@ Do not create feature tasks before the first host approves the matrix.
 Region selection works through `SelectedRegion`.
 No region-change event exists, but the current requirement does not specify one.
 ICW-347 still needs matched Release runtime evidence for annotation targets.
+
+## External Production-Readiness Synthesis, 2026-12-02
+
+The external audit provides guidance, not independent code proof. Its recommendations map to ICW-076, ICW-338 through ICW-341, ICW-343, ICW-347, and ICW-349. This review creates no task or requirement.
+
+The current host fixture tests synthetic contracts. It does not prove payload composition, real-provider behavior, reference parity, or production performance. ICW-341 owns these evidence gates.
+
+Mark each readiness claim as implemented, source-verified, experimentally validated, or unproven.
+
+Keep reference comparison conditional on an approved consumer and a named reference control.
+Require matched image and annotation fixtures and repeatable navigation.
+Do not claim parity before those inputs exist.
+## Consumer integration evidence, 2026-12-03
+
+| Consumer capability | Current integration path | Evidence and remaining gate |
+| --- | --- | --- |
+| Recorded imagery | EncodedImageTileSource reads a TIFF or PNG image stream per native tile. Existing acquisition/pyramid implementations can return Gray8 payloads directly. | Lossless TIFF fixture passes through materialization, resident lookup and the production compositor. Expected BGRA values verified at every pixel. Consumer imagery and sensor-specific display mapping remain external inputs. |
+| Physical coordinates | Descriptors separate world bounds and native dimensions. Mip selection uses the two projected pixel pitches. CanvasFrame supplies world/raster projection in both directions. | Tests exercise a nonzero origin, unequal pitches, a reduced mip and quarter-turn orientation. Consumer calibration conventions and device-scale comparisons remain open. |
+| Live stream and history | Scene revisions and SceneChanged publish incremental updates; FollowLiveEnd tracks the material end. | Local live/follow and slit checks are in the sprint handoff. Consumer acquisition throughput and prolonged operation remain unmeasured. |
+| Layers and interactions | Host composes WPF children in the two clipped overlay slots and uses item providers for selection, labels and inspection. | Existing selection, hit-testing and overlay tests cover the reusable control. Consumer-specific guides, transforms and reference-view behavior need matched fixtures. |
+| Dataset switching | Named source sessions guard publication. Changing scene sources clears displayed data and selection. Interpolation resolves neighbors from the visible descriptors and revisions. | Late A frames before and after the first B frame are rejected. A stale adjacent payload cannot bleed into a current tile at a seam. |
+| Raster ownership | RenderMaterialSnapshot writes a frozen WPF-owned BGRA surface. The caller can reuse or dispose the factory immediately after rendering. | A second render and factory disposal leave the earlier frame's pixel bytes intact. Sustained native working-set and UI latency require a representative consumer run. |
+| Rendering throughput | MaterialSnapshotBenchmarks.PanRecordedMaterial pans four resident 4096-by-2048 native tiles at mip 2 into 1920-by-1080 snapshots with nonuniform zoom. | Windows 10, i5-6600K, .NET 10.0.15, Release, BenchmarkDotNet in-process ShortRun: 12.31 ms mean, 0.371 ms standard deviation, 5.91 KB managed allocation per operation. This covers resident raster composition. It excludes decoding, annotations, dispatcher latency, presentation and native bitmap memory. |
+
+Reproduce the raster measurement with:
+
+```powershell
+dotnet run -c Release -f net10.0-windows --project benchmarks/InfiniteCanvas.Benchmarks -- --filter '*MaterialSnapshotBenchmarks*' --job short --inProcess
+```
+
+The consumer comparison still needs a reference viewport, shared imagery and annotations, agreed camera/navigation sequences and workload thresholds.

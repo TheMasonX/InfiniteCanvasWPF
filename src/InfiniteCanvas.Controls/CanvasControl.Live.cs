@@ -102,9 +102,18 @@ public partial class CanvasControl
         }
     }
 
-    private static void OnLiveConfigurationChanged(DependencyObject owner, DependencyPropertyChangedEventArgs args)
+    private static void OnSceneSourceChanged(DependencyObject owner, DependencyPropertyChangedEventArgs args)
     {
-        ((CanvasControl)owner).ConnectLiveSource();
+        var control = (CanvasControl)owner;
+        if (args.OldValue is not null)
+        {
+            control.ClearFrame();
+            if (control._frameImage is not null) control._frameImage.Source = null;
+            control._lastPublishedIdentity = null;
+            control.ViewModel.ApplyFrame(default, 0, 0, []);
+            control.SetSceneBounds((args.NewValue as ICanvasSceneSource)?.SceneBounds ?? default);
+        }
+        control.ConnectLiveSource();
     }
 
     private void DisconnectLiveSource()

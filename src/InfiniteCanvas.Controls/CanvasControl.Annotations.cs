@@ -22,19 +22,17 @@ public partial class CanvasControl
     private const int MaxDetachedAnnotationOverlayStates = 256;
     private const int SelectedAnnotationZIndex = int.MaxValue;
 
-    private void UpdateAnnotationLayer(
-        IReadOnlyList<ICanvasItem> items,
-        SpatialBounds viewport,
-        int frameWidth,
-        int frameHeight)
+    private void UpdateAnnotationLayer(CanvasFrame frame)
     {
-        if (_annotationLayer is null || ProviderSet?.AnnotationVisualProvider is not { IsEnabled: true } provider)
+        var viewport = frame.Viewport;
+        if (_annotationLayer is null || viewport.Width == 0 || viewport.Height == 0
+            || ProviderSet?.AnnotationVisualProvider is not { IsEnabled: true } provider)
         {
             ClearAnnotationLayer();
             return;
         }
 
-        var displayedItems = items
+        var displayedItems = frame.Items
             .Where(provider.CanProvide)
             .Where(item => provider.GetSeverity(item) <= provider.MaximumSeverity)
             .OrderByDescending(provider.GetPriority)
@@ -42,7 +40,7 @@ public partial class CanvasControl
             .Take(Math.Max(0, provider.MaxItems))
             .ToArray();
 
-        var layout = new AnnotationLayout(viewport, frameWidth, frameHeight, SelectedItem?.Id, provider.Revision);
+        var layout = new AnnotationLayout(viewport, frame.Width, frame.Height, SelectedItem?.Id, provider.Revision);
         if (ReferenceEquals(provider, _lastAnnotationProvider) && _lastAnnotationLayout == layout
             && AreEquivalentAnnotationItems(_lastAnnotationItems, displayedItems))
         {
@@ -59,9 +57,9 @@ public partial class CanvasControl
         var updateVersion = unchecked(++_annotationUpdateVersion);
         foreach (var item in displayedItems)
         {
-            var topLeft = Project(item.Bounds.X, item.Bounds.Y, viewport, frameWidth, frameHeight);
-            var width = item.Bounds.Width / viewport.Width * frameWidth;
-            var height = item.Bounds.Height / viewport.Height * frameHeight;
+            var topLeft = frame.WorldToRaster(item.Bounds.X, item.Bounds.Y);
+            var width = item.Bounds.Width / viewport.Width * frame.Width;
+            var height = item.Bounds.Height / viewport.Height * frame.Height;
             if (width <= 0 || height <= 0)
             {
                 continue;
@@ -197,9 +195,6 @@ public partial class CanvasControl
 
         return true;
     }
-
-    private static ScreenPoint Project(double worldX, double worldY, SpatialBounds viewport, int width, int height) =>
-        new((worldX - viewport.X) / viewport.Width * width, (worldY - viewport.Y) / viewport.Height * height);
 
     private CanvasAnnotationOverlayState CreateAnnotationOverlayState(ICanvasItem item)
     {

@@ -51,6 +51,14 @@ internal sealed class SlitOverlay : FrameworkElement
         InvalidateVisual();
     }
 
+    public void AppendLiveReport(SpatialBounds material, double downweb, int seed, int row)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(row);
+        var random = new Random(unchecked(seed + row));
+        SetReport(downweb, Enumerable.Range(1, 3).Select(lane =>
+            material.X + material.Width * (lane / 4.0 + (random.NextDouble() - 0.5) * 0.018)));
+    }
+
     protected override void OnRender(DrawingContext drawing)
     {
         if (_reports.Count == 0 || _viewport.Width <= 0 || _viewport.Height <= 0) return;
