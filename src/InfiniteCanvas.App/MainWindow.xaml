@@ -69,7 +69,11 @@
                 <ColumnDefinition Width="280" MinWidth="100"/>
             </Grid.ColumnDefinitions>
 
-            <controls:CanvasControl x:Name="CanvasSurface" Grid.Column="0" FollowLiveEnd="{Binding IsChecked, ElementName=FollowLiveCheckBox}" />
+            <controls:CanvasControl x:Name="CanvasSurface" Grid.Column="0"
+                SelectionThickness="{Binding Value, ElementName=SelectionWeight}"
+                SelectionShape="{Binding SelectedValue, ElementName=SelectionForm}"
+                SelectionColor="{Binding Text, ElementName=SelectionPaint}"
+                AnimateSelection="{Binding IsChecked, ElementName=SelectionMotion}" FollowLiveEnd="{Binding IsChecked, ElementName=FollowLiveCheckBox}" />
 
             <GridSplitter Grid.Column="1" Width="1" Background="{StaticResource BorderBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeDirection="Columns"/>
 
@@ -152,6 +156,20 @@
                         <CheckBox x:Name="ShowBoxesCheckBox" Content="Show boxes" IsChecked="True"
                                   Margin="0,8,0,0" Checked="OnAnnotationOptionsChanged" Unchecked="OnAnnotationOptionsChanged" />
 
+                        <Expander Foreground="{StaticResource SecondaryTextBrush}" Header="Selected object" Margin="0,8,0,0">
+                            <StackPanel Margin="8,4">
+                                <TextBlock Text="Outline thickness" />
+                                <Slider x:Name="SelectionWeight" Minimum="1" Maximum="12" Value="4" IsSnapToTickEnabled="True" />
+                                <TextBlock Text="Outline shape" />
+                                <ComboBox x:Name="SelectionForm" SelectedValuePath="Content" SelectedIndex="0">
+                                    <ComboBoxItem Content="Box" />
+                                    <ComboBoxItem Content="Ellipse" />
+                                </ComboBox>
+                                <TextBlock Text="Color (name or hex)" />
+                                <TextBox x:Name="SelectionPaint" Text="Red" />
+                                <CheckBox x:Name="SelectionMotion" Content="Animate outline" IsChecked="True" />
+                            </StackPanel>
+                        </Expander>
                         <CheckBox x:Name="ShowWebEdgesCheckBox" Content="Show web edges" IsChecked="True" Margin="0,8,0,0" />
                         <CheckBox x:Name="FillOffwebCheckBox" Content="Fill off-web area" IsChecked="True" />
                         <CheckBox x:Name="ShowMissingCheckBox" Content="Mark missing edge points" IsChecked="True" />

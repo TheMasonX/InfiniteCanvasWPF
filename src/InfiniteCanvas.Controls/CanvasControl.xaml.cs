@@ -269,6 +269,7 @@ public partial class CanvasControl : UserControl
         _frameShell!.Width = frame.Width;
         _frameShell.Height = frame.Height;
         _regionViewport = frame.Viewport;
+        UpdateSelectionOutline();
         ShowRegion(_regionPreview ?? SelectedRegion);
         UpdateAnnotationLayer(frame.Items, frame.Viewport, frame.Width, frame.Height);
         if (_frameImage is not null)
@@ -475,6 +476,7 @@ public partial class CanvasControl : UserControl
         }
 
         SelectedItem = selected;
+        UpdateSelectionOutline();
         SelectionChanged?.Invoke(this, new CanvasSelectionChangedEventArgs(selected));
     }
 

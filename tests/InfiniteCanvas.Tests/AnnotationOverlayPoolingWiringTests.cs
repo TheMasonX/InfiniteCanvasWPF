@@ -20,7 +20,6 @@ public sealed class AnnotationOverlayPoolingWiringTests
             Assert.That(controlCode, Does.Contain("AreEquivalentAnnotationItems"));
             Assert.That(controlCode, Does.Contain("annotationLayer.Children.Clear();"));
             Assert.That(controlCode, Does.Contain("_lastAnnotationItems = null;"));
-            Assert.That(controlCode, Does.Contain("_selectionOutlineAnimator.Apply"));
             Assert.That(controlCode, Does.Contain("SelectedAnnotationZIndex = int.MaxValue"));
             Assert.That(controlCode, Does.Contain("state.Outline.Width = width"));
             Assert.That(controlCode, Does.Contain("Canvas.SetZIndex"));

@@ -8,7 +8,6 @@ namespace InfiniteCanvas.Controls;
 
 public partial class CanvasControl
 {
-    private readonly ICanvasSelectionOutlineAnimator _selectionOutlineAnimator = new MarchingDashCanvasSelectionOutlineAnimator();
     private readonly Dictionary<string, CanvasAnnotationOverlayState> _annotationOverlayStates = new(StringComparer.Ordinal);
     private readonly Stack<CanvasAnnotationOverlayState> _detachedAnnotationOverlayStates = [];
     private readonly Dictionary<(byte Blue, byte Green, byte Red, byte Alpha), SolidColorBrush> _annotationOutlineBrushes = new();
@@ -113,19 +112,7 @@ public partial class CanvasControl
             Canvas.SetTop(state.Element, topLeft.Y);
             UpdateAnnotationLabel(state, visual.Label, topLeft, visual.LabelSize);
 
-            if (item.Id == SelectedItem?.Id)
-            {
-                if (!state.IsSelected)
-                {
-                    _selectionOutlineAnimator.Apply(state.Outline);
-                    state.IsSelected = true;
-                }
-            }
-            else if (state.IsSelected)
-            {
-                _selectionOutlineAnimator.Clear(state.Outline);
-                state.IsSelected = false;
-            }
+
         }
 
         foreach (var pair in _annotationOverlayStates.ToArray())
@@ -136,10 +123,6 @@ public partial class CanvasControl
             }
 
             UnregisterItemVisual(pair.Value.Element);
-            if (pair.Value.IsSelected)
-            {
-                _selectionOutlineAnimator.Clear(pair.Value.Outline);
-            }
 
             if (pair.Value.Element.Parent == _annotationLayer)
             {
@@ -178,10 +161,6 @@ public partial class CanvasControl
         foreach (var state in _annotationOverlayStates.Values)
         {
             UnregisterItemVisual(state.Element);
-            if (state.IsSelected)
-            {
-                _selectionOutlineAnimator.Clear(state.Outline);
-            }
 
             state.PrepareForPool();
             if (_detachedAnnotationOverlayStates.Count < MaxDetachedAnnotationOverlayStates)
@@ -341,7 +320,6 @@ internal sealed class CanvasAnnotationOverlayState(Border element, Rectangle out
 
     public int LastSeenVersion { get; set; }
 
-    public bool IsSelected { get; set; }
 
     public void Rebind(ICanvasItem item)
     {
@@ -353,7 +331,6 @@ internal sealed class CanvasAnnotationOverlayState(Border element, Rectangle out
         Outline.Fill = null;
         Outline.StrokeThickness = 0;
         LastSeenVersion = 0;
-        IsSelected = false;
     }
 
     public void PrepareForPool()
@@ -368,7 +345,6 @@ internal sealed class CanvasAnnotationOverlayState(Border element, Rectangle out
         Outline.Fill = null;
         Outline.StrokeThickness = 0;
         LastSeenVersion = 0;
-        IsSelected = false;
         if (LabelText is not null)
         {
             LabelText.Text = string.Empty;

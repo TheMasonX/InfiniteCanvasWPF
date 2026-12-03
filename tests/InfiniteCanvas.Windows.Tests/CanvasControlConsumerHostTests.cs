@@ -118,8 +118,10 @@ public sealed class CanvasControlConsumerHostTests
             Assert.That(outline.Width, Is.EqualTo(selectedVisual.Width));
             Assert.That(outline.Height, Is.EqualTo(selectedVisual.Height));
             Assert.That(Canvas.GetZIndex(selectedVisual), Is.EqualTo(int.MaxValue));
-            Assert.That(outline.StrokeDashArray, Is.EqualTo(new DoubleCollection { 4, 3 }));
-            Assert.That(outline.HasAnimatedProperties, Is.True);
+            var marker = (Rectangle)control.SelectionLayer.Children[0];
+            Assert.That(marker.Stroke, Is.EqualTo(Brushes.Red));
+            Assert.That(marker.StrokeThickness, Is.EqualTo(4));
+            Assert.That(marker.HasAnimatedProperties, Is.True);
         });
     }
 
@@ -143,7 +145,7 @@ public sealed class CanvasControlConsumerHostTests
         {
             Assert.That(FindAnnotationVisual(control, selected), Is.SameAs(selectedVisual));
             Assert.That(Canvas.GetZIndex(selectedVisual), Is.EqualTo(int.MaxValue));
-            Assert.That(((Rectangle)selectedVisual.Child!).HasAnimatedProperties, Is.True);
+            Assert.That(((Shape)control.SelectionLayer.Children[0]).HasAnimatedProperties, Is.True);
             Assert.That(annotationLayer.Children.IndexOf(selectedVisual),
                 Is.GreaterThan(annotationLayer.Children.IndexOf(FindAnnotationVisual(control, nearby))));
         });
@@ -161,7 +163,7 @@ public sealed class CanvasControlConsumerHostTests
         control.SelectAtViewportPoint(new Point(20, 30));
         control.PublishFrame(frame);
         var selectedVisual = FindAnnotationVisual(control, selected);
-        var outline = (Rectangle)selectedVisual.Child!;
+        var outline = (Rectangle)control.SelectionLayer.Children[0];
 
         control.SelectAtViewportPoint(new Point(90, 90));
         control.PublishFrame(frame);
@@ -170,21 +172,29 @@ public sealed class CanvasControlConsumerHostTests
         {
             Assert.That(Canvas.GetZIndex(selectedVisual), Is.EqualTo(0));
             Assert.That(outline.HasAnimatedProperties, Is.False);
-            Assert.That(outline.StrokeDashArray, Is.Null);
+            Assert.That(control.SelectionLayer.Children, Is.Empty);
         });
 
         control.SelectAtViewportPoint(new Point(20, 30));
         control.PublishFrame(frame);
-        Assert.That(outline.HasAnimatedProperties, Is.True);
+        control.SelectionShape = SelectionOutlineShape.Ellipse;
+        control.SelectionThickness = 7;
+        control.SelectionColor = Brushes.Cyan;
+        control.AnimateSelection = false;
+        var ellipse = (Ellipse)control.SelectionLayer.Children[0];
+        Assert.That(ellipse.HasAnimatedProperties, Is.False);
+        Assert.That(ellipse.StrokeThickness, Is.EqualTo(7));
+        Assert.That(ellipse.Stroke, Is.EqualTo(Brushes.Cyan));
 
         control.PublishFrame(CreateFrame([nearby], 2));
+        control.ClearFrame();
 
         Assert.Multiple(() =>
         {
             Assert.That(control.AnnotationLayer!.Children.OfType<Border>(),
                 Has.None.Matches<Border>(element => element.Tag is HostItem item && item.Id == selected.Id));
             Assert.That(outline.HasAnimatedProperties, Is.False);
-            Assert.That(outline.StrokeDashArray, Is.Null);
+            Assert.That(control.SelectionLayer.Children, Is.Empty);
         });
     }
 
