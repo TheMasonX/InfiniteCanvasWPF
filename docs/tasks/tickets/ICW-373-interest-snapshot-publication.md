@@ -3,7 +3,7 @@ id: ICW-373
 author: Copilot
 key: ICW-373
 title: Publish coherent viewport interest snapshots
-status: Proposed
+status: In Progress
 type: Bug
 priority: P2
 tags:
@@ -55,3 +55,13 @@ A cancellation callback reads the mutable interest struct without the lock that 
 - ICW-143.
 - ICW-205.
 - ICW-374.
+
+
+## Implementation slice, 2026-12-03
+
+- `ViewportInterestSet` freezes defensive copies of visible and prefetch membership at construction.
+- The coordinator publishes a reference holder for the accepted immutable interest value. Token callbacks read the holder with `Volatile.Read` rather than acquiring the coordinator lock while holding a claimant lock, avoiding lock-order inversion.
+- Default-value handling is tracked separately under ICW-374.
+- The caller-provided distance delegate still executes against host-supplied state; its purity/lifetime contract and the future per-viewport priority model remain open.
+
+The existing deterministic concurrency work must still prove publication/callback interleavings. Multi-viewport aggregation is a distinct follow-up under ICW-381; this ticket does not make the coordinator multi-viewport aware.
