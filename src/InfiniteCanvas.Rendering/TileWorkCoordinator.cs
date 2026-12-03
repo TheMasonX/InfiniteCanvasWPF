@@ -704,6 +704,9 @@ public sealed class TileWorkCoordinator : IDisposable
     /// </summary>
     private TileWorkPriority ComputePriority(BackgroundTileCacheKey key)
     {
+        var sequence = _items.TryGetValue(key, out var item) ? item.Sequence : 0;
+        if (_interestSet.Priorities?.TryGetValue(key, out var priority) == true)
+            return new TileWorkPriority(priority.Rank, priority.SquaredDistance, priority.MipDistance, sequence);
         var rank = _interestSet.IsVisible(key) ? 0
             : _interestSet.Contains(key) ? 1
             : 2;
@@ -713,7 +716,6 @@ public sealed class TileWorkCoordinator : IDisposable
         var mipDistance = _interestSet.SelectedMipLevel is { } selected
             ? Math.Abs(key.MipLevel - selected)
             : 0;
-        var sequence = _items.TryGetValue(key, out var item) ? item.Sequence : 0;
         return new TileWorkPriority(rank, squaredDistance, mipDistance, sequence);
     }
 

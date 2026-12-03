@@ -7,6 +7,76 @@ namespace InfiniteCanvas.Tests;
 public class BackgroundTileMaterializerTests
 {
     [Test]
+    public void ClosingOverviewDuringSharedDecodeStillCompletesDetailRequest()
+    {
+        var source = new BlockingSource();
+        using var coordinator = new TileWorkCoordinator();
+        using var cache = new BackgroundTileMaterializer(source, coordinator, 32);
+        var registry = new ViewportInterestRegistry(coordinator, cache);
+        using var map = registry.Register();
+        using var detail = registry.Register();
+        var request = CreateRequest("camera", "station", 3, 0);
+        var interest = new ViewportInterestSet(new HashSet<BackgroundTileCacheKey> { request.CacheKey }, new HashSet<BackgroundTileCacheKey>());
+        using var detailCompleted = new ManualResetEventSlim();
+        try
+        {
+            map.Publish(interest);
+            cache.Request(request, map, CancellationToken.None);
+            Assert.That(source.Started.Wait(TimeSpan.FromSeconds(5)), Is.True);
+            detail.Publish(interest);
+            cache.Request(request, detail, CancellationToken.None, _ => detailCompleted.Set());
+            map.Dispose();
+            source.Release.Set();
+            Assert.That(detailCompleted.Wait(TimeSpan.FromSeconds(5)), Is.True);
+            Assert.That(cache.TryGetResident(request, out _), Is.True);
+            Assert.That(cache.ResidentCount, Is.EqualTo(1));
+            Assert.That(coordinator.GetCounters().AdmittedCount, Is.EqualTo(1));
+        }
+        finally
+        {
+            source.Release.Set();
+        }
+    }
+
+    [Test]
+    public void SharedViewportPinsSurviveOtherPanesLeaving()
+    {
+        var source = new CountingSource();
+        using var coordinator = new TileWorkCoordinator();
+        using var cache = new BackgroundTileMaterializer(source, coordinator, maxBytes: 16);
+        var session = new ViewportInterestRegistry(coordinator, cache);
+        using var top = session.Register();
+        using var detail = session.Register();
+        using var bottom = session.Register();
+        var shared = CreateRequest("top", "station", 1, 1);
+        var separate = CreateRequest("bottom", "station", 1, 1);
+        var other = CreateRequest("top", "next", 1, 1);
+        ViewportInterestSet Visible(BackgroundTileRequest request) => new(new HashSet<BackgroundTileCacheKey> { request.CacheKey },
+            new HashSet<BackgroundTileCacheKey>());
+        void Load(BackgroundTileRequest request, object claimant)
+        {
+            using var done = new ManualResetEventSlim();
+            Assert.That(cache.Request(request, claimant, CancellationToken.None, _ => done.Set()), Is.True);
+            Assert.That(done.Wait(TimeSpan.FromSeconds(5)), Is.True);
+        }
+
+        top.Publish(Visible(shared));
+        detail.Publish(Visible(shared));
+        bottom.Publish(Visible(separate));
+        Load(shared, top);
+        Load(shared, detail);
+        Load(separate, bottom);
+        top.Dispose();
+        Assert.That(cache.Request(other, detail, CancellationToken.None), Is.False);
+        Assert.That(source.RequestCount, Is.EqualTo(2));
+        bottom.Publish(ViewportInterestSet.Empty);
+        Load(other, detail);
+        Assert.That(cache.TryGetResident(shared, out _), Is.True);
+        Assert.That(cache.TryGetResident(separate, out _), Is.False);
+        Assert.That(cache.UsedBytes, Is.EqualTo(16));
+    }
+
+    [Test]
     public void Request_CoalescesEqualVariantAndCachesValidatedPayload()
     {
         var source = new CountingSource();

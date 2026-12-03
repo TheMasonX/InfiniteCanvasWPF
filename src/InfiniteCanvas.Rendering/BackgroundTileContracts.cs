@@ -309,6 +309,8 @@ public readonly record struct ViewportInterestSet
     public IReadOnlySet<BackgroundTileCacheKey> PrefetchKeys { get; }
 
     /// <summary>False only for the uninitialized default value of this struct.</summary>
+    internal IReadOnlyDictionary<BackgroundTileCacheKey, TileWorkPriority>? Priorities { get; init; }
+
     public bool IsInitialized => VisibleKeys is not null && PrefetchKeys is not null;
 
     /// <summary>

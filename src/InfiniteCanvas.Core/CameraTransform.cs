@@ -132,6 +132,24 @@ public sealed class CameraTransform
             screenHeight / state.ScaleY);
     }
 
+    /// <summary>Frame a world region in a destination of the given size. Uniform fitting
+    /// preserves proportions; independent fitting shows the same extents in differently sized views.</summary>
+    public bool FitRegion(SpatialBounds region, double width, double height, bool preserveAspectRatio = true)
+    {
+        if (region.Width <= 0 || region.Height <= 0 || !IsPositiveFinite(width) || !IsPositiveFinite(height))
+            return false;
+
+        var sx = Math.Clamp(width / region.Width, _minimumScale, _maximumScale);
+        var sy = Math.Clamp(height / region.Height, _minimumScale, _maximumScale);
+        if (preserveAspectRatio) sx = sy = Math.Min(sx, sy);
+        var x = (width - region.Width * sx) / 2 - region.X * sx;
+        var y = (height - region.Height * sy) / 2 - region.Y * sy;
+        if (!double.IsFinite(x) || !double.IsFinite(y)) return false;
+
+        Interlocked.Exchange(ref _state, new TransformState(sx, sy, x, y));
+        return true;
+    }
+
     public void ClampToBounds(SpatialBounds bounds, double screenWidth, double screenHeight)
     {
         if (!double.IsFinite(screenWidth) || screenWidth < 0)

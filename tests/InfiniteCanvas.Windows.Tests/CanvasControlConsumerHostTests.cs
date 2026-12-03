@@ -669,6 +669,54 @@ public sealed class CanvasControlConsumerHostTests
     }
 
     [Test]
+    public void TwoMaterialMapsLinkOnlyDownwebAndFocusAnIndependentDetailView()
+    {
+        var defect = new HostItem("top-mark", new SpatialBounds(30, 420, 6, 3));
+        var top = new CanvasControl { SceneSource = new SelectableHostSceneSource(defect) };
+        var bottom = new CanvasControl { SceneSource = new HostSceneSource(), BackgroundOverlay = new Grid() };
+        var detail = new CanvasControl { SceneSource = top.SceneSource, ReadoutVisibility = Visibility.Collapsed };
+        var layout = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var (pane, width, height) in new[] { (top, 220, 200), (bottom, 160, 130), (detail, 110, 90) })
+        {
+            pane.Width = width;
+            pane.Height = height;
+            layout.Children.Add(pane);
+            pane.SetSceneBounds(new SpatialBounds(0, 0, 100, 2000));
+        }
+        layout.Measure(new Size(500, 220));
+        layout.Arrange(new Rect(0, 0, 500, 220));
+        layout.UpdateLayout();
+
+        top.ShowWorldRegion(new SpatialBounds(0, 300, 100, 400), false);
+        bottom.ShowWorldRegion(new SpatialBounds(25, 10, 40, 100), false);
+        using var link = new VerticalViewportLink(top, bottom);
+        Assert.That(bottom.ViewModel.Viewport.Y, Is.EqualTo(300).Within(1e-8));
+        Assert.That(bottom.ViewModel.Viewport.Height, Is.EqualTo(400).Within(1e-8));
+        Assert.That(bottom.ViewModel.Viewport.Width, Is.EqualTo(40).Within(1e-8));
+
+        bottom.ShowVerticalRange(360, 180);
+        var map = top.ViewModel.Viewport;
+        Assert.That(map.Y, Is.EqualTo(360).Within(1e-8));
+        Assert.That(map.Height, Is.EqualTo(180).Within(1e-8));
+        Assert.That(map.Width, Is.EqualTo(100).Within(1e-8));
+        top.SelectionChanged += (_, args) =>
+        {
+            detail.SetSelection(args.SelectedItem);
+            if (args.SelectedItem is { } item) detail.ShowWorldRegion(item.Bounds);
+        };
+        top.SetSelection(defect);
+        Assert.That(detail.SelectedItem, Is.SameAs(defect));
+        Assert.That(detail.ViewModel.Camera.ScaleX, Is.EqualTo(detail.ViewModel.Camera.ScaleY));
+        Assert.That(detail.ViewModel.Camera.ScaleX, Is.GreaterThan(top.ViewModel.Camera.ScaleX));
+        Assert.That(top.ViewModel.Viewport, Is.EqualTo(map));
+        Assert.That(bottom.SelectedItem, Is.Null);
+        Assert.That(detail.BackgroundOverlay, Is.Null);
+        link.Dispose();
+        bottom.ShowVerticalRange(750, 100);
+        Assert.That(top.ViewModel.Viewport, Is.EqualTo(map));
+    }
+
+    [Test]
     public void HostLayersRetainTheirOrderAndCanBeReplacedOrDetached()
     {
         var mask = new Image { IsHitTestVisible = false };
@@ -713,6 +761,8 @@ public sealed class CanvasControlConsumerHostTests
             window.UpdateLayout();
             control.PublishFrame(CreateFrame(items, 1));
             var layer = (Canvas)control.FindName("RegionLayer");
+            var changes = new List<CanvasRegionChangedEventArgs>();
+            control.RegionChanged += (_, e) => changes.Add(e);
             Point At(double x, double y) => new(x * layer.ActualWidth / 100, y * layer.ActualHeight / 100);
             Assert.That(control.BeginRegionDrag(At(50, 60), false), Is.True);
             control.EndRegionDrag(At(10, 10));
@@ -729,6 +779,12 @@ public sealed class CanvasControlConsumerHostTests
             control.BeginRegionDrag(At(25, 25), false);
             control.EndRegionDrag(At(25, 25));
             Assert.That(control.SelectedRegion, Is.Null);
+            control.ClearFrame();
+            Assert.That(changes.Count, Is.EqualTo(3));
+            Assert.That(changes[0].Previous, Is.Null);
+            Assert.That(changes[1].Previous, Is.EqualTo(changes[0].Region));
+            Assert.That(changes[2].Previous, Is.EqualTo(changes[1].Region));
+            Assert.That(changes[2].Region, Is.Null);
         }
         finally
         {

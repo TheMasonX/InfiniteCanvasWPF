@@ -36,8 +36,8 @@ public class LayerVisibilityWiringTests
             Assert.That(MainWindowCodeBehind, Does.Contain("UpdateRasterVisibility();"));
             Assert.That(MainWindowCodeBehind, Does.Contain("var visibleTileKeys = _showBackgroundImages"));
             Assert.That(MainWindowCodeBehind, Does.Contain("if (_showBackgroundImages)"));
-            Assert.That(MainWindowCodeBehind, Does.Contain("cancelRunningOutsideInterestSet: !_showBackgroundImages"));
-            Assert.That(MainWindowCodeBehind, Does.Contain("_backgroundTileMaterializer.SetPinnedKeys(visibleTileKeys);"));
+            Assert.That(MainWindowCodeBehind, Does.Contain("_paneInterest[pane].Publish(new ViewportInterestSet("));
+            Assert.That(MainWindowCodeBehind, Does.Contain("_interestRegistry.Register()"));
             Assert.That(MainWindowCodeBehind, Does.Contain("_tileCoordinator.CancelAll();"));
             Assert.That(MainWindowCodeBehind, Does.Contain("TryGetBestResident(request, out var payload)"));
             Assert.That(MainWindowCodeBehind, Does.Not.Contain("CreateBackgroundTileRequest(0)"));

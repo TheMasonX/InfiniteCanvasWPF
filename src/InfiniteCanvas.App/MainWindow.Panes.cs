@@ -1,0 +1,86 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using InfiniteCanvas.Controls;
+using InfiniteCanvas.Core;
+
+namespace InfiniteCanvas.App;
+
+public partial class MainWindow
+{
+    private void RegisterPane(CanvasControl pane)
+    {
+        pane.SceneSource = this;
+        pane.ProviderSet = _sampleProviderSet;
+        pane.FollowLiveIdleResumeEnabled = false;
+        pane.ViewportChanged += OnCanvasViewportChanged;
+        pane.SizeChanged += OnPaneResized;
+        _paneInterest.Add(pane, _interestRegistry.Register());
+    }
+
+    private void OnPaneResized(object sender, SizeChangedEventArgs e)
+    {
+        if (!IsLoaded || _lifetime.IsCancellationRequested) return;
+        if (sender == DefectViewport && _selectionOwner?.SelectedItem is { } item)
+            FocusDetail(item);
+        OnCanvasViewportChanged(sender, EventArgs.Empty);
+    }
+
+    private void FocusDetail(ICanvasItem item)
+    {
+        var bounds = item.Bounds;
+        var pad = Math.Max(1, Math.Max(bounds.Width, bounds.Height) * 0.2);
+        DefectViewport.ShowWorldRegion(new SpatialBounds(bounds.X - pad, bounds.Y - pad,
+            bounds.Width + 2 * pad, bounds.Height + 2 * pad));
+    }
+
+    private void ClearDetail()
+    {
+        _selectionOwner = null;
+        _publishedPanes.Remove(DefectViewport);
+        DefectViewport.Visibility = Visibility.Hidden;
+        DefectViewport.ClearFrame();
+        DefectCaption.Text = string.Empty;
+        DefectPrompt.Visibility = Visibility.Visible;
+        _paneInterest[DefectViewport].Publish(InfiniteCanvas.Rendering.ViewportInterestSet.Empty);
+    }
+
+    private void OnAddViewport(object sender, RoutedEventArgs e) => AddMap();
+
+    private void AddMap()
+    {
+        var pane = new CanvasControl { Margin = new Thickness(2, 0, 0, 0), ReadoutVisibility = Visibility.Collapsed };
+        RegisterPane(pane);
+        foreach (var property in new[] { CanvasControl.SelectionColorProperty, CanvasControl.SelectionThicknessProperty,
+                     CanvasControl.SelectionShapeProperty, CanvasControl.AnimateSelectionProperty })
+            pane.SetBinding(property, new Binding(property.Name) { Source = CanvasSurface });
+        pane.SelectionChanged += OnCanvasSelectionChanged;
+        var primarySize = CanvasSurface.GetViewportSize();
+        var initial = CanvasSurface.ViewModel.Camera.GetViewportBounds(primarySize.Width, primarySize.Height);
+        MapGrid.Children.Add(pane);
+        MapGrid.Columns = Math.Min(2, MapGrid.Children.Count);
+        MapGrid.UpdateLayout();
+        pane.SetSceneBounds(_sceneBounds);
+        pane.ShowWorldRegion(initial, false);
+        RemoveViewportButton.IsEnabled = true;
+        OnCanvasViewportChanged(pane, EventArgs.Empty);
+    }
+
+    private void OnRemoveViewport(object sender, RoutedEventArgs e)
+    {
+        if (MapGrid.Children.Count <= 1) return;
+        var pane = (CanvasControl)MapGrid.Children[MapGrid.Children.Count - 1];
+        pane.SetSelection(null);
+        pane.SelectionChanged -= OnCanvasSelectionChanged;
+        pane.ViewportChanged -= OnCanvasViewportChanged;
+        pane.SizeChanged -= OnPaneResized;
+        _paneInterest.Remove(pane, out var registration);
+        registration!.Dispose();
+        _publishedPanes.Remove(pane);
+        pane.DetachFrameShell();
+        MapGrid.Children.Remove(pane);
+        MapGrid.Columns = Math.Min(2, MapGrid.Children.Count);
+        RemoveViewportButton.IsEnabled = MapGrid.Children.Count > 1;
+        OnCanvasViewportChanged(CanvasSurface, EventArgs.Empty);
+    }
+}

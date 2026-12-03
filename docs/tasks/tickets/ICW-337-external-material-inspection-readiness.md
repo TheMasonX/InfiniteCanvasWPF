@@ -172,3 +172,9 @@ The user-approved consumer target now includes two independently sized overview 
 Each view owns its camera, dimensions, selection, display configuration, frame sequence, and presentation surface. The shared session owns raw material acquisition/cache/budget and aggregates view demand. The host owns pane layout and synchronization policy. Rulers, profiles, histograms, threshold/colormap UI, measurement widgets, and domain-specific overlays are optional add-ons.
 
 Do not infer whether top/bottom represent separate sessions or coordinate frames, nor choose non-Gray8 format support, calibration conventions, or physical units until the first consumer matrix confirms those requirements. ICW-343 owns the explicit source-format and precision boundary.
+
+### Multi-viewport workstation slice
+
+Top and bottom webmaps can use separate sources with a shared downweb interval. A detail pane can use the selected side's provider and frame an item's world bounds at its own size and aspect ratio. The host chooses grid layout, overlays, readout visibility, and whether a second detail pane follows selection or stays pinned.
+
+The three-pane Windows fixture lays out controls at different sizes, navigates from both maps, checks independent crossweb extents and selection, and disposes the link. A separate raster fixture uses the same station ID on both surfaces and checks distinct pixel values for the two maps and the higher-resolution top-side detail. These are integration checks; simultaneous multi-pane frame latency and sustained acquisition throughput remain separate performance gates.

@@ -200,6 +200,36 @@ public sealed class ExternalViewportHostTests
     }
 
     [Test]
+    public void MapAndDetailChooseIndependentMipsFromSharedResidentData()
+    {
+        var bounds = new SpatialBounds(0, 0, 16, 16);
+        var top = new BackgroundTileDescriptor("top", "same-station", 1, bounds, 16, 16);
+        var bottom = new BackgroundTileDescriptor("bottom", "same-station", 1, bounds, 16, 16);
+        var mapCamera = new CameraSnapshot(0.25, 0.25, 0, 0);
+        var detailCamera = new CameraSnapshot(2, 2, -8, -8);
+        var resident = new Dictionary<BackgroundTileCacheKey, BackgroundTilePayload>();
+        void Add(BackgroundTileDescriptor descriptor, CameraSnapshot camera, byte gray)
+        {
+            var request = new BackgroundTileRequest(descriptor, BackgroundTileMipPolicy.SelectMipLevel(camera, descriptor));
+            var (width, height) = request.CanonicalDimensions;
+            resident.Add(request.CacheKey, new BackgroundTilePayload(request, Enumerable.Repeat(gray, width * height).ToArray()));
+        }
+        Add(top, mapCamera, 35);
+        Add(bottom, mapCamera, 80);
+        Add(top, detailCamera, 200);
+        using var renderer = new ZeroCopyBitmapFactory(4, 4);
+        byte Sample(BackgroundTileDescriptor tile, CameraSnapshot camera)
+        {
+            var pixels = new byte[64];
+            renderer.RenderMaterialSnapshot([tile], camera, resident).CopyPixels(pixels, 16, 0);
+            return pixels[0];
+        }
+        Assert.That(Sample(top, mapCamera), Is.EqualTo(35));
+        Assert.That(Sample(bottom, mapCamera), Is.EqualTo(80));
+        Assert.That(Sample(top, detailCamera), Is.EqualTo(200));
+    }
+
+    [Test]
     public void SwitchingNamedSourcesRejectsLateFramesBeforeReplacementPublishes()
     {
         using var first = new ExternalHost("A");

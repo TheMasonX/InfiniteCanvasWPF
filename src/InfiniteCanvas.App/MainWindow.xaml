@@ -69,20 +69,39 @@
                 <ColumnDefinition Width="280" MinWidth="100"/>
             </Grid.ColumnDefinitions>
 
-            <controls:CanvasControl x:Name="CanvasSurface" Grid.Column="0"
-                SelectionThickness="{Binding Value, ElementName=SelectionWeight}"
-                SelectionShape="{Binding SelectedValue, ElementName=SelectionForm}"
-                SelectionColor="{Binding Text, ElementName=SelectionPaint}"
-                AnimateSelection="{Binding IsChecked, ElementName=SelectionMotion}"
-                FollowLiveEnd="{Binding IsChecked, ElementName=FollowLiveCheckBox, Mode=TwoWay}"
-                FollowLiveIdleResumeEnabled="{Binding IsChecked, ElementName=FollowLiveIdleResumeCheckBox}"
-                FollowLiveIdleResumeDelaySeconds="{Binding Value, ElementName=FollowLiveIdleDelaySeconds}" />
+            <DockPanel Grid.Column="0">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="6,3">
+                    <Button x:Name="AddViewportButton" Content="Add viewport" Click="OnAddViewport" />
+                    <Button x:Name="RemoveViewportButton" Content="Remove last" Margin="6,0" Click="OnRemoveViewport" IsEnabled="False" />
+                </StackPanel>
+                <UniformGrid x:Name="MapGrid" Columns="1">
+                    <controls:CanvasControl x:Name="CanvasSurface"
+                        SelectionThickness="{Binding Value, ElementName=SelectionWeight}"
+                        SelectionShape="{Binding SelectedValue, ElementName=SelectionForm}"
+                        SelectionColor="{Binding Text, ElementName=SelectionPaint}"
+                        AnimateSelection="{Binding IsChecked, ElementName=SelectionMotion}"
+                        FollowLiveEnd="{Binding IsChecked, ElementName=FollowLiveCheckBox, Mode=TwoWay}"
+                        FollowLiveIdleResumeEnabled="{Binding IsChecked, ElementName=FollowLiveIdleResumeCheckBox}"
+                        FollowLiveIdleResumeDelaySeconds="{Binding Value, ElementName=FollowLiveIdleDelaySeconds}" />
 
+                </UniformGrid>
+            </DockPanel>
             <GridSplitter Grid.Column="1" Width="1" Background="{StaticResource BorderBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeDirection="Columns"/>
 
             <Border Grid.Column="2" Background="{StaticResource PanelBackgroundBrush}"
                     BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
                     Padding="6">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <TextBlock Text="DEFECT VIEWER" Foreground="{StaticResource AccentBrush}" />
+                        <Grid Height="175" Margin="0,4">
+                            <controls:CanvasControl x:Name="DefectViewport" IsHitTestVisible="False" Focusable="False" ReadoutVisibility="Collapsed"
+                                FollowLiveIdleResumeEnabled="False" AnimateSelection="False" Visibility="Hidden" />
+                            <TextBlock x:Name="DefectPrompt" Text="Select a defect in any viewport."
+                                       VerticalAlignment="Center" HorizontalAlignment="Center" />
+                        </Grid>
+                        <TextBlock x:Name="DefectCaption" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled"
                               VerticalScrollBarVisibility="Auto"
                               Padding="0,0,14,0">
@@ -286,6 +305,7 @@
                         </DataGrid>
                     </StackPanel>
                 </ScrollViewer>
+                </DockPanel>
             </Border>
         </Grid>
 

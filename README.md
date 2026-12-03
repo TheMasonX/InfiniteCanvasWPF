@@ -88,6 +88,65 @@ factory. Overlapping tiles draw in priority, tile ID, then source ID order.
 Missing tiles use their descriptor's placeholder. Give each new acquisition a
 distinct scene session ID so late frames cannot replace its imagery or selection.
 
+### Two webmaps and a detail viewer
+
+The demo opens with two inspection maps. Use **Add viewport** or **Remove last**
+to change the count. Maps wrap into two columns and share the generated inspection
+data; each can pan, zoom, and select independently. Click a defect or use the
+arrow keys in a map to show the same object and its surrounding material in the
+fixed defect viewer above the sidebar settings. Removing the map that owns the
+selection clears the viewer.
+
+Place ordinary `CanvasControl` instances in a WPF grid sized for the workstation.
+Give the top and bottom maps distinct sources and provider sets. Give a detail
+pane the source for the selected side. Each pane has its own camera, visible
+tile query, mip request, and overlays. Set `ReadoutVisibility="Collapsed"` on
+small panes when the readout would cover the defect.
+
+After layout and scene initialization, link the maps in world coordinates.
+Both sides must use the same downweb origin, direction, and units. Horizontal
+zoom and overlay choices stay independent. Dispose the link on removal.
+
+```csharp
+var mapLink = new VerticalViewportLink(topMap, bottomMap);
+```
+
+Handle either map's selection to update a detail pane. The host owns the choice
+of which pane to update, so a second viewer can stay pinned for comparison.
+Initialize the detail pane's scene bounds before framing the item.
+
+```csharp
+void ShowSelectedDefect(CanvasControl map, CanvasControl detail)
+{
+    detail.SceneSource = map.SceneSource;
+    detail.ProviderSet = map.ProviderSet;
+    if (map.SceneSource is { } source) detail.SetSceneBounds(source.SceneBounds);
+    detail.SetSelection(map.SelectedItem);
+    if (map.SelectedItem is { } defect) detail.ShowWorldRegion(defect.Bounds);
+}
+```
+
+Subscribe each pane's renderer to its own viewport and size changes. Share
+source-qualified resident data when appropriate and request mips using that
+pane's camera. A close-up can request native pixels while a narrow webmap uses
+a reduced mip. Matching station IDs on opposing surfaces need distinct source IDs.
+
+With one shared cache and coordinator, create one `ViewportInterestRegistry`
+and call `Register()` per pane on the host UI thread. For each render, call
+`registration.Publish(interest)` before requesting tiles, passing the registration
+as the materializer claimant. Publish `ViewportInterestSet.Empty` for a hidden
+pane, and dispose its registration when closed. The registry publishes the union
+of demand and pins; one pane can release a tile while another still uses it.
+Use the registry as the sole publisher of interest and pins for those services.
+
+To drive detail from a drawn region instead, handle `map.RegionChanged` and
+pass the committed `e.Region` to `detail.ShowWorldRegion` when present.
+Preview drags do not trigger detail renders.
+
+The Windows tests `TwoMaterialMapsLinkOnlyDownwebAndFocusAnIndependentDetailView`
+and `MapAndDetailChooseIndependentMipsFromSharedResidentData` exercise the layout,
+navigation and actual raster values without a mouse or a screenshot.
+
 ### Add inspection overlays
 
 Place any WPF element in `BackgroundOverlay` (above the raster, below annotations)

@@ -9,6 +9,16 @@ public partial class CanvasControl
 {
     public SpatialBounds? SelectedRegion { get; private set; }
 
+    public event EventHandler<CanvasRegionChangedEventArgs>? RegionChanged;
+
+    private void CommitRegion(SpatialBounds? region)
+    {
+        if (SelectedRegion == region) return;
+        var previous = SelectedRegion;
+        SelectedRegion = region;
+        RegionChanged?.Invoke(this, new CanvasRegionChangedEventArgs(previous, region));
+    }
+
     private SpatialBounds _regionViewport;
     private SpatialBounds? _regionPreview;
     private Point? _regionStart;
@@ -67,7 +77,7 @@ public partial class CanvasControl
     {
         if (_regionStart is null) return;
         UpdateRegionDrag(pointer);
-        if (_regionPreview.HasValue || !_editingCorner) SelectedRegion = _regionPreview;
+        if (_regionPreview.HasValue || !_editingCorner) CommitRegion(_regionPreview);
         CancelRegionDrag();
     }
 
@@ -152,4 +162,10 @@ public partial class CanvasControl
         }
         SetSelection(next);
     }
+}
+
+public sealed class CanvasRegionChangedEventArgs(SpatialBounds? previous, SpatialBounds? region) : EventArgs
+{
+    public SpatialBounds? Previous { get; } = previous;
+    public SpatialBounds? Region { get; } = region;
 }

@@ -80,3 +80,7 @@ The coordinator and materializer currently hold one replaceable viewport-interes
 ## Related Tasks
 
 - ICW-076, ICW-337, ICW-341, ICW-373, ICW-374.
+
+## Multi-view implementation evidence
+
+ViewportInterestRegistry now unions per-view visible/prefetch demand and visible pins, keeps the best contributing priority for each key, and removes the departing registration as claimant. Core tests exercise bounded admission, resident reuse, hiding, and closing during a blocked shared decode. Explicit focused-pane scheduling and starvation measurements remain open.

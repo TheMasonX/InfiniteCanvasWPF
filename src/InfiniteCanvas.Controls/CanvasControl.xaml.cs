@@ -118,7 +118,7 @@ public partial class CanvasControl : UserControl
         SetOverlayVisibility(Visibility.Collapsed);
         ClearAnnotationLayer();
         CancelRegionDrag();
-        SelectedRegion = null;
+        CommitRegion(null);
         ShowRegion(null);
         SetSelection(null);
         SetPixelometerReadout("WORLD X --  Y --", "TILE --", "PIXEL --");
@@ -357,6 +357,45 @@ public partial class CanvasControl : UserControl
         ApplyViewportState();
     }
 
+    /// <summary>Navigate to a world region using this control's actual display size.
+    /// Returns true when the camera changes. Host-initiated navigation preserves the live-follow setting.</summary>
+    public bool ShowWorldRegion(SpatialBounds region, bool preserveAspectRatio = true)
+    {
+        var size = GetViewportSize();
+        var camera = ViewModel.Camera;
+        var before = camera.Capture();
+        if (!ViewModel.HasScene || !camera.FitRegion(region, size.Width, size.Height, preserveAspectRatio))
+            return false;
+
+        camera.ClampToBounds(ViewModel.SceneBounds, size.Width, size.Height);
+        if (camera.Capture() == before) return false;
+        StopWheelPan();
+        SetViewportSize(size.Width, size.Height);
+        ViewportChanged?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
+    /// <summary>Match a world Y interval while keeping this view's crossweb camera independent.</summary>
+    public bool ShowVerticalRange(double start, double length)
+    {
+        if (!double.IsFinite(start) || !double.IsFinite(length) || length <= 0 || !double.IsFinite(start + length))
+            return false;
+        var size = GetViewportSize();
+        var current = ViewModel.Camera.GetViewportBounds(size.Width, size.Height);
+        if (current.Y == start && current.Height == length) return false;
+        return ShowWorldRegion(new SpatialBounds(current.X, start, current.Width, length), preserveAspectRatio: false);
+    }
+
+    public static readonly DependencyProperty ReadoutVisibilityProperty = DependencyProperty.Register(
+        nameof(ReadoutVisibility), typeof(Visibility), typeof(CanvasControl), new PropertyMetadata(Visibility.Visible));
+
+    /// <summary>Visibility of the coordinate and pixel readout, independently configurable for each pane.</summary>
+    public Visibility ReadoutVisibility
+    {
+        get => (Visibility)GetValue(ReadoutVisibilityProperty);
+        set => SetValue(ReadoutVisibilityProperty, value);
+    }
+
     public void RefreshScrollbars()
     {
         UpdateViewportScrollbars();
@@ -489,7 +528,8 @@ public partial class CanvasControl : UserControl
         SetSelection(selected);
     }
 
-    private void SetSelection(ICanvasItem? selected)
+    /// <summary>Select a host item, or clear selection with null. The camera is unchanged.</summary>
+    public void SetSelection(ICanvasItem? selected)
     {
         if (ReferenceEquals(SelectedItem, selected))
         {

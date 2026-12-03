@@ -42,7 +42,15 @@ public partial class MainWindow : Window, ICanvasSceneSource
     private int _unindexedDefects;
     private System.Collections.Concurrent.ConcurrentDictionary<string, SpatialBounds> _tileBoundsById = new();
     private SpatialBounds _sceneBounds;
-    private ZeroCopyBitmapFactory? _scratchBuffer;
+    private readonly Dictionary<CanvasControl, ViewportInterestRegistry.View> _paneInterest = new();
+    private readonly Dictionary<CanvasControl, ZeroCopyBitmapFactory> _paneBuffers = new();
+    private readonly ViewportInterestRegistry _interestRegistry;
+    private CanvasControl? _selectionOwner;
+    private bool _changingSelection;
+    private long _residentVersion;
+    private readonly Dictionary<CanvasControl, PaneFrameState> _publishedPanes = new();
+    private readonly record struct PaneFrameState(CameraSnapshot Camera, int Width, int Height,
+        CanvasFrameIdentity Content, long ResidentVersion);
     private readonly WebEdgeOverlay _webEdges = new() { IsHitTestVisible = false, ClipToBounds = true };
     private readonly SlitOverlay _slits = new() { IsHitTestVisible = false };
     private readonly Canvas _tileGridOverlay = new() { IsHitTestVisible = false };
@@ -140,6 +148,10 @@ public partial class MainWindow : Window, ICanvasSceneSource
             _backgroundTileSource,
             _tileCoordinator,
             TileCacheBudget.DefaultMaxBytes);
+        _interestRegistry = new ViewportInterestRegistry(_tileCoordinator, _backgroundTileMaterializer);
+        _paneInterest.Add(CanvasSurface, _interestRegistry.Register());
+        RegisterPane(DefectViewport);
+        DefectViewport.FramePublished += (_, _) => DefectViewport.RasterVisible = true;
         _renderAction = new CoalescingAsyncAction(DispatchRenderFrameAsync, OnRenderActionFaulted);
 
         _resizeTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(150), DispatcherPriority.Background, OnResizeElapsed, Dispatcher)
@@ -295,6 +307,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
             ApplyGenerationControlsToUi();
             ApplyDisplayOptionsFromUi();
             await RegenerateSceneAsync(fitToWidth: true);
+            if (MapGrid.Children.Count == 1 && !_lifetime.IsCancellationRequested) AddMap();
         }
         catch (OperationCanceledException ex)
         {
@@ -362,7 +375,8 @@ public partial class MainWindow : Window, ICanvasSceneSource
         try
         {
             CanvasSurface.SetLoadingState("GENERATING TILE MATERIAL", visible: true);
-            CanvasSurface.ClearFrame();
+            foreach (var pane in _paneInterest.Keys.ToArray()) pane.ClearFrame();
+            ClearDetail();
             RegenerateButton.IsEnabled = false;
 
             InitializeSpatialState();
@@ -545,6 +559,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
     private void OnBackgroundTileMaterialized()
     {
+        Interlocked.Increment(ref _residentVersion);
         if (_lifetime.IsCancellationRequested || Interlocked.Exchange(ref _tileRefreshQueued, 1) != 0)
         {
             return;
@@ -588,10 +603,10 @@ public partial class MainWindow : Window, ICanvasSceneSource
     {
         if (Dispatcher.CheckAccess())
         {
-            return RenderFrameAsync(cancellationToken);
+            return RenderPanesAsync(cancellationToken);
         }
 
-        return Dispatcher.InvokeAsync(() => RenderFrameAsync(cancellationToken)).Task.Unwrap();
+        return Dispatcher.InvokeAsync(() => RenderPanesAsync(cancellationToken)).Task.Unwrap();
     }
 
     private static void OnRenderActionFaulted(Exception exception)
@@ -615,9 +630,25 @@ public partial class MainWindow : Window, ICanvasSceneSource
         return visible.ToArray();
     }
 
-    private async Task RenderFrameAsync(CancellationToken cancellationToken)
+    private async Task RenderPanesAsync(CancellationToken token)
     {
-        var viewportSize = CanvasSurface.GetViewportSize();
+        // The render queue owns buffers. Retire a removed pane after its worker has returned.
+        foreach (var removed in _paneBuffers.Keys.Where(p => !_paneInterest.ContainsKey(p)).ToArray())
+        {
+            _paneBuffers[removed].Dispose();
+            _paneBuffers.Remove(removed);
+        }
+        foreach (var pane in _paneInterest.Keys.ToArray())
+        {
+            token.ThrowIfCancellationRequested();
+            if (_paneInterest.ContainsKey(pane) && pane.IsVisible)
+                await RenderFrameAsync(pane, token);
+        }
+    }
+
+    private async Task RenderFrameAsync(CanvasControl pane, CancellationToken cancellationToken)
+    {
+        var viewportSize = pane.GetViewportSize();
         if (!IsLoaded || viewportSize.Width < 1 || viewportSize.Height < 1)
         {
             return;
@@ -625,13 +656,17 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
         var width = Math.Clamp((int)Math.Ceiling(viewportSize.Width), 1, 4096);
         var height = Math.Clamp((int)Math.Ceiling(viewportSize.Height), 1, 4096);
-        CanvasSurface.ViewModel.ApplyZoomFloor(width, height);
-        _camera.ClampToBounds(_sceneBounds, width, height);
-        var camera = _camera.Capture();
+        if (pane.ViewModel.SceneBounds != _sceneBounds) pane.SetSceneBounds(_sceneBounds);
+        pane.ViewModel.ApplyZoomFloor(width, height);
+        pane.ViewModel.Camera.ClampToBounds(_sceneBounds, width, height);
+        var camera = pane.ViewModel.Camera.Capture();
         var viewport = camera.GetViewportBounds(width, height);
+        var state = new PaneFrameState(camera, width, height, Identity, Interlocked.Read(ref _residentVersion));
+        if (_publishedPanes.TryGetValue(pane, out var previous) && state == previous) return;
         var stopwatch = Stopwatch.StartNew();
         var requestVersion = _renderRequestTracker.BeginRequest();
         var frameIdentity = CaptureFrameIdentity(requestVersion);
+        var selectedAtRequest = pane.SelectedItem;
         var interpolateMinifiedNativePixels = _interpolateMinifiedNativePixels;
 
         // Compute the viewport interest set for tile work culling (ICW-143)
@@ -673,15 +708,13 @@ public partial class MainWindow : Window, ICanvasSceneSource
         // Publish the interest set to the coordinator. This cancels any
         // queued generation for tiles outside the viewport and orders the
         // remaining queue by visibility, center distance, and mip suitability.
-        _tileCoordinator.PublishInterestSet(new ViewportInterestSet(
+        _paneInterest[pane].Publish(new ViewportInterestSet(
             visibleTileKeys,
             new HashSet<BackgroundTileCacheKey>(),
             centerX,
             centerY,
             mipLevel,
-            squaredDistanceFromCenter),
-            cancelRunningOutsideInterestSet: !_showBackgroundImages);
-        _backgroundTileMaterializer.SetPinnedKeys(visibleTileKeys);
+            squaredDistanceFromCenter));
 
         if (_showBackgroundImages)
         {
@@ -696,20 +729,19 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
                 _backgroundTileMaterializer.Request(
                     request,
-                    tile,
+                    _paneInterest[pane],
                     _lifetime.Token,
                     onCompleted: _ => OnBackgroundTileMaterialized(),
                     onFailed: _ => OnBackgroundTileMaterializationFailed());
             }
         }
 
-        if (_scratchBuffer is null || _scratchBuffer.Width != width || _scratchBuffer.Height != height)
+        if (!_paneBuffers.TryGetValue(pane, out var factory) || factory.Width != width || factory.Height != height)
         {
-            _scratchBuffer?.Dispose();
-            _scratchBuffer = new ZeroCopyBitmapFactory(width, height);
+            factory?.Dispose();
+            _paneBuffers[pane] = factory = new ZeroCopyBitmapFactory(width, height);
         }
 
-        var factory = _scratchBuffer;
         var frame = await Task.Run(() =>
         {
             var visibleItems = _spatialIndex.Query(viewport);
@@ -751,7 +783,18 @@ public partial class MainWindow : Window, ICanvasSceneSource
         if (!_renderRequestTracker.IsCurrent(requestVersion))
             return;
 
+        if (!_paneInterest.ContainsKey(pane) || !pane.IsVisible) return;
+        if (pane != CanvasSurface)
+        {
+            if (pane == DefectViewport && !ReferenceEquals(pane.SelectedItem, selectedAtRequest)) return;
+            pane.PublishFrame(new CanvasFrame(frame.Bitmap, frame.VisibleItems, viewport, _spatialIndex.Count, frameIdentity));
+            _publishedPanes[pane] = state;
+            pane.SetLoadingState(null, false);
+            _renderRequestTracker.Advance();
+            return;
+        }
         PublishFrame(frame.Bitmap, frame.VisibleItems, frame.VisibleTiles, camera, frameIdentity);
+        _publishedPanes[pane] = state;
         _renderRequestTracker.Advance();
 
         stopwatch.Stop();
@@ -977,6 +1020,26 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
     private void OnCanvasSelectionChanged(object? sender, CanvasSelectionChangedEventArgs e)
     {
+        if (_changingSelection || sender is not CanvasControl map) return;
+        if (e.SelectedItem is { } item)
+        {
+            _changingSelection = true;
+            try
+            {
+                if (_selectionOwner != map) _selectionOwner?.SetSelection(null);
+                _selectionOwner = map;
+                DefectViewport.Visibility = Visibility.Visible;
+                DefectPrompt.Visibility = Visibility.Collapsed;
+                DefectViewport.RasterVisible = false;
+                DefectViewport.SetSceneBounds(_sceneBounds);
+                DefectViewport.SetSelection(item);
+                FocusDetail(item);
+                DefectCaption.Text = item is SampleAnnotation mark ? $"{mark.Classification}  ·  {mark.Id}" : item.Id;
+            }
+            finally { _changingSelection = false; }
+        }
+        else if (_selectionOwner == map) ClearDetail();
+        else return;
         SafeAsyncEventHandler.Handle(
             () => OnCanvasSelectionChangedAsync(e.SelectedItem),
             ReportAsyncEventFailure,
@@ -1393,6 +1456,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         }
 
         _backgroundTileMaterializer.AdvanceScene();
+        _publishedPanes.Clear();
         UpdateCacheStatus();
         StatusText.Text = "Image cache reset. Tiles will regenerate lazily as they come into range.";
         await RequestRenderAsync();
@@ -1550,7 +1614,8 @@ public partial class MainWindow : Window, ICanvasSceneSource
         _generationGate.Release();
         CanvasSurface.FramePublished -= OnCanvasFramePublished;
         CanvasSurface.DetachFrameShell();
-        _scratchBuffer?.Dispose();
+        foreach (var registration in _paneInterest.Values) registration.Dispose();
+        foreach (var buffer in _paneBuffers.Values) buffer.Dispose();
         _backgroundTileMaterializer.Dispose();
         _tileCoordinator.Dispose();
         _generationGate.Dispose();

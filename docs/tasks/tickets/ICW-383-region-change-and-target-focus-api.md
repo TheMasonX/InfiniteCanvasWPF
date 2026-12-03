@@ -67,3 +67,7 @@ The current selected region is control-local and privately set. A host cannot ob
 ## Related Tasks
 
 - ICW-314, ICW-337, ICW-382, ICW-385.
+
+## Multi-view implementation evidence
+
+CanvasControl now exposes RegionChanged for committed create/edit/clear operations, SetSelection for host-directed selection, and ShowWorldRegion for independent detail framing. A WPF test exercises an unequal-sized three-pane layout and verifies that detail magnification leaves both maps independent. The create/edit/clear test verifies the ordered notification chain.

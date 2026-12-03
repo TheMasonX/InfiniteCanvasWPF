@@ -77,3 +77,7 @@ Current tests prove an external source can materialize and compose a determinist
 ## Related Tasks
 
 - ICW-337, ICW-341, ICW-381, ICW-382, ICW-383, ICW-384.
+
+## Multi-view implementation evidence
+
+Release ShortRun of MultiViewportBenchmarks.RenderActivePanes, Windows x64/.NET 10.0.15: mean aggregate warm raster times were 2.271, 4.583, 5.162, and 5.843 ms for 1, 2, 3, and 4 panes respectively. The workload uses 480x720 overview panes and 320x240 detail panes, shared resident source-qualified pixels and per-view camera/mip selection. UI presentation, live decode and sustained working-set measurements remain open.
