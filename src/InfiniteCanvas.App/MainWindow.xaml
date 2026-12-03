@@ -152,6 +152,9 @@
                         <CheckBox x:Name="ShowBoxesCheckBox" Content="Show boxes" IsChecked="True"
                                   Margin="0,8,0,0" Checked="OnAnnotationOptionsChanged" Unchecked="OnAnnotationOptionsChanged" />
 
+                        <CheckBox x:Name="ShowWebEdgesCheckBox" Content="Show web edges" IsChecked="True" Margin="0,8,0,0" />
+                        <CheckBox x:Name="FillOffwebCheckBox" Content="Fill off-web area" IsChecked="True" />
+                        <CheckBox x:Name="ShowMissingCheckBox" Content="Mark missing edge points" IsChecked="True" />
                         <CheckBox x:Name="ShowSlitsCheckBox" Content="Show slit reports" IsChecked="True" Margin="0,8,0,0" />
 
                         <CheckBox x:Name="ShowTileGridCheckBox" Content="Show tile grid" IsChecked="False"

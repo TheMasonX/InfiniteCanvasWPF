@@ -36,6 +36,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
     private IReadOnlyDictionary<string, SpatialBounds> _tileBoundsById = new Dictionary<string, SpatialBounds>();
     private SpatialBounds _sceneBounds;
     private ZeroCopyBitmapFactory? _scratchBuffer;
+    private readonly WebEdgeOverlay _webEdges = new() { IsHitTestVisible = false, ClipToBounds = true };
     private readonly SlitOverlay _slits = new() { IsHitTestVisible = false };
     private readonly Canvas _tileGridOverlay = new() { IsHitTestVisible = false };
     private CameraSnapshot _lastPublishedCamera;
@@ -85,7 +86,21 @@ public partial class MainWindow : Window, ICanvasSceneSource
     public MainWindow()
     {
         InitializeComponent();
-        CanvasSurface.BackgroundOverlay = new Grid { Children = { _tileGridOverlay, _slits } };
+        CanvasSurface.BackgroundOverlay = new Grid { Children = { _webEdges, _tileGridOverlay, _slits } };
+        _webEdges.SetBinding(VisibilityProperty, new System.Windows.Data.Binding("IsChecked")
+        {
+            Source = ShowWebEdgesCheckBox,
+            Converter = new BooleanToVisibilityConverter()
+        });
+        var defaultOffwebBrush = _webEdges.OffwebBrush;
+        void UpdateEdges(object sender, RoutedEventArgs e)
+        {
+            _webEdges.ShowMissing = ShowMissingCheckBox.IsChecked == true;
+            _webEdges.OffwebBrush = FillOffwebCheckBox.IsChecked == true ? defaultOffwebBrush : null;
+            _webEdges.InvalidateVisual();
+        }
+        FillOffwebCheckBox.Click += UpdateEdges;
+        ShowMissingCheckBox.Click += UpdateEdges;
         _slits.SetBinding(VisibilityProperty, new System.Windows.Data.Binding("IsChecked")
         {
             Source = ShowSlitsCheckBox,
@@ -390,6 +405,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
             _tileBoundsById = tileBoundsById;
 
             _sceneBounds = GetSceneBounds(_tiles);
+            _webEdges.SetReports(_sceneBounds, WebEdgeOverlay.DemoReports(_sceneBounds, _tilePixelHeight));
             _slits.LoadDemoReports(_sceneBounds, _tilePixelHeight);
             CanvasSurface.SetSceneBounds(_sceneBounds);
 
@@ -704,6 +720,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
     private void OnCanvasFramePublished(object? sender, CanvasFrame frame)
     {
+        _webEdges.SetViewport(frame.Viewport);
         _slits.SetViewport(frame.Viewport);
         UpdateTileGridLayer(_lastPublishedCamera, _lastPublishedVisibleTiles, frame.Width, frame.Height);
     }
