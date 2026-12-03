@@ -48,7 +48,7 @@ public partial class MainWindow
 
     private void OnAddViewport(object sender, RoutedEventArgs e) => AddMap();
 
-    private void AddMap()
+    private void AddMap(int? viewIndex = null)
     {
         var pane = new CanvasControl { Margin = new Thickness(2, 0, 0, 0), ReadoutVisibility = Visibility.Collapsed };
         RegisterPane(pane);
@@ -60,7 +60,7 @@ public partial class MainWindow
         var initial = CanvasSurface.ViewModel.Camera.GetViewportBounds(primarySize.Width, primarySize.Height);
         var host = new DockPanel();
         host.Children.Add(pane);
-        AddSelector(host, pane, MapGrid.Children.Count % _viewNumbers.Count);
+        AddSelector(host, pane, viewIndex ?? MapGrid.Children.Count % _viewNumbers.Count);
         MapGrid.Children.Add(host);
         MapGrid.Columns = Math.Min(2, MapGrid.Children.Count);
         MapGrid.UpdateLayout();

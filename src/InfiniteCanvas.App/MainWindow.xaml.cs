@@ -312,7 +312,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
             ApplyGenerationControlsToUi();
             ApplyDisplayOptionsFromUi();
             await RegenerateSceneAsync(fitToWidth: true);
-            if (MapGrid.Children.Count == 1 && !_lifetime.IsCancellationRequested) AddMap();
+            if (!_lifetime.IsCancellationRequested) RestoreMaps();
         }
         catch (OperationCanceledException ex)
         {
@@ -338,6 +338,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
     private void ApplySettingsToUi(CanvasUserSettings settings)
     {
+        LoadViewConfiguration(settings);
         LiveModeCheckBox.IsChecked = settings.LiveMode;
         LiveInterval.Value = settings.LiveIntervalMilliseconds;
         MaterialSpeed.Value = settings.MaterialSpeedRowsPerSecond;
@@ -1639,6 +1640,9 @@ public partial class MainWindow : Window, ICanvasSceneSource
     {
         var settings = new CanvasUserSettings
         {
+            ViewCount = _viewNumbers.Count,
+            ViewportViews = _startupMaps ?? MapGrid.Children.Cast<DockPanel>()
+                .Select(host => (int)_selectors[host.Children.OfType<CanvasControl>().Single()].SelectedItem).ToArray(),
             LiveMode = LiveModeCheckBox.IsChecked == true,
             LiveIntervalMilliseconds = (int)Math.Round(LiveInterval.Value),
             MaterialSpeedRowsPerSecond = MaterialSpeed.Value,

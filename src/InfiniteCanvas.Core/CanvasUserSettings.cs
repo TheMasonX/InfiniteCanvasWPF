@@ -59,6 +59,10 @@ public sealed record CanvasUserSettings
 
     public int Version { get; init; } = CurrentVersion;
 
+    public int ViewCount { get; init; } = 2;
+
+    public int[] ViewportViews { get; init; } = [1, 2];
+
     public bool LiveMode { get; init; }
 
     public int LiveIntervalMilliseconds { get; init; } = DefaultLiveIntervalMilliseconds;

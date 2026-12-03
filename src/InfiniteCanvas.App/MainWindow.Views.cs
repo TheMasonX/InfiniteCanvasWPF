@@ -14,6 +14,27 @@ public partial class MainWindow
     private readonly Dictionary<CanvasControl, ComboBox> _selectors = [];
     private readonly Dictionary<int, GeneratedView> _otherViews = [];
 
+    private int[]? _startupMaps;
+
+    private void LoadViewConfiguration(CanvasUserSettings settings)
+    {
+        _viewNumbers.Clear();
+        for (int i = 1; i <= Math.Clamp(settings.ViewCount, 1, 4096); i++)
+            _viewNumbers.Add(i);
+        _startupMaps = settings.ViewportViews is { Length: > 0 } saved
+            ? saved.Select(view => view >= 1 && view <= _viewNumbers.Count ? view : 1).ToArray()
+            : [1];
+        _selectors[CanvasSurface].SelectedIndex = _startupMaps[0] - 1;
+        UpdateViewCount();
+    }
+
+    private void RestoreMaps()
+    {
+        if (_startupMaps == null) return;
+        foreach (var view in _startupMaps.Skip(1)) AddMap(view - 1);
+        _startupMaps = null;
+    }
+
     private void AddSelector(DockPanel host, CanvasControl pane, int initialIndex)
     {
         var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4) };
