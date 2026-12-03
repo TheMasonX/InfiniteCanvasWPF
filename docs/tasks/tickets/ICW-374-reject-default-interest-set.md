@@ -3,7 +3,7 @@ id: ICW-374
 author: Copilot
 key: ICW-374
 title: Reject invalid default viewport interest sets
-status: Proposed
+status: In Review
 type: Bug
 priority: P2
 tags:
@@ -43,7 +43,7 @@ updated: 2026-12-02
 ## Validation
 
 - Command: `dotnet test tests/InfiniteCanvas.Tests/InfiniteCanvas.Tests.csproj --configuration Release --filter FullyQualifiedName~TileWorkCoordinator`
-- Result: Not run. This ticket records an audit finding.
+- Result: Implementation and regression tests added; remote CI validation is pending. Keep In Review until the workflow passes.
 
 ## Notes
 
@@ -54,3 +54,8 @@ updated: 2026-12-02
 
 - ICW-143.
 - ICW-373.
+
+
+## Implementation slice, 2026-12-03
+
+`ViewportInterestSet.IsInitialized` distinguishes the uninitialized struct default from the explicit `ViewportInterestSet.Empty` value. Membership queries on the default value are safe and return false. `TileWorkCoordinator.PublishInterestSet` rejects the default value with an actionable `ArgumentException`; explicit empty publication retains its existing cancellation behavior.
