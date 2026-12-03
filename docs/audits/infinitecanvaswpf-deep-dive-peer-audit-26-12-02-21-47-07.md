@@ -69,7 +69,7 @@ The peer review is independent in the sense that I re-fetched and traced the cur
 - Restore succeeds. The Release build then fails in both Rendering target frameworks with MSB3030: the file `inc/FastNoise2/bin/FastNoise.dll` does not exist.
 - [InfiniteCanvas.Rendering.csproj](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/af021eda3780d178955c9b8cc974c80c9c811bf0/src/InfiniteCanvas.Rendering/InfiniteCanvas.Rendering.csproj) links managed binding sources from `submodules/FastNoise2Bindings`, but separately declares the missing native DLL as a content item to copy.
 - [InfiniteCanvas.App.csproj](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/af021eda3780d178955c9b8cc974c80c9c811bf0/src/InfiniteCanvas.App/InfiniteCanvas.App.csproj) also expects that same native DLL path.
-- [.github/workflows/ci.yml](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/af021eda3780d178955c9c8bb974c80c9c811bf0/.github/workflows/ci.yml) checks out submodules, restores, and builds; it has no step that builds or downloads the native DLL. The test steps occur after the failed build and are skipped.
+- [.github/workflows/ci.yml](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/af021eda3780d178955c9b8cc974c80c9c811bf0/.github/workflows/ci.yml) checks out submodules, restores, and builds; it has no step that builds or downloads the native DLL. The test steps occur after the failed build and are skipped.
 
 **Correction to the previous report**
 
