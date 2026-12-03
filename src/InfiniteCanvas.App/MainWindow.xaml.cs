@@ -33,7 +33,11 @@ public partial class MainWindow : Window, ICanvasSceneSource
         "settings.json");
     private readonly string _sourceSessionId = Guid.NewGuid().ToString("N");
     private List<SampleImageTile> _tiles = [];
-    private readonly DispatcherTimer _liveTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly DispatcherTimer _liveTimer = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(200) };
+    private readonly Stopwatch _materialClock = new();
+    private readonly Queue<SampleAnnotation> _arrivingDefects = new();
+    private double _pendingRows;
+    private double _rowsPerSecond = 0.25;
     private GeneratorOptions? _liveOptions;
     private int _unindexedDefects;
     private System.Collections.Concurrent.ConcurrentDictionary<string, SpatialBounds> _tileBoundsById = new();
@@ -194,15 +198,14 @@ public partial class MainWindow : Window, ICanvasSceneSource
         // (ICW-P0-PIXELOMETER-READOUT, closed by ICW-312). Tile geometry is
         // derived from the scene bounds and grid counts, never from a
         // representative first tile (ICW-316A F-001).
-        if (_tiles.Count == 0 || _tileColumns <= 0)
+        if (_tiles.Count == 0 || _liveOptions is not { } layout)
         {
             sample = default;
             return false;
         }
 
-        var tileRows = Math.Max(1, _tiles.Count / _tileColumns);
         var tileWidth = _sceneBounds.Width / _tileColumns;
-        var tileHeight = _sceneBounds.Height / tileRows;
+        var tileHeight = layout.PixelHeight;
         if (!TileGridIndexLookup.TryGetTileIndex(
                 worldX,
                 worldY,
@@ -400,6 +403,10 @@ public partial class MainWindow : Window, ICanvasSceneSource
                     ShowTileLabels: backgroundSettings.ShowTileLabels);
             _tiles = (await Task.Run(() => SampleImageGenerator.GenerateSet(options), _lifetime.Token)).ToList();
             _liveOptions = options;
+            _arrivingDefects.Clear();
+            _pendingRows = 0;
+            _materialClock.Reset();
+            if (_liveTimer.IsEnabled) _materialClock.Start();
             _unindexedDefects = 0;
             _backgroundTileSource.SetTiles(_tiles);
 
@@ -449,25 +456,55 @@ public partial class MainWindow : Window, ICanvasSceneSource
     private void OnLiveIntervalChanged(object sender, RoutedPropertyChangedEventArgs<double> e) =>
         _liveTimer.Interval = TimeSpan.FromMilliseconds(e.NewValue);
 
-    private void OnLiveModeChanged(object sender, RoutedEventArgs e) =>
+    private void AccumulateTravel()
+    {
+        if (!_materialClock.IsRunning) return;
+        _pendingRows += _materialClock.Elapsed.TotalSeconds * _rowsPerSecond;
+        _materialClock.Restart();
+    }
+
+    private void OnMaterialSpeedChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        AccumulateTravel();
+        _rowsPerSecond = e.NewValue;
+    }
+
+    private void OnLiveModeChanged(object sender, RoutedEventArgs e)
+    {
+        AccumulateTravel();
         _liveTimer.IsEnabled = LiveModeCheckBox.IsChecked == true;
+        if (_liveTimer.IsEnabled) _materialClock.Restart();
+        else _materialClock.Reset();
+    }
 
     private async Task AppendLiveRowAsync()
     {
         if (_liveOptions is not { } options || _lifetime.IsCancellationRequested || !_generationGate.Wait(0)) return;
         try
         {
-            var row = _tiles.Count / options.Columns;
-            var previous = _tiles[^1];
-            var batch = await Task.Run(() => SampleImageGenerator.GenerateNextRow(options, row, previous), _lifetime.Token);
-            if (!_liveTimer.IsEnabled || _lifetime.IsCancellationRequested) return;
+            AccumulateTravel();
+            var travel = _pendingRows;
+            var bottom = _sceneBounds.Bottom + travel * options.PixelHeight;
+            while (_tiles[^1].Bounds.Bottom < bottom)
+            {
+                var row = _tiles.Count / options.Columns;
+                var previous = _tiles[^1];
+                var batch = await Task.Run(() => SampleImageGenerator.GenerateNextRow(options, row, previous), _lifetime.Token);
+                if (!_liveTimer.IsEnabled || _lifetime.IsCancellationRequested) return;
+                _tiles.AddRange(batch);
+                _backgroundTileSource.AppendTiles(batch);
+                foreach (var tile in batch) _tileBoundsById[tile.Id] = tile.Bounds;
+                foreach (var defect in batch.SelectMany(tile => tile.Annotations).OrderBy(item => item.Bounds.Y))
+                    _arrivingDefects.Enqueue(defect);
+                _webEdges.AppendReport(_sceneBounds, WebEdgeOverlay.DemoReport(_sceneBounds, row + 1, batch[^1].Bounds.Bottom));
+            }
 
-            _tiles.AddRange(batch);
-            _backgroundTileSource.AppendTiles(batch);
-            foreach (var tile in batch) _tileBoundsById[tile.Id] = tile.Bounds;
-            _spatialIndex.AddRange(batch.SelectMany(tile => tile.Annotations));
-            _sceneBounds = new SpatialBounds(_sceneBounds.X, _sceneBounds.Y, _sceneBounds.Width, batch[^1].Bounds.Bottom - _sceneBounds.Y);
-            _webEdges.AppendReport(_sceneBounds, WebEdgeOverlay.DemoReport(_sceneBounds, row + 1, _sceneBounds.Bottom));
+            _pendingRows -= travel;
+            var arrived = new List<SampleAnnotation>();
+            while (_arrivingDefects.TryPeek(out var next) && next.Bounds.Y <= bottom)
+                arrived.Add(_arrivingDefects.Dequeue());
+            _spatialIndex.AddRange(arrived);
+            _sceneBounds = new SpatialBounds(_sceneBounds.X, _sceneBounds.Y, _sceneBounds.Width, bottom - _sceneBounds.Y);
             _slits.ExtendTo(_sceneBounds.Bottom);
             _sceneRevision++;
             _backgroundLayerRevision++;
@@ -477,12 +514,12 @@ public partial class MainWindow : Window, ICanvasSceneSource
             _pixelometerRevision++;
             CanvasSurface.ViewModel.SetSceneBounds(_sceneBounds);
             CanvasSurface.RefreshScrollbars();
-            SceneSummaryText.Text = $"{_tiles.Count:N0} TILE INSPECTION SCENE ({options.Columns} x {row + 1})";
+            SceneSummaryText.Text = $"{_tiles.Count:N0} TILE INSPECTION SCENE ({options.Columns} x {_tiles.Count / options.Columns})";
             SceneChanged?.Invoke(this, new CanvasSceneChangedEventArgs(Identity));
             // Follow mode requests its frame after moving the camera in response to SceneChanged.
             if (!CanvasSurface.FollowLiveEnd)
                 SafeAsyncEventHandler.Handle(RequestRenderAsync, ReportAsyncEventFailure, "live frame refresh");
-            _unindexedDefects += batch.Sum(tile => tile.Annotations.Count);
+            _unindexedDefects += arrived.Count;
             if (_unindexedDefects >= 4096)
             {
                 await _spatialIndex.PublishSnapshotAsync(_lifetime.Token);

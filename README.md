@@ -76,9 +76,9 @@ scene bounds, items, and revision together in your scene source, then raise
 `SceneChanged`. Acquisition threads may raise this event directly. The control
 coalesces notifications on the WPF dispatcher, moves to the bottom edge, and
 raises `ViewportChanged`. Use your normal frame renderer in that handler.
-Disable follow to inspect a fixed position. In the demo, **Live mode** appends one
-tile row per batch. **Live interval (ms)** controls simulated arrival time (100 to
-5,000 ms, default 500). A real source can publish on arrival through the same event.
+Disable follow to inspect a fixed position. In the demo, **Material speed (rows/s)** controls downweb travel
+(default 0.25 tile rows per second). **Live interval (ms)** controls how often the
+demo publishes that travel (100 to 5,000 ms, default 200). A real source can publish on arrival through the same event.
 
 Rendering follow-up: exercise slow subpixel scrolling on repetitive material at
 anisotropic zoom and mip transitions. Compare frame-to-frame shimmer and edge
