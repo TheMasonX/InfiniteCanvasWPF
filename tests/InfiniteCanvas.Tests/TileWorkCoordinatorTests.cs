@@ -1238,6 +1238,78 @@ public class TileWorkCoordinatorTests
         Assert.That(coordinator.GetCounters().QueuedCount, Is.EqualTo(0));
     }
 
+    [Test]
+    public void ViewportInterestSet_CopiesCallerOwnedKeySets()
+    {
+        var visible = new HashSet<BackgroundTileCacheKey> { Key1 };
+        var prefetch = new HashSet<BackgroundTileCacheKey> { Key2 };
+        var interest = new ViewportInterestSet(visible, prefetch);
+
+        visible.Clear();
+        prefetch.Clear();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(interest.IsInitialized, Is.True);
+            Assert.That(interest.Contains(Key1), Is.True);
+            Assert.That(interest.Contains(Key2), Is.True);
+            Assert.That(interest.IsVisible(Key1), Is.True);
+            Assert.That(interest.IsVisible(Key2), Is.False);
+            Assert.That(interest.VisibleKeys, Is.Not.SameAs(visible));
+            Assert.That(interest.PrefetchKeys, Is.Not.SameAs(prefetch));
+        }
+    }
+
+    [Test]
+    public void ViewportInterestSet_DefaultIsDetectableAndSafeToQuery()
+    {
+        var interest = default(ViewportInterestSet);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(interest.IsInitialized, Is.False);
+            Assert.That(interest.Contains(Key1), Is.False);
+            Assert.That(interest.IsVisible(Key1), Is.False);
+        }
+
+        using var coordinator = new TileWorkCoordinator();
+        Assert.That(
+            () => coordinator.PublishInterestSet(interest),
+            Throws.ArgumentException.With.Message.Contains("ViewportInterestSet.Empty"));
+
+        Assert.DoesNotThrow(() => coordinator.PublishInterestSet(ViewportInterestSet.Empty));
+    }
+
+    [Test]
+    public void TokenCancellation_UsesTheAtomicallyPublishedImmutableInterestSnapshot()
+    {
+        using var coordinator = new TileWorkCoordinator(maxConcurrency: 1);
+        using var claimant = new CancellationTokenSource();
+        var visibleKeys = new HashSet<BackgroundTileCacheKey> { Key1 };
+        coordinator.PublishInterestSet(new ViewportInterestSet(
+            visibleKeys,
+            new HashSet<BackgroundTileCacheKey>()));
+
+        var started = new ManualResetEventSlim(false);
+        var release = new ManualResetEventSlim(false);
+        coordinator.Request(Key1, BlockingFactory(started, release), ClaimantA, claimant.Token);
+        Assert.That(started.Wait(TimeSpan.FromSeconds(2)), Is.True);
+
+        // Mutating the caller's original collection must not remove this key from
+        // the accepted snapshot consulted by the cancellation callback.
+        visibleKeys.Clear();
+        claimant.Cancel();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(coordinator.GetCounters().CanceledCount, Is.EqualTo(0));
+            Assert.That(coordinator.GetCounters().ActiveCount, Is.EqualTo(1));
+        }
+
+        release.Set();
+        Assert.That(() => coordinator.GetCounters().CompletedCount, Is.EqualTo(1).After(2, 100));
+    }
+
     private sealed class TestReservation : ICacheReservation
     {
         private int _disposeCount;
