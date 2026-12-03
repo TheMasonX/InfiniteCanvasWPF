@@ -128,3 +128,10 @@ This is a partial host-parity gate only.
 ## Sprint verification, 2026-12-03
 
 New Windows compositor test passed for all 64 pixels from a materialized synthetic Gray8 ramp. Sample geometry and key conventions remain required by the compositor. See [sprint evidence](../../handoffs/2026-12-03-next-sprint-proof-first.md#local-sprint-execution-2026-12-03).
+
+
+## Shared-session multi-viewport extension, 2026-12-03
+
+Extend this integration task to prove multiple controls share one inspection session rather than testing controls with isolated coordinators. The target harness is tracked in ICW-385 and includes at least two overview controls with different viewport sizes/cameras and one high-magnification detail control.
+
+Verify independent interest/pinning, same-key materialization coalescing, distinct mip demand, source/coordinate-frame isolation, hide/show, resize, region-driven focus changes, failure recovery, and close/detach during active work. Capture per-view and session-wide queue, cache, memory, decode, frame-latency, and working-set metrics. The deterministic encoded Gray8 fixture proves a narrow source-to-raster path only; consumer-provider parity and non-Gray8 support remain separate evidence states.
