@@ -115,6 +115,10 @@ public sealed class TileWorkCoordinator : IDisposable
     private readonly PriorityQueue<BackgroundTileCacheKey, TileWorkPriority> _queue = new();
     private readonly Dictionary<BackgroundTileCacheKey, long> _removedKeys = new();
     private ViewportInterestSet _interestSet = ViewportInterestSet.Empty;
+    // Token callbacks may read interest while holding a TileWorkItem claimant lock. Publish
+    // one immutable holder reference so callbacks never need to acquire the coordinator lock.
+    private sealed record InterestSnapshot(ViewportInterestSet Value);
+    private InterestSnapshot _publishedInterestSnapshot = new(ViewportInterestSet.Empty);
     private int _activeCount;
     private long _sequence;
 
@@ -390,12 +394,20 @@ public sealed class TileWorkCoordinator : IDisposable
         ViewportInterestSet interestSet,
         bool cancelRunningOutsideInterestSet = false)
     {
+        if (!interestSet.IsInitialized)
+        {
+            throw new ArgumentException(
+                "A default ViewportInterestSet is invalid. Use ViewportInterestSet.Empty for no interest.",
+                nameof(interestSet));
+        }
+
         var queuedCancellations = new List<TileWorkItem>();
         lock (_lock)
         {
             if (_disposed) return;
 
             _interestSet = interestSet;
+            Volatile.Write(ref _publishedInterestSnapshot, new InterestSnapshot(interestSet));
 
             // Cancel queued items whose keys are not in the interest set.
             // Running items remain protected by the no-flash rule during normal
@@ -679,7 +691,8 @@ public sealed class TileWorkCoordinator : IDisposable
     /// True when a work token must be canceled once its last claimant leaves.
     /// Work is canceled only when the key is not held by the interest set.
     /// </summary>
-    private bool ShouldCancelWhenNoClaimants(BackgroundTileCacheKey key) => !_interestSet.Contains(key);
+    private bool ShouldCancelWhenNoClaimants(BackgroundTileCacheKey key) =>
+        !Volatile.Read(ref _publishedInterestSnapshot).Value.Contains(key);
 
     /// <summary>
     /// Number of queued entries that are not tombstoned by cancellation.
