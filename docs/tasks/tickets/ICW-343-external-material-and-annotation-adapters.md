@@ -97,3 +97,9 @@ Record the approved minimum layer matrix before adding richer layer contracts.
 
 The 2026-08-23 test slice consumes neutral `ICanvasItem` and `ICanvasSceneSource` fixtures.
 It does not yet prove material or annotation adapter isolation.
+
+## Pixel-format and precision boundary, 2026-12-03
+
+The encoded TIFF/PNG adapter currently normalizes decoded imagery to Gray8 before creating `BackgroundTilePayload`; the payload contract and `CanvasPixelSample` are byte/Gray8-specific. The new TIFF compositor fixture validates that narrow contract only.
+
+Before expanding adapters, approve the first consumer's required formats and pixel-probe semantics. If Gray8 is the accepted v1 limit, reject unsupported input explicitly and document that limit. If Gray16, RGB/BGRA, multiple channels, or floating-point imagery are required, define format, channel count, stride, orientation, color space, numeric range, and raw/display sample semantics while preserving source precision in the shared cache. Per-view display mapping must not rewrite or duplicate shared raw material.
