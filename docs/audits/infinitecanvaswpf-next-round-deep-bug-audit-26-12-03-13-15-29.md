@@ -54,7 +54,7 @@ The CI run is evidence that the current checked-in code builds and its existing 
 
 ### N-01 — Regeneration destroys the active scene before the replacement is ready
 
-**Priority:** P0  
+**Priority:** P0
 **Confidence:** 100% source-level; no induced runtime failure required to establish the missing rollback path.
 
 The requirement registry states that RegenerateSceneAsync must be atomic from the user's perspective: failure or cancellation must restore the previous tiles, spatial index, settings, and displayed frame. Partial initialization must not become visible. The current implementation does the reverse.
@@ -84,7 +84,7 @@ This is not a new task: ICW-P0-TRANSACTIONAL-REGEN already owns it. The source s
 
 ### N-02 — Explicit Follow Live pause is undone by its own idle timer
 
-**Priority:** P1  
+**Priority:** P1
 **Confidence:** 100% source-level.
 
 The Live Settings Expander handles PreviewMouseDown and PreviewKeyDown with OnLiveSettingsInteraction. That handler calls CanvasSurface.NotifyFollowLiveControlInteraction(), which starts the Follow Live idle timer. The FollowLiveCheckBox is a child of that same Expander.
@@ -107,7 +107,7 @@ Do not use a generic “interaction happened” callback for both the checkbox t
 
 ### N-03 — Camera input during Task.Run does not invalidate the in-flight frame
 
-**Priority:** P1 candidate  
+**Priority:** P1 candidate
 **Confidence:** 98% source-level; the visible stale-frame interval needs a deterministic Windows reproduction.
 
 RenderRequestTracker is incremented by BeginRequest inside RenderFrameAsync, immediately before the worker render. A new pan/zoom/selection request that occurs while that worker is running calls RequestRenderAsync, which only sets CoalescingAsyncAction's _requested flag. It does not advance RenderRequestTracker.
@@ -135,7 +135,7 @@ Until that test exists, treat the source trace as a high-confidence bug candidat
 
 ### N-04 — A render exception in one pane aborts the rest of the pane pass
 
-**Priority:** P1  
+**Priority:** P1
 **Confidence:** 100% source-level.
 
 RenderPanesAsync iterates every registered visible pane and directly awaits RenderFrameAsync. There is no per-pane exception boundary. An exception from source generation, spatial query, raster composition, or a frame callback exits the loop immediately.
@@ -154,7 +154,7 @@ Give each pane a terminal render outcome: published, superseded, hidden, cancele
 
 ### N-05 — Materialization failure is treated as a resident change and can immediately retry forever
 
-**Priority:** P1  
+**Priority:** P1
 **Confidence:** 98% source-level; a persistent failing source is needed for runtime confirmation.
 
 The render path supplies OnBackgroundTileMaterializationFailed as the onFailed callback. That method calls OnBackgroundTileMaterialized, which:
@@ -179,7 +179,7 @@ Distinguish resident publication, source failure, cancellation, and admission re
 
 ### N-06 — Arrow-key selection navigation bypasses manual Follow Live pause
 
-**Priority:** P2  
+**Priority:** P2
 **Confidence:** 100% source-level.
 
 CanvasControl handles Up/Down in OnKeyDown by calling CycleSelection. CycleSelection can move the camera directly with ViewModel.Pan, updates scrollbars, and raises ViewportChanged, then changes selection. It never calls NotifyManualNavigation or PauseFollowLiveEndForManualNavigation.
@@ -196,7 +196,7 @@ Route keyboard-driven camera movement and selection through the same manual-inte
 
 ### N-07 — Tile-grid cache key omits frame dimensions
 
-**Priority:** P2  
+**Priority:** P2
 **Confidence:** 99% source-level.
 
 UpdateTileGridLayer skips rebuilding when the camera snapshot and visible tile IDs are unchanged. The line geometry it creates also depends on frameWidth and frameHeight: vertical line Y2 equals frameHeight; horizontal line X2 equals frameWidth. Those dimensions are not stored in the skip condition.
@@ -213,7 +213,7 @@ Include frame width/height (or a target-size revision) in the overlay cache key.
 
 ### N-08 — Non-primary frames claim all layers are visible
 
-**Priority:** P2  
+**Priority:** P2
 **Confidence:** 100% source-level; current demo's secondary rendering does not consume LayerPlan to decide its visuals.
 
 The primary frame path explicitly passes CreateLayerPlan(identity), which reflects the current display options. The secondary/detail path constructs CanvasFrame without a layer plan. CanvasFrame's default constructor path marks all eight layer kinds visible, including background material, defect imagery, tile grid, labels, selection, and pixelometer.
@@ -230,7 +230,7 @@ Pass an explicit plan for every frame. The plan must be derived from the relevan
 
 ### N-09 — Any tile completion or failure invalidates every pane
 
-**Priority:** P2  
+**Priority:** P2
 **Confidence:** 100% source-level.
 
 PaneFrameState includes one window-global _residentVersion. Every materialization callback increments it, regardless of which source, key, or viewport was affected. RenderPanesAsync then traverses every visible pane, and each pane's state comparison fails because the shared resident version changed.
@@ -249,7 +249,7 @@ Track content invalidation at the narrowest useful scope: source/session, cache 
 
 ### N-10 — Live inspection history grows without a defined retention boundary
 
-**Priority:** P2 resource-policy risk  
+**Priority:** P2 resource-policy risk
 **Confidence:** 100% source-level for unbounded accumulation; intended retention policy is an open product decision.
 
 Each successful live row is appended to the main tile list, SampleImageTileSource dictionary, tile-bounds map, defect arrival/index data, and slit/edge report collections. The byte cache has a finite budget, but these metadata structures do not have a corresponding retention or archival policy. The initial configured tile-count limit does not constrain rows appended after live mode starts.
@@ -268,7 +268,7 @@ Before production readiness, decide between full-history in-memory inspection, r
 
 ### N-11 — ViewportAssignments can restore an unbounded number of panes
 
-**Priority:** P2 hardening  
+**Priority:** P2 hardening
 **Confidence:** 100% source-level; the practical impact requires an oversized or corrupted settings file.
 
 LoadViewConfiguration clamps ViewCount to 1–4096, but it does not bound the number of entries in ViewportAssignments. It splits the entire persisted string into an array, then RestoreMaps creates one CanvasControl for every entry after the first. CanvasUserSettings.IsValid does not validate the assignment count or string length.
