@@ -33,7 +33,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         "settings.json");
     private readonly string _sourceSessionId = Guid.NewGuid().ToString("N");
     private List<SampleImageTile> _tiles = [];
-    private readonly DispatcherTimer _liveTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer _liveTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private GeneratorOptions? _liveOptions;
     private int _unindexedDefects;
     private System.Collections.Concurrent.ConcurrentDictionary<string, SpatialBounds> _tileBoundsById = new();
@@ -446,6 +446,9 @@ public partial class MainWindow : Window, ICanvasSceneSource
         }
     }
 
+    private void OnLiveIntervalChanged(object sender, RoutedPropertyChangedEventArgs<double> e) =>
+        _liveTimer.Interval = TimeSpan.FromMilliseconds(e.NewValue);
+
     private void OnLiveModeChanged(object sender, RoutedEventArgs e) =>
         _liveTimer.IsEnabled = LiveModeCheckBox.IsChecked == true;
 
@@ -472,10 +475,13 @@ public partial class MainWindow : Window, ICanvasSceneSource
             _defectLayerRevision++;
             _tileGridLayerRevision++;
             _pixelometerRevision++;
-            CanvasSurface.SetSceneBounds(_sceneBounds);
+            CanvasSurface.ViewModel.SetSceneBounds(_sceneBounds);
+            CanvasSurface.RefreshScrollbars();
             SceneSummaryText.Text = $"{_tiles.Count:N0} TILE INSPECTION SCENE ({options.Columns} x {row + 1})";
             SceneChanged?.Invoke(this, new CanvasSceneChangedEventArgs(Identity));
-            await RequestRenderAsync();
+            // Follow mode requests its frame after moving the camera in response to SceneChanged.
+            if (!CanvasSurface.FollowLiveEnd)
+                SafeAsyncEventHandler.Handle(RequestRenderAsync, ReportAsyncEventFailure, "live frame refresh");
             _unindexedDefects += batch.Sum(tile => tile.Annotations.Count);
             if (_unindexedDefects >= 4096)
             {
@@ -545,6 +551,22 @@ public partial class MainWindow : Window, ICanvasSceneSource
         Serilog.Log.Error(exception, "Render action failed");
     }
 
+    private SampleImageTile[] GetVisibleTiles(SpatialBounds viewport)
+    {
+        if (_tiles.Count == 0 || _liveOptions is not { } layout) return [];
+        var rows = _tiles.Count / layout.Columns;
+        // Include a touching row at an exact boundary to match SpatialBounds.Intersects.
+        var first = (int)Math.Clamp(Math.Ceiling((viewport.Y - _sceneBounds.Y) / layout.PixelHeight) - 1, 0, rows);
+        var end = (int)Math.Clamp(Math.Floor((viewport.Bottom - _sceneBounds.Y) / layout.PixelHeight) + 1, first, rows);
+        var visible = new List<SampleImageTile>();
+        for (var index = first * layout.Columns; index < end * layout.Columns; index++)
+        {
+            var tile = _tiles[index];
+            if (tile.Bounds.Intersects(viewport)) visible.Add(tile);
+        }
+        return visible.ToArray();
+    }
+
     private async Task RenderFrameAsync(CancellationToken cancellationToken)
     {
         var viewportSize = CanvasSurface.GetViewportSize();
@@ -570,7 +592,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         var mipLevel = BackgroundTileMipPolicy.SelectMipLevel(camera);
         var centerX = viewport.X + (viewport.Width / 2.0);
         var centerY = viewport.Y + (viewport.Height / 2.0);
-        var visibleTiles = _tiles.Where(tile => tile.Bounds.Intersects(viewport)).ToArray();
+        var visibleTiles = GetVisibleTiles(viewport);
         var rasterTiles = visibleTiles.Where(tile =>
         {
             var start = camera.WorldToScreen(tile.Bounds.X, tile.Bounds.Y);
@@ -688,7 +710,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         UpdateCacheStatus(visibleBackgroundTileCount);
         var coordinatorCounters = _tileCoordinator.GetCounters();
         var queuedTileCount = coordinatorCounters.QueuedCount;
-        var completedTiles = _tiles.Where(tile => tile.GenerationDuration.HasValue).ToArray();
+        var completedTiles = visibleTiles.Where(tile => tile.GenerationDuration.HasValue).ToArray();
         var averageGenerationMilliseconds = completedTiles.Length == 0
             ? 0
             : completedTiles.Average(tile => tile.GenerationDuration!.Value.TotalMilliseconds);

@@ -272,7 +272,8 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
         var sourceWidth = hasSourcePixels ? payload!.Width : 1;
         var sourceHeight = hasSourcePixels ? payload!.Height : 1;
         var residentMipLevel = payload?.Request.MipLevel ?? 0;
-        var useMipInterpolation = hasSourcePixels && residentMipLevel > 0;
+        // Native payloads can also be minified before the next mip is selected or resident.
+        var useMipInterpolation = hasSourcePixels && (residentMipLevel > 0 || camera.ScaleX < 1 || camera.ScaleY < 1);
         var maxSourceX = sourceWidth - 1;
         var maxSourceY = sourceHeight - 1;
         var placeholder = tile.PlaceholderValue;

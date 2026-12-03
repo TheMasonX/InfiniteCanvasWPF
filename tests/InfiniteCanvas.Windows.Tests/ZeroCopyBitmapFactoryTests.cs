@@ -375,6 +375,29 @@ public class ZeroCopyBitmapFactoryTests
         }
     }
 
+    [Test]
+    public void MinifiedNativeStripesBlendDuringSubpixelPan()
+    {
+        byte[] stripes = [0, 0, 255, 255, 0, 0, 255, 255];
+        var tile = new SampleImageTile("stripes", new SpatialBounds(0, 0, 2, 4), 2, 4, () => stripes, []);
+        var payload = new BackgroundTilePayload(tile.CreateBackgroundTileRequest(0), stripes);
+        var resident = new Dictionary<BackgroundTileCacheKey, BackgroundTilePayload> { [payload.Request.CacheKey] = payload };
+        using var factory = new ZeroCopyBitmapFactory(1, 2);
+        var camera = new CameraTransform();
+        camera.Zoom(0.75, new ScreenPoint(0, 0));
+        int Gray()
+        {
+            var output = new byte[8];
+            factory.GenerateFrozenBitmap([tile], [], camera.Capture(), resident).CopyPixels(output, 4, 0);
+            return output[0];
+        }
+
+        var first = Gray();
+        camera.Pan(0, -0.125);
+        Assert.That(first, Is.InRange(40, 45));
+        Assert.That(Gray() - first, Is.InRange(40, 45));
+    }
+
     [TestCase(0.5, 0)]
     [TestCase(0.85, -1.2)]
     public void GenerateFrozenBitmap_ComposesAdjacentMipPayloadsLikeOneWidePayload(double scale, double offset)
