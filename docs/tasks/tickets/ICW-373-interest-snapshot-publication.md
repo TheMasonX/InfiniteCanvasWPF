@@ -19,7 +19,7 @@ links:
   - src/InfiniteCanvas.Rendering/TileWorkCoordinator.cs
   - tests/InfiniteCanvas.Tests/TileWorkCoordinatorTests.cs
 created: 2026-12-02
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 # ICW-373 Publish coherent viewport interest snapshots
@@ -43,7 +43,7 @@ A cancellation callback reads the mutable interest struct without the lock that 
 ## Validation
 
 - Command: `dotnet test tests/InfiniteCanvas.Tests/InfiniteCanvas.Tests.csproj --configuration Release --filter FullyQualifiedName~TileWorkCoordinator`
-- Result: Not run. This ticket records an audit finding.
+- Result: GitHub Actions run 47061317810 passed the full Core suite (250/250) and Windows suite (64/64). New tests cover defensive key-set freezing and callback reads from the atomically published snapshot. Deterministic publication-replacement interleaving coverage and the distance-delegate lifetime contract remain open.
 
 ## Notes
 
@@ -64,4 +64,4 @@ A cancellation callback reads the mutable interest struct without the lock that 
 - Default-value handling is tracked separately under ICW-374.
 - The caller-provided distance delegate still executes against host-supplied state; its purity/lifetime contract and the future per-viewport priority model remain open.
 
-The existing deterministic concurrency work must still prove publication/callback interleavings. Multi-viewport aggregation is a distinct follow-up under ICW-381; this ticket does not make the coordinator multi-viewport aware.
+The full CI run validates the current implementation. Add a deterministic test that races interest replacement with claimant cancellation before closing this ticket, and define the lifetime/purity contract for the distance delegate. Multi-viewport aggregation is a distinct follow-up under ICW-381; this ticket does not make the coordinator multi-viewport aware.
