@@ -196,6 +196,13 @@ public class BackgroundTileMaterializerTests
         }
 
         Assert.That(source.ReplacementStopped.Wait(TimeSpan.FromSeconds(2)), Is.True);
+        // InFlightCount is decremented inside the materializer's work-level completion
+        // callback, before the coordinator dispatches the claimant callback below it.
+        // Wait for the actual consumer-visible callback instead of racing that dispatch.
+        Assert.That(SpinWait.SpinUntil(
+            () => replacementCompleted == 1,
+            TimeSpan.FromSeconds(2)), Is.True,
+            "The replacement claimant callback must be delivered after its payload is committed.");
         Assert.That(SpinWait.SpinUntil(
             () => materializer.GetDiagnosticsSnapshot().InFlightCount == 0,
             TimeSpan.FromSeconds(2)), Is.True);
