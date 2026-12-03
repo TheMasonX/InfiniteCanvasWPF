@@ -151,6 +151,8 @@ public partial class MainWindow : Window, ICanvasSceneSource
         _interestRegistry = new ViewportInterestRegistry(_tileCoordinator, _backgroundTileMaterializer);
         _paneInterest.Add(CanvasSurface, _interestRegistry.Register());
         RegisterPane(DefectViewport);
+        AddSelector(PrimaryMapHost, CanvasSurface, 0);
+        UpdateViewCount();
         DefectViewport.FramePublished += (_, _) => DefectViewport.RasterVisible = true;
         _renderAction = new CoalescingAsyncAction(DispatchRenderFrameAsync, OnRenderActionFaulted);
 
@@ -206,12 +208,15 @@ public partial class MainWindow : Window, ICanvasSceneSource
     }
 
     public bool TryReadResidentPixel(double worldX, double worldY, int mipLevel, out CanvasPixelSample sample)
+        => TryReadPixel(this, _tiles, worldX, worldY, mipLevel, out sample);
+
+    private bool TryReadPixel(ICanvasSceneSource source, IReadOnlyList<SampleImageTile> tiles, double worldX, double worldY, int mipLevel, out CanvasPixelSample sample)
     {
         // Non-blocking resident read: never initiates tile generation
         // (ICW-P0-PIXELOMETER-READOUT, closed by ICW-312). Tile geometry is
         // derived from the scene bounds and grid counts, never from a
         // representative first tile (ICW-316A F-001).
-        if (_tiles.Count == 0 || _liveOptions is not { } layout)
+        if (tiles.Count == 0 || _liveOptions is not { } layout)
         {
             sample = default;
             return false;
@@ -226,14 +231,14 @@ public partial class MainWindow : Window, ICanvasSceneSource
                 tileWidth,
                 tileHeight,
                 _tileColumns,
-                _tiles.Count,
+                tiles.Count,
                 out var tileIndex))
         {
             sample = default;
             return false;
         }
 
-        var tile = _tiles[tileIndex];
+        var tile = tiles[tileIndex];
 
         byte background;
         var readoutRequest = tile.CreateBackgroundTileRequest(mipLevel);
@@ -258,7 +263,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
             readoutHeight = dimensions.Height;
         }
 
-        var annotations = QueryPoint(worldX, worldY).OfType<SampleAnnotation>();
+        var annotations = source.QueryPoint(worldX, worldY).OfType<SampleAnnotation>();
         var defect = DefectOverlaySampler.SampleDefect(annotations, worldX, worldY);
         var tileInfo = new BackgroundTileReadoutInfo(tile.Id, readoutMipLevel, readoutWidth, readoutHeight);
         sample = new CanvasPixelSample(background, defect.GetValueOrDefault(), tile.Id, tileInfo.Format())
@@ -423,6 +428,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
                     NoiseAmplitude: backgroundSettings.NoiseAmplitude,
                     ShowTileLabels: backgroundSettings.ShowTileLabels);
             _tiles = (await Task.Run(() => SampleImageGenerator.GenerateSet(options), _lifetime.Token)).ToList();
+            foreach (var feed in _otherViews.Values) feed.Reset();
             _liveOptions = options;
             _arrivingDefects.Clear();
             _pendingRows = 0;
@@ -465,6 +471,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
             // (ICW-312). The canvas and any external host re-query through
             // the source contract.
             SceneChanged?.Invoke(this, new CanvasSceneChangedEventArgs(Identity));
+            foreach (var feed in _otherViews.Values) feed.NotifyChanged();
         }
         finally
         {
@@ -541,6 +548,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
             CanvasSurface.RefreshScrollbars();
             SceneSummaryText.Text = $"{_tiles.Count:N0} TILE INSPECTION SCENE ({options.Columns} x {_tiles.Count / options.Columns})";
             SceneChanged?.Invoke(this, new CanvasSceneChangedEventArgs(Identity));
+            foreach (var feed in _otherViews.Values) feed.NotifyChanged();
             // Follow mode requests its frame after moving the camera in response to SceneChanged.
             if (!CanvasSurface.FollowLiveEnd)
                 SafeAsyncEventHandler.Handle(RequestRenderAsync, ReportAsyncEventFailure, "live frame refresh");
@@ -614,17 +622,17 @@ public partial class MainWindow : Window, ICanvasSceneSource
         Serilog.Log.Error(exception, "Render action failed");
     }
 
-    private SampleImageTile[] GetVisibleTiles(SpatialBounds viewport)
+    private SampleImageTile[] GetVisibleTiles(SpatialBounds viewport, IReadOnlyList<SampleImageTile> tiles)
     {
-        if (_tiles.Count == 0 || _liveOptions is not { } layout) return [];
-        var rows = _tiles.Count / layout.Columns;
+        if (tiles.Count == 0 || _liveOptions is not { } layout) return [];
+        var rows = tiles.Count / layout.Columns;
         // Include a touching row at an exact boundary to match SpatialBounds.Intersects.
         var first = (int)Math.Clamp(Math.Ceiling((viewport.Y - _sceneBounds.Y) / layout.PixelHeight) - 1, 0, rows);
         var end = (int)Math.Clamp(Math.Floor((viewport.Bottom - _sceneBounds.Y) / layout.PixelHeight) + 1, first, rows);
         var visible = new List<SampleImageTile>();
         for (var index = first * layout.Columns; index < end * layout.Columns; index++)
         {
-            var tile = _tiles[index];
+            var tile = tiles[index];
             if (tile.Bounds.Intersects(viewport)) visible.Add(tile);
         }
         return visible.ToArray();
@@ -661,11 +669,15 @@ public partial class MainWindow : Window, ICanvasSceneSource
         pane.ViewModel.Camera.ClampToBounds(_sceneBounds, width, height);
         var camera = pane.ViewModel.Camera.Capture();
         var viewport = camera.GetViewportBounds(width, height);
-        var state = new PaneFrameState(camera, width, height, Identity, Interlocked.Read(ref _residentVersion));
+        var source = pane.SceneSource ?? this;
+        var feed = source as GeneratedView;
+        if (feed != null) await feed.EnsureRowsAsync(cancellationToken);
+        if (!ReferenceEquals(source, pane.SceneSource) || !_paneInterest.ContainsKey(pane)) return;
+        var state = new PaneFrameState(camera, width, height, source.Identity, Interlocked.Read(ref _residentVersion));
         if (_publishedPanes.TryGetValue(pane, out var previous) && state == previous) return;
         var stopwatch = Stopwatch.StartNew();
         var requestVersion = _renderRequestTracker.BeginRequest();
-        var frameIdentity = CaptureFrameIdentity(requestVersion);
+        var frameIdentity = CaptureFrameIdentity(requestVersion, feed?.SessionId);
         var selectedAtRequest = pane.SelectedItem;
         var interpolateMinifiedNativePixels = _interpolateMinifiedNativePixels;
 
@@ -676,7 +688,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         var mipLevel = BackgroundTileMipPolicy.SelectMipLevel(camera);
         var centerX = viewport.X + (viewport.Width / 2.0);
         var centerY = viewport.Y + (viewport.Height / 2.0);
-        var visibleTiles = GetVisibleTiles(viewport);
+        var visibleTiles = GetVisibleTiles(viewport, feed?.Tiles ?? _tiles);
         var rasterTiles = visibleTiles.Where(tile =>
         {
             var start = camera.WorldToScreen(tile.Bounds.X, tile.Bounds.Y);
@@ -744,7 +756,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
         var frame = await Task.Run(() =>
         {
-            var visibleItems = _spatialIndex.Query(viewport);
+            var visibleItems = feed?.Index.Query(viewport) ?? _spatialIndex.Query(viewport);
             var residentCandidates = new List<BackgroundTilePayload>(rasterTiles.Length);
             foreach (var tile in rasterTiles)
             {
@@ -783,11 +795,11 @@ public partial class MainWindow : Window, ICanvasSceneSource
         if (!_renderRequestTracker.IsCurrent(requestVersion))
             return;
 
-        if (!_paneInterest.ContainsKey(pane) || !pane.IsVisible) return;
+        if (!ReferenceEquals(source, pane.SceneSource) || !_paneInterest.ContainsKey(pane) || !pane.IsVisible) return;
         if (pane != CanvasSurface)
         {
             if (pane == DefectViewport && !ReferenceEquals(pane.SelectedItem, selectedAtRequest)) return;
-            pane.PublishFrame(new CanvasFrame(frame.Bitmap, frame.VisibleItems, viewport, _spatialIndex.Count, frameIdentity));
+            pane.PublishFrame(new CanvasFrame(frame.Bitmap, frame.VisibleItems, viewport, source.TotalItemCount, frameIdentity));
             _publishedPanes[pane] = state;
             pane.SetLoadingState(null, false);
             _renderRequestTracker.Advance();
@@ -879,7 +891,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
             raster: bitmap,
             items: annotations,
             viewport: camera.GetViewportBounds(bitmap.PixelWidth, bitmap.PixelHeight),
-            totalItemCount: _spatialIndex.Count,
+            totalItemCount: CanvasSurface.SceneSource?.TotalItemCount ?? 0,
             identity: identity,
             layerPlan: CreateLayerPlan(identity));
         CanvasSurface.PublishFrame(frame);
@@ -892,10 +904,10 @@ public partial class MainWindow : Window, ICanvasSceneSource
         UpdateTileGridLayer(_lastPublishedCamera, _lastPublishedVisibleTiles, frame.Width, frame.Height);
     }
 
-    private CanvasFrameIdentity CaptureFrameIdentity(long renderSequence)
+    private CanvasFrameIdentity CaptureFrameIdentity(long renderSequence, string? sessionId = null)
     {
         return new CanvasFrameIdentity(
-            _sourceSessionId,
+            sessionId ?? _sourceSessionId,
             _sceneRevision,
             new CanvasLayerRevisionVector(
                 _backgroundLayerRevision,
@@ -1031,6 +1043,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
                 DefectViewport.Visibility = Visibility.Visible;
                 DefectPrompt.Visibility = Visibility.Collapsed;
                 DefectViewport.RasterVisible = false;
+                DefectViewport.SceneSource = map.SceneSource;
                 DefectViewport.SetSceneBounds(_sceneBounds);
                 DefectViewport.SetSelection(item);
                 FocusDetail(item);

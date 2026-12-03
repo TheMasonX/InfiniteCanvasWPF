@@ -71,10 +71,14 @@
 
             <DockPanel Grid.Column="0">
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="6,3">
+                    <TextBlock x:Name="ViewCountText" VerticalAlignment="Center" />
+                    <Button Content="+" ToolTip="Add view" Click="OnAddView" Margin="4,0" />
+                    <Button x:Name="RemoveViewButton" Content="-" ToolTip="Remove last view" Click="OnRemoveView" Margin="0,0,12,0" />
                     <Button x:Name="AddViewportButton" Content="Add viewport" Click="OnAddViewport" />
                     <Button x:Name="RemoveViewportButton" Content="Remove last" Margin="6,0" Click="OnRemoveViewport" IsEnabled="False" />
                 </StackPanel>
                 <UniformGrid x:Name="MapGrid" Columns="1">
+                    <DockPanel x:Name="PrimaryMapHost">
                     <controls:CanvasControl x:Name="CanvasSurface"
                         SelectionThickness="{Binding Value, ElementName=SelectionWeight}"
                         SelectionShape="{Binding SelectedValue, ElementName=SelectionForm}"
@@ -84,6 +88,7 @@
                         FollowLiveIdleResumeEnabled="{Binding IsChecked, ElementName=FollowLiveIdleResumeCheckBox}"
                         FollowLiveIdleResumeDelaySeconds="{Binding Value, ElementName=FollowLiveIdleDelaySeconds}" />
 
+                </DockPanel>
                 </UniformGrid>
             </DockPanel>
             <GridSplitter Grid.Column="1" Width="1" Background="{StaticResource BorderBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeDirection="Columns"/>

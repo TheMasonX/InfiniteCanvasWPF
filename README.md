@@ -90,12 +90,16 @@ distinct scene session ID so late frames cannot replace its imagery or selection
 
 ### Two webmaps and a detail viewer
 
-The demo opens with two inspection maps. Use **Add viewport** or **Remove last**
-to change the count. Maps wrap into two columns and share the generated inspection
-data; each can pan, zoom, and select independently. Click a defect or use the
-arrow keys in a map to show the same object and its surrounding material in the
-fixed defect viewer above the sidebar settings. Removing the map that owns the
-selection clears the viewer.
+The demo opens with two viewports showing two generated views. Use the **Views**
+controls to change the number of available data sources. **Add viewport** and
+**Remove last** change the number of map panes. The dropdown above each map
+chooses its source. Multiple maps can inspect the same view at different zoom
+levels, and a view can exist without a map. Removing a view switches its maps
+to View 1. Display settings are shared in the demo.
+
+Click a defect or use the arrow keys in a map to show that same object and
+its surrounding material in the sidebar defect viewer. Changing the selected
+map's source or removing that map clears the viewer.
 
 Place ordinary `CanvasControl` instances in a WPF grid sized for the workstation.
 Give the top and bottom maps distinct sources and provider sets. Give a detail

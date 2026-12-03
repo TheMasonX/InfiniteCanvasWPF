@@ -669,6 +669,31 @@ public sealed class CanvasControlConsumerHostTests
     }
 
     [Test]
+    public void ReassigningDetailToAnotherViewRejectsLateFramesEvenWhenDefectIdsMatch()
+    {
+        var bounds = new SpatialBounds(5, 8, 12, 16);
+        var topMark = new HostItem("42", bounds);
+        var bottomMark = new HostItem("42", bounds);
+        var top = new HostSceneSource { Identity = new("top", 1, default, 0, 0, 1), Items = [topMark] };
+        var bottom = new HostSceneSource { Identity = new("bottom", 1, default, 0, 0, 1), Items = [bottomMark] };
+        var raster = CreateFrozenRaster(32, 32);
+        CanvasFrame Frame(HostSceneSource source) =>
+            new(raster, source.Items, source.SceneBounds, source.Items.Count, source.Identity);
+
+        var detail = new CanvasControl { SceneSource = top };
+        detail.PublishFrame(Frame(top));
+        detail.SetSelection(topMark);
+        detail.SceneSource = bottom;
+        Assert.That(detail.SelectedItem, Is.Null);
+
+        detail.PublishFrame(Frame(bottom));
+        detail.SetSelection(bottomMark);
+        detail.PublishFrame(Frame(top));
+        Assert.That(detail.ViewModel.VisibleItems.Single(), Is.SameAs(bottomMark));
+        Assert.That(detail.SelectedItem, Is.SameAs(bottomMark));
+    }
+
+    [Test]
     public void TwoMaterialMapsLinkOnlyDownwebAndFocusAnIndependentDetailView()
     {
         var defect = new HostItem("top-mark", new SpatialBounds(30, 420, 6, 3));
@@ -899,7 +924,7 @@ public sealed class CanvasControlConsumerHostTests
             SceneChanged?.Invoke(this, new CanvasSceneChangedEventArgs(Identity));
         }
 
-        public CanvasFrameIdentity Identity { get; } = CanvasFrameIdentity.Default();
+        public CanvasFrameIdentity Identity { get; init; } = CanvasFrameIdentity.Default();
 
         public int TotalItemCount => 3;
 

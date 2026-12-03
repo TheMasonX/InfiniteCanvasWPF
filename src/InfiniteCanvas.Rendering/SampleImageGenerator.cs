@@ -200,7 +200,7 @@ public static class SampleImageGenerator
         for (var i = 0; i < tileCount; i++)
         {
             var tileIndex = checked(firstIndex + i);
-            var tileId = $"TILE-{tileIndex + 1:D2}";
+            var tileId = $"{options.TileIdPrefix}{tileIndex + 1:D2}";
             var tileX = (tileIndex % options.Columns) * (double)options.PixelWidth;
             var tileY = (tileIndex / options.Columns) * (double)options.PixelHeight;
             var bounds = new SpatialBounds(tileX, tileY, options.PixelWidth, options.PixelHeight);

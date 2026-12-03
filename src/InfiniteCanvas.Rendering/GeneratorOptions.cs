@@ -18,4 +18,7 @@ public sealed record GeneratorOptions(
     int DefectPoolSize = 64,
     int CircleCount = 3,
     bool ShowTileLabels = true
-);
+)
+{
+    public string TileIdPrefix { get; init; } = "TILE-";
+}

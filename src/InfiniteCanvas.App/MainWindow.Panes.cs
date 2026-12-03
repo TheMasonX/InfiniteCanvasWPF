@@ -40,6 +40,7 @@ public partial class MainWindow
         _publishedPanes.Remove(DefectViewport);
         DefectViewport.Visibility = Visibility.Hidden;
         DefectViewport.ClearFrame();
+        DefectViewport.SceneSource = this;
         DefectCaption.Text = string.Empty;
         DefectPrompt.Visibility = Visibility.Visible;
         _paneInterest[DefectViewport].Publish(InfiniteCanvas.Rendering.ViewportInterestSet.Empty);
@@ -57,7 +58,10 @@ public partial class MainWindow
         pane.SelectionChanged += OnCanvasSelectionChanged;
         var primarySize = CanvasSurface.GetViewportSize();
         var initial = CanvasSurface.ViewModel.Camera.GetViewportBounds(primarySize.Width, primarySize.Height);
-        MapGrid.Children.Add(pane);
+        var host = new DockPanel();
+        host.Children.Add(pane);
+        AddSelector(host, pane, MapGrid.Children.Count % _viewNumbers.Count);
+        MapGrid.Children.Add(host);
         MapGrid.Columns = Math.Min(2, MapGrid.Children.Count);
         MapGrid.UpdateLayout();
         pane.SetSceneBounds(_sceneBounds);
@@ -69,7 +73,9 @@ public partial class MainWindow
     private void OnRemoveViewport(object sender, RoutedEventArgs e)
     {
         if (MapGrid.Children.Count <= 1) return;
-        var pane = (CanvasControl)MapGrid.Children[MapGrid.Children.Count - 1];
+        var host = (DockPanel)MapGrid.Children[MapGrid.Children.Count - 1];
+        var pane = (CanvasControl)host.Children[1];
+        _selectors.Remove(pane);
         pane.SetSelection(null);
         pane.SelectionChanged -= OnCanvasSelectionChanged;
         pane.ViewportChanged -= OnCanvasViewportChanged;
@@ -78,7 +84,7 @@ public partial class MainWindow
         registration!.Dispose();
         _publishedPanes.Remove(pane);
         pane.DetachFrameShell();
-        MapGrid.Children.Remove(pane);
+        MapGrid.Children.Remove(host);
         MapGrid.Columns = Math.Min(2, MapGrid.Children.Count);
         RemoveViewportButton.IsEnabled = MapGrid.Children.Count > 1;
         OnCanvasViewportChanged(CanvasSurface, EventArgs.Empty);

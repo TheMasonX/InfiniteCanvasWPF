@@ -27,6 +27,14 @@ public sealed class SampleImageTileSource : IBackgroundTileSource
         }
     }
 
+    public void RemoveTiles(IEnumerable<SampleImageTile> tiles)
+    {
+        lock (_gate)
+        {
+            foreach (var tile in tiles) _tiles.Remove(tile.Id);
+        }
+    }
+
     public ValueTask<BackgroundTilePayload> ResolveAsync(
         BackgroundTileRequest request,
         CancellationToken cancellationToken = default)
