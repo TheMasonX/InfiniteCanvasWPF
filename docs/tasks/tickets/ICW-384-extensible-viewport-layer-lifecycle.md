@@ -43,6 +43,7 @@ The fixed `CanvasLayerKind` enum and one background/foreground UIElement slot ar
 - Define provider/source and renderer/presenter roles so data acquisition is not owned by the visual layer.
 - Define attach, detach, replacement, cancellation, and disposal semantics.
 - Ensure each viewport creates/owns its own WPF visual instance; share immutable data/provider services rather than a single UIElement across visual trees.
+- Make viewport-relative built-in/demo layers (including tile-grid boundaries) render from that pane's accepted camera/frame, not a primary-view singleton.
 - Preserve existing built-in raster, neutral annotation, selection, and readout behavior.
 - Keep rulers, measurement, profiles/plots, histograms, threshold/colormap tools, and domain overlays as optional add-ons.
 - Avoid a general plugin marketplace, arbitrary code loading, and an enum value for every domain-specific layer.
@@ -54,6 +55,7 @@ The fixed `CanvasLayerKind` enum and one background/foreground UIElement slot ar
 - Hidden layers do not continue expensive requests or visual work unless their declared policy requires it.
 - A stale layer revision cannot publish over a newer accepted frame.
 - A layer attached to one viewport has no visual or invalidation side effects on another unless explicitly shared through host policy.
+- Two panes with different cameras each display correctly aligned tile-grid/overlay geometry; disabling or updating one pane's layer does not mutate the other pane's visual state.
 - Dispatcher affinity and visual ownership are tested.
 - A measurement/guide or profile vertical slice demonstrates the extension contract; it remains optional to the base control.
 
@@ -72,3 +74,8 @@ The fixed `CanvasLayerKind` enum and one background/foreground UIElement slot ar
 ## Related Tasks
 
 - ICW-337, ICW-340, ICW-343, ICW-349, ICW-382, ICW-385.
+
+
+## Current-state delta, 2026-12-03
+
+The demo currently adds the single `_tileGridOverlay` only when `pane == CanvasSurface`; `OnCanvasFramePublished` and `UpdateTileGridLayer` also use only the primary camera and visible-tile snapshot. The new multi-view harness must catch this before ICW-384 is closed. This is a demo-host wiring defect, not evidence that a reusable layer provider API already exists.
