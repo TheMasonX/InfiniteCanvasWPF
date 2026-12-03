@@ -1,0 +1,74 @@
+---
+id: ICW-384
+author: Copilot
+key: ICW-384
+title: Define a neutral extensible viewport layer lifecycle
+status: Proposed
+type: Story
+priority: P1
+tags:
+  - viewport
+  - layers
+  - extensions
+  - rendering
+dependsOn:
+  - ICW-340
+  - ICW-382
+related:
+  - ICW-337
+  - ICW-343
+  - ICW-349
+  - ICW-385
+links:
+  - src/InfiniteCanvas.Core/CanvasFrameIdentity.cs
+  - src/InfiniteCanvas.Controls/CanvasControl.Overlays.cs
+  - src/InfiniteCanvas.Controls/CanvasControl.xaml.cs
+  - docs/ADR/0007-canvas-reusable-component-boundary.md
+  - docs/ADR/0008-external-material-and-annotation-adapters.md
+  - docs/audits/multi-viewport-inspection-readiness-audit-26-12-03-01-16-00.md
+created: 2026-12-03
+updated: 2026-12-03
+---
+
+# ICW-384 Define a neutral extensible viewport layer lifecycle
+
+## Summary
+
+The fixed `CanvasLayerKind` enum and one background/foreground UIElement slot are useful internal composition seams, but they do not provide independent identity, state, invalidation, interaction, or per-view lifecycle for arbitrary inspection overlays and data providers.
+
+## Scope
+
+- Define a small stable layer identity and immutable per-frame layer descriptor/plan.
+- Support deterministic order, visibility, opacity, coordinate space, clipping, revision/invalidation, and hit-test/input policy.
+- Define provider/source and renderer/presenter roles so data acquisition is not owned by the visual layer.
+- Define attach, detach, replacement, cancellation, and disposal semantics.
+- Ensure each viewport creates/owns its own WPF visual instance; share immutable data/provider services rather than a single UIElement across visual trees.
+- Preserve existing built-in raster, neutral annotation, selection, and readout behavior.
+- Keep rulers, measurement, profiles/plots, histograms, threshold/colormap tools, and domain overlays as optional add-ons.
+- Avoid a general plugin marketplace, arbitrary code loading, and an enum value for every domain-specific layer.
+
+## Acceptance Criteria
+
+- A host can add/remove two distinct custom layers without modifying Core or CanvasControl source.
+- Layer z-order, visibility, coordinate mapping, clipping, and hit-test policy are deterministic.
+- Hidden layers do not continue expensive requests or visual work unless their declared policy requires it.
+- A stale layer revision cannot publish over a newer accepted frame.
+- A layer attached to one viewport has no visual or invalidation side effects on another unless explicitly shared through host policy.
+- Dispatcher affinity and visual ownership are tested.
+- A measurement/guide or profile vertical slice demonstrates the extension contract; it remains optional to the base control.
+
+## Validation
+
+- Core contract tests and Windows STA lifecycle/visual tests.
+- Boundary tests prove the base Controls assembly does not depend on host/sample layer types.
+- Compare before/after allocation and UI-thread costs for representative overlay counts.
+
+## Notes
+
+- The current two overlay dependency properties each host one WPF child. WPF visual-parent ownership prevents reusing one child element across multiple visual trees.
+- Prefer proving one small extension vertical slice over expanding the base feature list.
+- Coordinate with ICW-343/349 to keep sources and data providers neutral.
+
+## Related Tasks
+
+- ICW-337, ICW-340, ICW-343, ICW-349, ICW-382, ICW-385.
