@@ -3,7 +3,7 @@ id: ICW-374
 author: Copilot
 key: ICW-374
 title: Reject invalid default viewport interest sets
-status: In Review
+status: Done
 type: Bug
 priority: P2
 tags:
@@ -19,7 +19,7 @@ links:
   - src/InfiniteCanvas.Rendering/TileWorkCoordinator.cs
   - tests/InfiniteCanvas.Tests/TileWorkCoordinatorTests.cs
 created: 2026-12-02
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 # ICW-374 Reject invalid default viewport interest sets
@@ -43,7 +43,7 @@ updated: 2026-12-02
 ## Validation
 
 - Command: `dotnet test tests/InfiniteCanvas.Tests/InfiniteCanvas.Tests.csproj --configuration Release --filter FullyQualifiedName~TileWorkCoordinator`
-- Result: Implementation and regression tests added; remote CI validation is pending. Keep In Review until the workflow passes.
+- Result: GitHub Actions run 47061317810 passed: Core 250/250, Windows 64/64, solution build 0 warnings/0 errors, benchmark build 0 warnings/0 errors, task validation, and whitespace checks. The default and explicit-empty regression tests are included.
 
 ## Notes
 
