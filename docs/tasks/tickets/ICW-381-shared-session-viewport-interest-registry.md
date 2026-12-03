@@ -3,7 +3,7 @@ id: ICW-381
 author: Copilot
 key: ICW-381
 title: Aggregate viewport interest and cache pins in a shared inspection session
-status: Proposed
+status: In Progress
 type: Epic
 priority: P0
 tags:
@@ -83,4 +83,9 @@ The coordinator and materializer currently hold one replaceable viewport-interes
 
 ## Multi-view implementation evidence
 
-ViewportInterestRegistry now unions per-view visible/prefetch demand and visible pins, keeps the best contributing priority for each key, and removes the departing registration as claimant. Core tests exercise bounded admission, resident reuse, hiding, and closing during a blocked shared decode. Explicit focused-pane scheduling and starvation measurements remain open.
+ViewportInterestRegistry now unions per-view visible/prefetch demand and visible pins, keeps the best contributing priority for each key, and removes the departing registration as claimant. Source implementation and app registration are present, but the current test tree does not contain a direct `ViewportInterestRegistry` behavior fixture proving per-view aggregate demand/pins, same-key claimant reuse, and detach under a shared session. Treat the earlier 'Core tests exercise...' statement as unverified until the exact test is identified or added. Explicit focused-pane scheduling and starvation measurements remain open.
+
+
+## Latest audit reconciliation, 2026-12-03
+
+The current `main` implementation registers one `ViewportInterestRegistry.View` per app pane and unions key demand/pins. This is meaningful implementation progress, not completion of the Epic's acceptance criteria. The registry's host-thread contract, aggregate priorities, same-key coalescing, source reset, and disposal interleavings still need dedicated deterministic tests. The active tracker was stale at `Proposed`; status is now `In Progress`.
