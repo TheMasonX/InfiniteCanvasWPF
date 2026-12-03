@@ -13,6 +13,7 @@ tags:
 dependsOn: []
 related:
   - ICW-368
+  - ICW-387
 links:
   - src/InfiniteCanvas.App/MainWindow.xaml
   - src/InfiniteCanvas.App/MainWindow.xaml.cs
@@ -76,3 +77,8 @@ Group live controls under Live Settings. Add an optional idle timeout that resto
 ## Sprint verification, 2026-12-03
 
 Desktop click and drag paused follow, idle resumed it, and reopening the demo restored follow. The runtime probe verified disabled timeout and six-value settings persistence. See [sprint evidence](../../handoffs/2026-12-03-next-sprint-proof-first.md#local-sprint-execution-2026-12-03).
+
+
+## Multi-viewport ownership clarification, 2026-12-03
+
+Live acquisition and refresh interval may remain host/session settings. Follow Live End is camera-navigation state and must be owned per viewport. ICW-387 covers the pane-local play/pause control, explicit user latch, and independent idle-resume behavior. Do not use the global Live Settings checkbox as the source of truth for every pane's follow state.
