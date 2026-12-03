@@ -66,11 +66,11 @@ The host matrix must approve these behaviors before readiness is claimed.
 
 - Viewport state includes visible area, navigable area, inspection or scene bounds, target or focus area, fit-to-width, fit-to-height, and manual-operation notifications.
 - Interaction options select wheel zoom, modifier zoom, left, middle, or right drag pan, anchor pan, region selection, and keyboard behavior.
-- One immutable frame context supplies world or material coordinates, raster pixels, screen coordinates, viewport size, device scale, calibration, units, and frame identity.
+- One immutable per-view frame context supplies world/material, raster, viewport-DIP and device-pixel mapping, viewport size, device scale, coordinate-frame identity, and the revisions used by that view. Calibration/units are host-supplied optional data.
 - The same frame context governs raster projection, overlay placement, hit testing, selection, pixel readout, rulers, plots, and tooltips.
-- The minimum feature layer set includes the raster, threshold or display mapping, annotations, sparse imagery, tile grid, rulers, readout, and at least one plot or profile surface.
+- The base viewport provides raster and neutral item/annotation presentation plus an extensible layer seam. Rulers, profiles/plots, histograms, threshold/colormap tools, measurement tools, and domain overlays are optional add-ons, not base-MVP dependencies.
 - Layer state supports visibility, order, invalidation, coordinate space, identity, and revision without adding a central enum for each host layer.
-- Display mapping defines raw grayscale, threshold, color or colormap, and physical-unit conversion as source contracts. The viewport does not invent units.
+- Raw material and its declared pixel format/precision are preserved by source contracts. Per-view display mapping and physical-unit formatting are host/add-on capabilities; the viewport does not invent units or calibration.
 - The inspection workflow supports point selection, region selection, feature values, labels, tooltips, pixel readout, and clear-on-regeneration behavior.
 - External fixtures prove arbitrary tile overlap, deterministic priority, equal-priority tile-ID tie breaking, heterogeneous annotations, and source-session separation.
 
@@ -163,3 +163,12 @@ dotnet run -c Release -f net10.0-windows --project benchmarks/InfiniteCanvas.Ben
 ```
 
 The consumer comparison still needs a reference viewport, shared imagery and annotations, agreed camera/navigation sequences and workload thresholds.
+
+
+## Multi-viewport readiness expansion, 2026-12-03
+
+The user-approved consumer target now includes two independently sized overview panes (for example, top and bottom) and one or more independently sized high-magnification detail panes. This epic coordinates ICW-381 (shared-session interest/cache pins), ICW-382 (immutable per-view frame context), ICW-383 (region/target focus), ICW-384 (extensible layer lifecycle), ICW-385 (three-pane shared-session harness), and ICW-386 (deterministic testing/agentic gates).
+
+Each view owns its camera, dimensions, selection, display configuration, frame sequence, and presentation surface. The shared session owns raw material acquisition/cache/budget and aggregates view demand. The host owns pane layout and synchronization policy. Rulers, profiles, histograms, threshold/colormap UI, measurement widgets, and domain-specific overlays are optional add-ons.
+
+Do not infer whether top/bottom represent separate sessions or coordinate frames, nor choose non-Gray8 format support, calibration conventions, or physical units until the first consumer matrix confirms those requirements. ICW-343 owns the explicit source-format and precision boundary.
