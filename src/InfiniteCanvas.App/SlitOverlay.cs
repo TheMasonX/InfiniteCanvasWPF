@@ -26,6 +26,12 @@ internal sealed class SlitOverlay : FrameworkElement
         InvalidateVisual();
     }
 
+    public void ExtendTo(double downweb)
+    {
+        _materialEnd = downweb;
+        InvalidateVisual();
+    }
+
     public void SetReport(double downweb, IEnumerable<double> crossweb)
     {
         _reports[downweb] = crossweb.ToArray();

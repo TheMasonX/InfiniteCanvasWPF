@@ -6,7 +6,7 @@ namespace InfiniteCanvas.Rendering;
 public sealed class SampleImageTileSource : IBackgroundTileSource
 {
     private readonly Lock _gate = new();
-    private IReadOnlyDictionary<string, SampleImageTile> _tiles =
+    private Dictionary<string, SampleImageTile> _tiles =
         new Dictionary<string, SampleImageTile>(StringComparer.Ordinal);
 
     public void SetTiles(IEnumerable<SampleImageTile> tiles)
@@ -16,6 +16,14 @@ public sealed class SampleImageTileSource : IBackgroundTileSource
         lock (_gate)
         {
             _tiles = snapshot;
+        }
+    }
+
+    public void AppendTiles(IEnumerable<SampleImageTile> tiles)
+    {
+        lock (_gate)
+        {
+            foreach (var tile in tiles) _tiles.Add(tile.Id, tile);
         }
     }
 

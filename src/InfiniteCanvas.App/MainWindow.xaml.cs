@@ -32,8 +32,11 @@ public partial class MainWindow : Window, ICanvasSceneSource
         "InfiniteCanvas",
         "settings.json");
     private readonly string _sourceSessionId = Guid.NewGuid().ToString("N");
-    private IReadOnlyList<SampleImageTile> _tiles = [];
-    private IReadOnlyDictionary<string, SpatialBounds> _tileBoundsById = new Dictionary<string, SpatialBounds>();
+    private List<SampleImageTile> _tiles = [];
+    private readonly DispatcherTimer _liveTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private GeneratorOptions? _liveOptions;
+    private int _unindexedDefects;
+    private System.Collections.Concurrent.ConcurrentDictionary<string, SpatialBounds> _tileBoundsById = new();
     private SpatialBounds _sceneBounds;
     private ZeroCopyBitmapFactory? _scratchBuffer;
     private readonly WebEdgeOverlay _webEdges = new() { IsHitTestVisible = false, ClipToBounds = true };
@@ -143,6 +146,11 @@ public partial class MainWindow : Window, ICanvasSceneSource
         ApplySettingsToUi(CanvasUserSettingsStore.Load(_settingsPath));
 
         Loaded += OnLoaded;
+        _liveTimer.Tick += (_, _) => SafeAsyncEventHandler.Handle(AppendLiveRowAsync, ex =>
+        {
+            LiveModeCheckBox.IsChecked = false;
+            StatusText.Text = ex.Message;
+        }, "append live inspection row");
         Closed += OnClosed;
     }
 
@@ -372,31 +380,32 @@ public partial class MainWindow : Window, ICanvasSceneSource
             // The noise settings view model is stable for the window lifetime,
             // so the generator reads the same snapshot that remains bound to UI.
             var backgroundSettings = _mainViewModel.CreateBackgroundSettingsSnapshot();
-            _tiles = await Task.Run(
-                () => SampleImageGenerator.GenerateSet(
-                    imageCount: tileCount,
-                    pixelWidth: _tilePixelWidth,
-                    pixelHeight: _tilePixelHeight,
-                    objectsPerTile: _objectsPerTile,
-                    columns: _tileColumns,
-                    rows: _tileRows,
-                    seed: _generationSeed,
-                    defectPoolSize: 64,
-                    targetValue: backgroundSettings.TargetValue,
-                    noise: backgroundSettings.Noise,
-                    circleCount: backgroundSettings.CircleCount,
-                    noiseScale: backgroundSettings.NoiseScale,
-                    noiseOctaves: backgroundSettings.NoiseOctaves,
-                    noiseLacunarity: backgroundSettings.NoiseLacunarity,
-                    noiseGain: backgroundSettings.NoiseGain,
-                    noiseAmplitude: backgroundSettings.NoiseAmplitude,
-                    showTileLabels: backgroundSettings.ShowTileLabels),
-                _lifetime.Token);
+            var options = new GeneratorOptions(
+                    ImageCount: tileCount,
+                    PixelWidth: _tilePixelWidth,
+                    PixelHeight: _tilePixelHeight,
+                    ObjectsPerTile: _objectsPerTile,
+                    Columns: _tileColumns,
+                    Rows: _tileRows,
+                    Seed: _generationSeed,
+                    DefectPoolSize: 64,
+                    TargetValue: backgroundSettings.TargetValue,
+                    Noise: backgroundSettings.Noise,
+                    CircleCount: backgroundSettings.CircleCount,
+                    NoiseScale: backgroundSettings.NoiseScale,
+                    NoiseOctaves: backgroundSettings.NoiseOctaves,
+                    NoiseLacunarity: backgroundSettings.NoiseLacunarity,
+                    NoiseGain: backgroundSettings.NoiseGain,
+                    NoiseAmplitude: backgroundSettings.NoiseAmplitude,
+                    ShowTileLabels: backgroundSettings.ShowTileLabels);
+            _tiles = (await Task.Run(() => SampleImageGenerator.GenerateSet(options), _lifetime.Token)).ToList();
+            _liveOptions = options;
+            _unindexedDefects = 0;
             _backgroundTileSource.SetTiles(_tiles);
 
             // Cache tile bounds by id for center-distance scheduling (ICW-205).
             // The map is rebuilt once per scene, not per frame.
-            var tileBoundsById = new Dictionary<string, SpatialBounds>(_tiles.Count, StringComparer.Ordinal);
+            var tileBoundsById = new System.Collections.Concurrent.ConcurrentDictionary<string, SpatialBounds>(StringComparer.Ordinal);
             for (var i = 0; i < _tiles.Count; i++)
             {
                 tileBoundsById[_tiles[i].Id] = _tiles[i].Bounds;
@@ -433,6 +442,49 @@ public partial class MainWindow : Window, ICanvasSceneSource
         {
             RegenerateButton.IsEnabled = true;
             EndBusyOperation();
+            _generationGate.Release();
+        }
+    }
+
+    private void OnLiveModeChanged(object sender, RoutedEventArgs e) =>
+        _liveTimer.IsEnabled = LiveModeCheckBox.IsChecked == true;
+
+    private async Task AppendLiveRowAsync()
+    {
+        if (_liveOptions is not { } options || _lifetime.IsCancellationRequested || !_generationGate.Wait(0)) return;
+        try
+        {
+            var row = _tiles.Count / options.Columns;
+            var previous = _tiles[^1];
+            var batch = await Task.Run(() => SampleImageGenerator.GenerateNextRow(options, row, previous), _lifetime.Token);
+            if (!_liveTimer.IsEnabled || _lifetime.IsCancellationRequested) return;
+
+            _tiles.AddRange(batch);
+            _backgroundTileSource.AppendTiles(batch);
+            foreach (var tile in batch) _tileBoundsById[tile.Id] = tile.Bounds;
+            _spatialIndex.AddRange(batch.SelectMany(tile => tile.Annotations));
+            _sceneBounds = new SpatialBounds(_sceneBounds.X, _sceneBounds.Y, _sceneBounds.Width, batch[^1].Bounds.Bottom - _sceneBounds.Y);
+            _webEdges.AppendReport(_sceneBounds, WebEdgeOverlay.DemoReport(_sceneBounds, row + 1, _sceneBounds.Bottom));
+            _slits.ExtendTo(_sceneBounds.Bottom);
+            _sceneRevision++;
+            _backgroundLayerRevision++;
+            _annotationLayerRevision++;
+            _defectLayerRevision++;
+            _tileGridLayerRevision++;
+            _pixelometerRevision++;
+            CanvasSurface.SetSceneBounds(_sceneBounds);
+            SceneSummaryText.Text = $"{_tiles.Count:N0} TILE INSPECTION SCENE ({options.Columns} x {row + 1})";
+            SceneChanged?.Invoke(this, new CanvasSceneChangedEventArgs(Identity));
+            await RequestRenderAsync();
+            _unindexedDefects += batch.Sum(tile => tile.Annotations.Count);
+            if (_unindexedDefects >= 4096)
+            {
+                await _spatialIndex.PublishSnapshotAsync(_lifetime.Token);
+                _unindexedDefects = 0;
+            }
+        }
+        finally
+        {
             _generationGate.Release();
         }
     }
@@ -1395,6 +1447,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         }
 
         SaveSettings();
+        _liveTimer.Stop();
         _resizeTimer.Stop();
         _lifetime.Cancel();
 

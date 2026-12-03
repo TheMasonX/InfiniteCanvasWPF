@@ -181,10 +181,25 @@ public static class SampleImageGenerator
         var poolRandom = new DeterministicRandom(poolSeed);
         var defectTemplatePool = DefectTemplateFactory.Build(options.DefectPoolSize, poolRandom);
 
+        return GenerateTiles(options, 0, tileCount, defectTemplatePool);
+    }
+
+    public static IReadOnlyList<SampleImageTile> GenerateNextRow(GeneratorOptions options, int row, SampleImageTile previous)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(row);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.Columns);
+        return GenerateTiles(options, checked(row * options.Columns), options.Columns,
+            previous.DefectTemplatePool ?? throw new ArgumentException("Expected a generated inspection tile.", nameof(previous)));
+    }
+
+    private static SampleImageTile[] GenerateTiles(GeneratorOptions options, int firstIndex, int tileCount,
+        IReadOnlyList<DefectTemplate> defectTemplatePool)
+    {
         var tiles = new SampleImageTile[tileCount];
 
-        for (var tileIndex = 0; tileIndex < tileCount; tileIndex++)
+        for (var i = 0; i < tileCount; i++)
         {
+            var tileIndex = checked(firstIndex + i);
             var tileId = $"TILE-{tileIndex + 1:D2}";
             var tileX = (tileIndex % options.Columns) * (double)options.PixelWidth;
             var tileY = (tileIndex / options.Columns) * (double)options.PixelHeight;
@@ -199,7 +214,7 @@ public static class SampleImageGenerator
                 new DeterministicRandom(annotationSeed),
                 defectTemplatePool);
             // Synthetic backgrounds are Gray8 by definition; only the circle mask uses GDI+.
-            tiles[tileIndex] = new SampleImageTile(
+            tiles[i] = new SampleImageTile(
                 tileId,
                 bounds,
                 options.PixelWidth,
@@ -212,7 +227,7 @@ public static class SampleImageGenerator
                 cancellableMipPixelFactory: (mipLevel, token) => GenerateMonochromeMipPixelsSeeded(options.PixelWidth, options.PixelHeight, options.TargetValue, options.Noise, mipLevel, pixelSeed, options.CircleCount, noiseSettings, (float)bounds.X, (float)bounds.Y, options.ShowTileLabels ? tileId : null, token, options.Seed));
             // Attach a reference to the shared defect template pool so eviction paths
             // can dispose platform bitmaps when the tile's images are evicted/regenerated.
-            tiles[tileIndex].DefectTemplatePool = defectTemplatePool;
+            tiles[i].DefectTemplatePool = defectTemplatePool;
         }
 
         return tiles;

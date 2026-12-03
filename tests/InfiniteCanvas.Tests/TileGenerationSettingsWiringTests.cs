@@ -22,8 +22,8 @@ public class TileGenerationSettingsWiringTests
             Assert.That(MainWindowMarkup, Does.Contain("Value=\"4096\""));
             Assert.That(MainWindowCodeBehind, Does.Contain("_tilePixelWidth = settings.TilePixelWidth"));
             Assert.That(MainWindowCodeBehind, Does.Contain("_tilePixelHeight = settings.TilePixelHeight"));
-            Assert.That(MainWindowCodeBehind, Does.Contain("pixelWidth: _tilePixelWidth"));
-            Assert.That(MainWindowCodeBehind, Does.Contain("pixelHeight: _tilePixelHeight"));
+            Assert.That(MainWindowCodeBehind, Does.Contain("PixelWidth: _tilePixelWidth"));
+            Assert.That(MainWindowCodeBehind, Does.Contain("PixelHeight: _tilePixelHeight"));
             Assert.That(MainWindowCodeBehind, Does.Contain("CanvasUserSettings.ValidateTileCount"));
         }
     }
