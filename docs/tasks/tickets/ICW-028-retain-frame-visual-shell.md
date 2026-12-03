@@ -2,8 +2,8 @@
 id: ICW-028-retain-frame-visual-shell
 key: ICW-028
 title: Icw 028 Retain Frame Visual Shell
-status: Proposed
-type: Task
+status: Done
+type: Improvement
 priority: P2
 tags:
   - icw
@@ -13,35 +13,39 @@ related: []
 links:
   - docs/tasks/README.md
 created: 2026-07-25
-updated: 2026-07-25
+updated: 2026-12-02
 ---
 
 # ICW-028-retain-frame-visual-shell
 
 ## Summary
 
-- Status: To Do
+ICW-317 delivered the persistent frame shell and closed this task's implementation goal.
 
 ## Scope
 
-- Review and update the relevant implementation area.
-- Capture the acceptance criteria and validation path.
+- Replace per-frame root visual reconstruction with a persistent frame shell.
+- Preserve the selected image and overlay visuals across frame updates.
 
 ## Acceptance Criteria
 
-- The task has a clear implementation goal.
-- The task is linked to the relevant files or design notes.
-- The validation command and outcome are recorded.
+- `FramePresenter.Child` changes only when the shell attaches or closes.
+- Frame updates change the existing image and overlay layers.
+- Fast-scroll validation shows no frame-shell flash.
 
 ## Validation
 
-- Command: dotnet test tests/InfiniteCanvas.Tests --configuration Release
-- Result: To be completed when implemented.
+- Core tests: 156/156 passed under ICW-317.
+- Windows tests: 18/18 passed under ICW-317.
+- App Release build: passed under ICW-317.
+- Manual fast-scroll check: passed on 2026-08-04.
 
 ## Notes
 
-- Add implementation details, blockers, or follow-up questions here.
+- ICW-317 is the canonical implementation record.
+- Annotation element pooling and selection animation continuity remain separate work.
 
 ## Related Tasks
 
-- ICW-000
+- ICW-317.
+- ICW-007.

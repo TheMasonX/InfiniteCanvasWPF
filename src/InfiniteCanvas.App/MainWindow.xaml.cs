@@ -66,6 +66,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
     private bool _showImageTiles = true;
     private bool _showSparseImageTiles = true;
     private bool _showTileGrid = true;
+    private bool _interpolateMinifiedNativePixels = true;
     private IReadOnlyList<FeatureDisplayItem> _selectedAnnotationFeatures = [];
     private TileWorkCoordinator _tileCoordinator = null!;
     private readonly RenderRequestTracker _renderRequestTracker = new();
@@ -319,6 +320,12 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
     private void ApplySettingsToUi(CanvasUserSettings settings)
     {
+        LiveModeCheckBox.IsChecked = settings.LiveMode;
+        LiveInterval.Value = settings.LiveIntervalMilliseconds;
+        MaterialSpeed.Value = settings.MaterialSpeedRowsPerSecond;
+        FollowLiveCheckBox.IsChecked = settings.FollowLiveEnd;
+        FollowLiveIdleResumeCheckBox.IsChecked = settings.FollowLiveIdleResumeEnabled;
+        FollowLiveIdleDelaySeconds.Value = settings.FollowLiveIdleResumeDelaySeconds;
         _tileColumns = settings.TileColumns;
         _tileRows = settings.TileRows;
         _tilePixelWidth = settings.TilePixelWidth;
@@ -455,6 +462,9 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
     private void OnLiveIntervalChanged(object sender, RoutedPropertyChangedEventArgs<double> e) =>
         _liveTimer.Interval = TimeSpan.FromMilliseconds(e.NewValue);
+
+    private void OnLiveSettingsInteraction(object sender, RoutedEventArgs e) =>
+        CanvasSurface.NotifyFollowLiveControlInteraction();
 
     private void AccumulateTravel()
     {
@@ -621,6 +631,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         var stopwatch = Stopwatch.StartNew();
         var requestVersion = _renderRequestTracker.BeginRequest();
         var frameIdentity = CaptureFrameIdentity(requestVersion);
+        var interpolateMinifiedNativePixels = _interpolateMinifiedNativePixels;
 
         // Compute the viewport interest set for tile work culling (ICW-143)
         // and center-distance scheduling (ICW-205). Visible tiles are those
@@ -725,7 +736,8 @@ public partial class MainWindow : Window, ICanvasSceneSource
                 showSparseImageTiles: _showSparseImageTiles,
                 showAnnotationBoxes: _annotationDisplayOptions.ShowBoxes,
                 annotationBoxRenderMode: _annotationDisplayOptions.Mode,
-                annotationOutlineThickness: _annotationDisplayOptions.OutlineThickness);
+                annotationOutlineThickness: _annotationDisplayOptions.OutlineThickness,
+                interpolateMinifiedNativePixels: interpolateMinifiedNativePixels);
             // The worker can redraw its scratch section as soon as this copy completes.
             // WPF owns the pixels it presents, including while the UI thread is busy.
             var snapshot = new WriteableBitmap(bitmap);
@@ -1136,6 +1148,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
             return;
         }
 
+        CanvasSurface.PauseFollowLiveEndForManualNavigation();
         ApplyPercentZoom(percent);
         ClampCameraToScene();
         await RequestRenderAsync();
@@ -1148,6 +1161,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
             return;
         }
 
+        CanvasSurface.PauseFollowLiveEndForManualNavigation();
         switch (mode)
         {
             case 0:
@@ -1276,6 +1290,26 @@ public partial class MainWindow : Window, ICanvasSceneSource
         _showTileGrid = ShowTileGridCheckBox.IsChecked ?? true;
         _displayRevision++;
         _tileGridLayerRevision++;
+        await RequestRenderAsync();
+    }
+
+    private void OnMinifiedNativePixelInterpolationChanged(object sender, RoutedEventArgs e)
+    {
+        SafeAsyncEventHandler.Handle(
+            OnMinifiedNativePixelInterpolationChangedAsync,
+            ReportAsyncEventFailure,
+            "native-pixel interpolation update");
+    }
+
+    private async Task OnMinifiedNativePixelInterpolationChangedAsync()
+    {
+        if (!IsLoaded)
+        {
+            return;
+        }
+
+        _interpolateMinifiedNativePixels = MinifiedNativePixelInterpolationCheckBox.IsChecked == true;
+        _displayRevision++;
         await RequestRenderAsync();
     }
 
@@ -1526,6 +1560,12 @@ public partial class MainWindow : Window, ICanvasSceneSource
     {
         var settings = new CanvasUserSettings
         {
+            LiveMode = LiveModeCheckBox.IsChecked == true,
+            LiveIntervalMilliseconds = (int)Math.Round(LiveInterval.Value),
+            MaterialSpeedRowsPerSecond = MaterialSpeed.Value,
+            FollowLiveEnd = FollowLiveCheckBox.IsChecked == true,
+            FollowLiveIdleResumeEnabled = FollowLiveIdleResumeCheckBox.IsChecked == true,
+            FollowLiveIdleResumeDelaySeconds = (int)Math.Round(FollowLiveIdleDelaySeconds.Value),
             TileColumns = (int)Math.Round(TilesXSliderTextBox.Value),
             TileRows = (int)Math.Round(TilesYSliderTextBox.Value),
             TilePixelWidth = (int)Math.Round(TilePixelWidthSliderTextBox.Value),

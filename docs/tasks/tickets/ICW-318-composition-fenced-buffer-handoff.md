@@ -16,6 +16,7 @@ dependsOn:
 related:
   - ICW-317
   - ICW-021
+  - ICW-375
   - ADR-0004
 links:
   - src/InfiniteCanvas.Rendering/FrameBufferPool.Windows.cs
@@ -23,7 +24,7 @@ links:
   - tests/InfiniteCanvas.Windows.Tests/FrameBufferPoolTests.cs
   - docs/requirements/functional-requirements-and-invariants.md
 created: 2026-08-04
-updated: 2026-08-04
+updated: 2026-12-02
 ---
 
 # ICW-318 — Fence frame-buffer reuse on WPF composition passes
@@ -63,6 +64,13 @@ Two composition passes give the render thread enough slack to finish the frame t
 - `dotnet test tests/InfiniteCanvas.Tests --configuration Release`: 156/156 pass.
 - App Release build: compiles with no CS errors. Relink was blocked only by the running app locking its output DLLs.
 - Manual: fast-scroll verified by the user on 2026-08-04. The black bands are gone.
+
+## Audit Synthesis Update, 2026-12-02
+
+The historical pool tests and user check remain evidence for the 2026-08-04 implementation.
+At fixed point `9737722`, MainWindow renders into a scratch factory and publishes a frozen bitmap copy.
+The production path does not use FrameBufferPool.
+ICW-375 owns the decision to retain this path or restore the pool in production.
 
 ## Next Step
 

@@ -50,6 +50,7 @@ Add a maximum severity setting for labels beside the existing label count limit.
 
 - Command: `dotnet test tests/InfiniteCanvas.Tests/InfiniteCanvas.Tests.csproj --configuration Release --no-restore --filter LabelSeverity`
 - Result: Release solution build passes with 0 warnings and 0 errors. Focused settings validation passes 1/1, Windows consumer-host tests pass 18/18, and the full Windows suite passes 49/49. Full Core validation reaches 244/246 because two settings persistence tests fail to write temporary files due to insufficient disk space.
+- Follow-up: `dotnet test tests/InfiniteCanvas.Tests/InfiniteCanvas.Tests.csproj --configuration Release --no-restore` passes 247/247 when `TEMP` and `TMP` point to the D drive.
 
 ## Notes
 
@@ -57,6 +58,7 @@ Add a maximum severity setting for labels beside the existing label count limit.
 - The selected item does not bypass the maximum severity filter. This keeps the label setting authoritative.
 - `CanvasControl` applies the filter before priority ordering and label count limiting.
 - The existing `SliderTextBox` now exposes a routed `ValueChanged` event for host controls that need explicit render updates.
+- The prior full-Core failures came from the nearly full system drive. The test run passes after temporary files use another drive.
 
 ## Related Tasks
 

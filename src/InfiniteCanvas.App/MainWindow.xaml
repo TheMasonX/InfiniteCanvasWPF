@@ -73,7 +73,10 @@
                 SelectionThickness="{Binding Value, ElementName=SelectionWeight}"
                 SelectionShape="{Binding SelectedValue, ElementName=SelectionForm}"
                 SelectionColor="{Binding Text, ElementName=SelectionPaint}"
-                AnimateSelection="{Binding IsChecked, ElementName=SelectionMotion}" FollowLiveEnd="{Binding IsChecked, ElementName=FollowLiveCheckBox}" />
+                AnimateSelection="{Binding IsChecked, ElementName=SelectionMotion}"
+                FollowLiveEnd="{Binding IsChecked, ElementName=FollowLiveCheckBox, Mode=TwoWay}"
+                FollowLiveIdleResumeEnabled="{Binding IsChecked, ElementName=FollowLiveIdleResumeCheckBox}"
+                FollowLiveIdleResumeDelaySeconds="{Binding Value, ElementName=FollowLiveIdleDelaySeconds}" />
 
             <GridSplitter Grid.Column="1" Width="1" Background="{StaticResource BorderBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeDirection="Columns"/>
 
@@ -86,12 +89,30 @@
                     <StackPanel>
                         <TextBlock Text="DISPLAY OPTIONS" FontFamily="Cascadia Mono" FontSize="12"
                                    FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" />
-                        <CheckBox x:Name="LiveModeCheckBox" Content="Live mode" Checked="OnLiveModeChanged" Unchecked="OnLiveModeChanged" />
-                        <appcontrols:SliderTextBox x:Name="LiveInterval" Label="Live interval (ms)" ShowSlider="False"
-                            NumericType="Integer" Minimum="100" Maximum="5000" Value="200" ValueChanged="OnLiveIntervalChanged" />
-                        <appcontrols:SliderTextBox x:Name="MaterialSpeed" Label="Material speed (rows/s)" ShowSlider="False"
-                            Minimum="0.05" Maximum="2" Value="0.25" ValueChanged="OnMaterialSpeedChanged" />
-                        <CheckBox x:Name="FollowLiveCheckBox" Content="Follow live end" />
+                        <Expander IsExpanded="True" Padding="8" Margin="0,8,0,0"
+                                  Background="#151A20" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                  PreviewMouseDown="OnLiveSettingsInteraction" PreviewKeyDown="OnLiveSettingsInteraction">
+                            <Expander.Header>
+                                <TextBlock Text="LIVE SETTINGS" FontFamily="Cascadia Mono" FontSize="12"
+                                           FontWeight="SemiBold" Foreground="{StaticResource SecondaryTextBrush}" />
+                            </Expander.Header>
+                            <StackPanel>
+                                <CheckBox x:Name="LiveModeCheckBox" Content="Live mode"
+                                          Checked="OnLiveModeChanged" Unchecked="OnLiveModeChanged" />
+                                <appcontrols:SliderTextBox x:Name="LiveInterval" Label="Live interval (ms)" ShowSlider="False"
+                                    NumericType="Integer" Minimum="100" Maximum="5000" Value="200"
+                                    ValueChanged="OnLiveIntervalChanged" />
+                                <appcontrols:SliderTextBox x:Name="MaterialSpeed" Label="Material speed (rows/s)" ShowSlider="False"
+                                    Minimum="0.05" Maximum="2" Value="0.25" ValueChanged="OnMaterialSpeedChanged" />
+                                <CheckBox x:Name="FollowLiveCheckBox" Content="Follow live end" />
+                                <CheckBox x:Name="FollowLiveIdleResumeCheckBox" Content="Resume following after idle"
+                                          IsChecked="True" Margin="0,4,0,0" />
+                                <appcontrols:SliderTextBox x:Name="FollowLiveIdleDelaySeconds"
+                                    Label="Idle resume delay (seconds)" ShowSlider="False"
+                                    IsEnabled="{Binding IsChecked, ElementName=FollowLiveIdleResumeCheckBox}"
+                                    NumericType="Integer" Minimum="1" Maximum="600" Value="30" />
+                            </StackPanel>
+                        </Expander>
                         <TextBlock Text="Zoom" Margin="0,10,0,4" FontSize="12"
                                    Foreground="{StaticResource SecondaryTextBrush}" />
                         <ComboBox x:Name="ZoomPresetComboBox" IsEditable="True" IsReadOnly="True" Text="100%"
@@ -192,6 +213,13 @@
 
                         <CheckBox x:Name="ShowBackgroundImagesCheckBox" Content="Background Image" IsChecked="True"
                                   Margin="0,8,0,0" Checked="OnShowBackgroundImagesChanged" Unchecked="OnShowBackgroundImagesChanged" />
+
+                        <CheckBox x:Name="MinifiedNativePixelInterpolationCheckBox"
+                                  Content="Blend minified native pixels" IsChecked="True"
+                                  ToolTip="Turn off to compare point sampling during moire review."
+                                  Margin="0,4,0,0"
+                                  Checked="OnMinifiedNativePixelInterpolationChanged"
+                                  Unchecked="OnMinifiedNativePixelInterpolationChanged" />
 
                         <appcontrols:TileBackgroundSettingsView Margin="0,12,0,0"
                                                                   ViewModel="{Binding DataContext.TileBackgroundSettings, RelativeSource={RelativeSource AncestorType=Window}}" />

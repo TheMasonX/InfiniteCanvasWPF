@@ -8,7 +8,17 @@ public partial class CanvasControl
 {
     public static readonly DependencyProperty FollowLiveEndProperty = DependencyProperty.Register(
         nameof(FollowLiveEnd), typeof(bool), typeof(CanvasControl),
-        new PropertyMetadata(false, OnLiveConfigurationChanged));
+        new PropertyMetadata(false, OnFollowLiveEndChanged));
+
+    public static readonly DependencyProperty FollowLiveIdleResumeEnabledProperty = DependencyProperty.Register(
+        nameof(FollowLiveIdleResumeEnabled), typeof(bool), typeof(CanvasControl),
+        new PropertyMetadata(true, OnFollowLiveIdleResumeSettingsChanged));
+
+    public static readonly DependencyProperty FollowLiveIdleResumeDelaySecondsProperty = DependencyProperty.Register(
+        nameof(FollowLiveIdleResumeDelaySeconds), typeof(int), typeof(CanvasControl),
+        new PropertyMetadata(CanvasUserSettings.DefaultFollowLiveIdleResumeDelaySeconds, OnFollowLiveIdleResumeSettingsChanged));
+
+    private readonly DispatcherTimer _followLiveIdleTimer = new(DispatcherPriority.Input);
 
     /// <summary>Follow the bottom edge of a growing vertical inspection strip.</summary>
     public bool FollowLiveEnd
@@ -17,8 +27,80 @@ public partial class CanvasControl
         set => SetValue(FollowLiveEndProperty, value);
     }
 
+    public bool FollowLiveIdleResumeEnabled
+    {
+        get => (bool)GetValue(FollowLiveIdleResumeEnabledProperty);
+        set => SetValue(FollowLiveIdleResumeEnabledProperty, value);
+    }
+
+    public int FollowLiveIdleResumeDelaySeconds
+    {
+        get => (int)GetValue(FollowLiveIdleResumeDelaySecondsProperty);
+        set => SetValue(FollowLiveIdleResumeDelaySecondsProperty, value);
+    }
+
     private ICanvasSceneSource? _liveSource;
     private int _liveUpdateQueued;
+
+    public void NotifyFollowLiveControlInteraction() => RestartFollowLiveIdleTimer();
+
+    public void PauseFollowLiveEndForManualNavigation() => NotifyManualNavigation();
+
+    private static void OnFollowLiveEndChanged(DependencyObject owner, DependencyPropertyChangedEventArgs args)
+    {
+        var control = (CanvasControl)owner;
+        control.ConnectLiveSource();
+        if ((bool)args.NewValue)
+        {
+            control._followLiveIdleTimer.Stop();
+        }
+    }
+
+    private static void OnFollowLiveIdleResumeSettingsChanged(DependencyObject owner, DependencyPropertyChangedEventArgs args)
+    {
+        var control = (CanvasControl)owner;
+        if (!control.FollowLiveIdleResumeEnabled)
+        {
+            control._followLiveIdleTimer.Stop();
+            return;
+        }
+
+        if (control.IsLoaded && !control.FollowLiveEnd)
+        {
+            control.RestartFollowLiveIdleTimer();
+        }
+    }
+
+    private void NotifyManualNavigation()
+    {
+        SetCurrentValue(FollowLiveEndProperty, false);
+        RestartFollowLiveIdleTimer();
+    }
+
+    private void RestartFollowLiveIdleTimer()
+    {
+        _followLiveIdleTimer.Stop();
+        if (!FollowLiveIdleResumeEnabled)
+        {
+            return;
+        }
+
+        var delaySeconds = Math.Clamp(
+            FollowLiveIdleResumeDelaySeconds,
+            CanvasUserSettings.MinFollowLiveIdleResumeDelaySeconds,
+            CanvasUserSettings.MaxFollowLiveIdleResumeDelaySeconds);
+        _followLiveIdleTimer.Interval = TimeSpan.FromSeconds(delaySeconds);
+        _followLiveIdleTimer.Start();
+    }
+
+    private void OnFollowLiveIdleTimerTick(object? sender, EventArgs args)
+    {
+        _followLiveIdleTimer.Stop();
+        if (FollowLiveIdleResumeEnabled && !FollowLiveEnd)
+        {
+            SetCurrentValue(FollowLiveEndProperty, true);
+        }
+    }
 
     private static void OnLiveConfigurationChanged(DependencyObject owner, DependencyPropertyChangedEventArgs args)
     {

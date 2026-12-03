@@ -20,7 +20,7 @@ links:
   - docs/tasks/active-tasks.md
   - docs/requirements/functional-requirements-and-invariants.md
 created: 2026-08-23
-updated: 2026-08-23
+updated: 2026-12-02
 ---
 
 # ICW-362 - Add wandering edges with optional edge-only background treatment
@@ -54,6 +54,8 @@ Add edge variation to the background image material using low-complexity wanderi
 - The key optimization is to only process tiles within a radius or range of the edge region, avoiding full-scene edge evaluation.
 - Keep the geometry simple: 1D noise or a few sinusoidal wander terms are enough to create a convincing edge effect.
 - This feature should be optional and should not become a default global effect unless a runtime choice makes it so.
+- The user requested edge detail near visible material edges on 2026-12-02. ICW-367 tracks integrated visual review.
+- Define whether visible edges mean material bounds or viewport bounds before implementation.
 
 ## Related Tasks
 

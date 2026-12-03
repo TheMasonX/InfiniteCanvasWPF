@@ -35,6 +35,7 @@ public partial class CanvasControl : UserControl
         {
             IsEnabled = false
         };
+        _followLiveIdleTimer.Tick += OnFollowLiveIdleTimerTick;
         Loaded += (_, _) => ConnectLiveSource();
         Unloaded += (_, _) => DisconnectLiveSource();
         ViewportHost.LostMouseCapture += (_, _) => CancelRegionDrag();
@@ -363,6 +364,7 @@ public partial class CanvasControl : UserControl
     {
         StopWheelPan();
         StopAnchorPan();
+        _followLiveIdleTimer.Stop();
         _lastPointerPosition = null;
         _scrollbarDragAxis = null;
     }
@@ -379,7 +381,10 @@ public partial class CanvasControl : UserControl
         if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
         {
             if (BeginRegionDrag(e.GetPosition(RegionLayer), Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)))
+            {
+                NotifyManualNavigation();
                 ViewportHost.CaptureMouse();
+            }
             e.Handled = true;
             return;
         }
@@ -422,6 +427,7 @@ public partial class CanvasControl : UserControl
         var current = e.GetPosition(ViewportHost);
         if (_regionStart is not null)
         {
+            NotifyManualNavigation();
             UpdateRegionDrag(e.GetPosition(RegionLayer));
             e.Handled = true;
             return;
@@ -442,7 +448,13 @@ public partial class CanvasControl : UserControl
         {
             _pointerMovedDuringDrag = true;
         }
-        ViewModel.Pan(current.X - previous.X, current.Y - previous.Y, ViewportHost.ActualWidth, ViewportHost.ActualHeight);
+        var deltaX = current.X - previous.X;
+        var deltaY = current.Y - previous.Y;
+        if (deltaX != 0 || deltaY != 0)
+        {
+            NotifyManualNavigation();
+        }
+        ViewModel.Pan(deltaX, deltaY, ViewportHost.ActualWidth, ViewportHost.ActualHeight);
         UpdateViewportScrollbars();
         ViewportChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -465,6 +477,7 @@ public partial class CanvasControl : UserControl
         var worldY = (viewportPoint.Y - camera.OffsetY) / camera.ScaleY;
         var selected = SceneSource.QueryPoint(worldX, worldY)
             .FirstOrDefault(item => CanvasItemHitTesting.Contains(item, worldX, worldY));
+        NotifyManualNavigation();
         SetSelection(selected);
     }
 
@@ -519,6 +532,7 @@ public partial class CanvasControl : UserControl
         }
 
         ViewModel.Pan(-(deltaX * _panGain), -(deltaY * _panGain), ViewportHost.ActualWidth, ViewportHost.ActualHeight);
+        NotifyManualNavigation();
         UpdateViewportScrollbars();
         ViewportChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -633,6 +647,7 @@ public partial class CanvasControl : UserControl
             axis == ViewportScrollbarAxis.Vertical ? delta : 0,
             ViewportHost.ActualWidth,
             ViewportHost.ActualHeight);
+        NotifyManualNavigation();
         UpdateViewportScrollbars();
         ViewportChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -689,6 +704,10 @@ public partial class CanvasControl : UserControl
 
         if (ViewModel.HasScene && Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
         {
+            if (e.Delta != 0)
+            {
+                NotifyManualNavigation();
+            }
             var lines = SystemParameters.WheelScrollLines;
             var distance = lines < 0 ? height : lines * 16.0;
             _pendingWheelPan += e.Delta / 120.0 * distance;
@@ -712,6 +731,7 @@ public partial class CanvasControl : UserControl
             if (zoomDeltas.HasChange
                 && ViewModel.Camera.Zoom(zoomDeltas.ScaleX, zoomDeltas.ScaleY, new ScreenPoint(origin.X, origin.Y)))
             {
+                NotifyManualNavigation();
                 ViewModel.ApplyZoomFloor(width, height);
                 ViewModel.ApplyViewportSize(width, height);
                 UpdateViewportScrollbars();
@@ -738,6 +758,7 @@ public partial class CanvasControl : UserControl
         var moved = ViewModel.Camera.Capture().OffsetY != previous;
         if (moved)
         {
+            NotifyManualNavigation();
             UpdateViewportScrollbars();
             ViewportChanged?.Invoke(this, EventArgs.Empty);
         }

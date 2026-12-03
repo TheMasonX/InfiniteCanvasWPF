@@ -3,7 +3,7 @@ id: ICW-337
 author: Copilot
 key: ICW-337
 title: Coordinate external material inspection viewport readiness
-status: Proposed
+status: In Progress
 type: Epic
 priority: P0
 tags:
@@ -27,7 +27,7 @@ links:
   - docs/ADR/0007-canvas-reusable-component-boundary.md
   - docs/requirements/functional-requirements-and-invariants.md
 created: 2026-08-07
-updated: 2026-08-23
+updated: 2026-12-02
 ---
 
 ## Summary
@@ -114,3 +114,18 @@ It does not claim adapter, materializer, lifecycle, or performance readiness.
 
 The live layer contract does not yet model mapping, rulers, or a plot or profile surface named by the broader target-consumer matrix.
 Keep those capabilities open until the first consumer defines whether they belong in the host or the reusable frame contract.
+
+## Viewport Audit Synthesis Update, 2026-12-02
+
+The audit at `9737722` confirms that the first-consumer matrix remains incomplete.
+Fit state and viewport areas remain in the demo host.
+The control has no bounded interaction options.
+The frame does not provide one shared coordinate, device-scale, calibration, and unit context.
+The layer plan does not include display mapping, rulers, or plots.
+Active composition still uses sample-owned data.
+
+Keep these gaps under the existing target-consumer contract.
+Do not create feature tasks before the first host approves the matrix.
+Region selection works through `SelectedRegion`.
+No region-change event exists, but the current requirement does not specify one.
+ICW-347 still needs matched Release runtime evidence for annotation targets.

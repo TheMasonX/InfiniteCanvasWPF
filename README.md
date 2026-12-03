@@ -80,9 +80,11 @@ Disable follow to inspect a fixed position. In the demo, **Material speed (rows/
 (default 0.25 tile rows per second). **Live interval (ms)** controls how often the
 demo publishes that travel (100 to 5,000 ms, default 200). A real source can publish on arrival through the same event.
 
-Rendering follow-up: exercise slow subpixel scrolling on repetitive material at
-anisotropic zoom and mip transitions. Compare frame-to-frame shimmer and edge
-detail before choosing a wider footprint filter.
+For a moire comparison, use **Blend minified native pixels** in the side panel.
+Clear it to compare point sampling with adjacent native-pixel blending enabled.
+The stripe regression test checks a one-eighth-pixel pan. Compare both modes
+during anisotropic zoom and mip transitions. Moire predates the recent renderer
+change. See [ICW-364](docs/tasks/tickets/ICW-364-moire-pattern-visual-regression.md).
 
 Click the viewport to focus it. Down and Up cycle forward and backward through
 defects by center Y, then X, then ordinal ID, wrapping at each end. Ctrl+drag
@@ -91,6 +93,14 @@ corner moves that corner. Ctrl+click clears the region. While a region is
 active, cycling includes only defects whose centers lie inside or on its edge.
 
 ## Run the MVP
+
+Install the pinned FastNoise2 Windows native library before the first local build.
+The installer checks the release archive and DLL SHA-256 hashes.
+It refuses to overwrite a different DLL.
+
+```powershell
+pwsh -NoProfile -File scripts/Install-FastNoiseNative.ps1 -DestinationPath inc/FastNoise2/bin/FastNoise.dll
+```
 
 The demo starts with a deterministic 2-by-32 inspection scene containing 64 lazily generated
 monochrome image tiles and indexed defect annotations. Use the side panel to regenerate the

@@ -16,6 +16,7 @@ related:
   - ICW-204
   - ICW-320
   - ICW-143
+  - ICW-371
   - ADR-0006
 links:
   - src/InfiniteCanvas.Rendering/TileWorkCoordinator.cs
@@ -57,4 +58,5 @@ Audit synthesis finding (delta-6 via report 2026-08-05-20-52-39, verified at HEA
 - ICW-204 (tile generation lost on scroll, Done)
 - ICW-320 (Wave F cancel-and-re-request, Done)
 - ICW-143 (viewport culling, Done)
+- ICW-371 (claimant registration disposal lock cycle)
 - ADR-0006 (viewport-aware tile work scheduling)

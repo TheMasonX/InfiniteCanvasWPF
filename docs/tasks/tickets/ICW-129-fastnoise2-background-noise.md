@@ -12,8 +12,12 @@ tags:
   - sampling
 related:
   - ICW-324
+links:
+  - .github/workflows/ci.yml
+  - scripts/Install-FastNoiseNative.ps1
+  - src/InfiniteCanvas.Rendering/InfiniteCanvas.Rendering.csproj
 created: 2026-07-26
-updated: 2026-08-10
+updated: 2026-12-02
 ---
 
 # Keep FastNoise2 background noise continuous across tile seams
@@ -35,6 +39,7 @@ ICW-324 resolved the requirement in favor of spatially continuous demo backgroun
 ## Scope
 - Integrate the FastNoise2 bindings from the submodule into the rendering/runtime build.
 - Ensure the native FastNoise.dll is copied to runtime output directories.
+- Provision a pinned FastNoise2 Win64 MSVC release before CI restores and builds the solution.
 - Generate per-tile noise from worldspace X/Y coordinates instead of local tile pixel coordinates.
 - Preserve deterministic tile detail generation across repeated runs for a fixed seed.
 - Preserve spatial continuity across adjacent world-space tile boundaries.
@@ -57,6 +62,35 @@ ICW-324 resolved the requirement in favor of spatially continuous demo backgroun
 - Generator correction: use `GenPositionArray2D` with explicit local offsets plus transformed world origin and mip spacing. `NoiseSettings.Scale` maps both origin and spacing. Position arrays use bounded row batches. Mip levels remain independent and retain their existing dimensions and selection policy.
 - Regression: `SampleImageGeneratorTests.GenerateSet_HighAmplitudeBordersMatchTheContinuousWorldspaceField` checks all pixels against same-origin references and compares representative horizontal and vertical border deltas with interior deltas.
 - Current blocker: the attached viewport still needs verification against a freshly built application executable.
+- CI run 47028933279 at `af021eda3780d178955c9b8cc974c80c9c811bf0` fails because `inc/FastNoise2/bin/FastNoise.dll` is missing.
+- Recursive checkout supplies the managed bindings but does not supply the native DLL.
+- Keep native-library provisioning under this task. ICW-335 remains limited to managed submodule checkout.
+- The pinned bindings submodule contains `CSharp/test/FastNoise.dll`, but it differs from the local DLL at the expected path. Verify API and runtime compatibility before using it as a build input.
+- The expected-path local DLL matches the FastNoise2 v1.1.1 Win64 MSVC release DLL, SHA-256 `C78A2D6BF0BC774E97B6ECEEC8BC299B1F67F3372D21756EBD766E9A40796F1D`.
+- The release archive SHA-256 is `E6513CA17AAABC1F78DC32C0EAF7628C7B55B303145127808F7C51D9088C53D9`. `scripts/Install-FastNoiseNative.ps1` verifies both hashes and installs the DLL without overwriting an unexpected existing file.
+- GitHub Actions invokes the installer before restore and build. This uses the pinned upstream release instead of committing another copy of the binary.
+
+## CI Native Library Provisioning, 2026-12-02
+
+The workflow downloads FastNoise2 v1.1.1 Win64 MSVC from the upstream release.
+The installer verifies the release archive and the extracted DLL before it writes the expected project path.
+The local expected-path DLL has the same SHA-256 as the release DLL.
+The repository does not duplicate this third-party binary.
+
+Validation:
+
+- The installer downloads, verifies, and installs to an isolated temporary destination.
+- The Release solution build passes with zero warnings and zero errors.
+- Core tests pass 247/247.
+- Windows tests pass 59/59.
+- The Release benchmark build passes with zero warnings and zero errors.
+- The task validator passes 264 files and skips 5 legacy files.
+- The workflow YAML and installer commands pass local structural checks.
+- `git diff --check` passes.
+
+The local build uses a DLL whose hash matches the verified release artifact.
+GitHub Actions has not run on this worktree.
+The existing noise-continuity work and fresh-application viewport check remain open.
 
 ## Agent Guidance
 
@@ -66,4 +100,10 @@ Keep the noise field separate from deterministic tile details. A narrow fix must
 Use a fixed nonzero noise configuration in the new test. Disable circles and labels so the assertion isolates the background field. Compare exact Gray8 payload bytes at matching world coordinates. A test that compares only repeated generation of one tile does not detect a seam defect.
 
 Run the focused generator test group first. Then run the Core Release suite and the Release App build. Record the exact test names and the first failing seam coordinate if the reference comparison fails.
+
+## Audit Synthesis Update, 2026-12-02
+
+The failed CI run reaches restore, then fails the solution build for both Rendering target frameworks.
+The workflow has no native DLL provisioning step. Add a pinned native build or artifact source before the build.
+Validate runtime output placement, then run all build, test, benchmark, tracker, and whitespace steps.
 

@@ -195,7 +195,8 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
         bool showSparseImageTiles = true,
         bool showAnnotationBoxes = false,
         AnnotationBoxRenderMode annotationBoxRenderMode = AnnotationBoxRenderMode.Outline,
-        double annotationOutlineThickness = 1)
+        double annotationOutlineThickness = 1,
+        bool interpolateMinifiedNativePixels = true)
     {
         ArgumentNullException.ThrowIfNull(tiles);
         ArgumentNullException.ThrowIfNull(annotations);
@@ -212,7 +213,8 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
                 var grid = ResidentGrid.TryCreate(residentPayloads);
                 foreach (var tile in tiles.OrderBy(tile => tile.Priority).ThenBy(tile => tile.Id, StringComparer.Ordinal))
                 {
-                    DrawResidentTile(pixels, tile, tiles, camera, residentPayloads, grid);
+                    DrawResidentTile(
+                        pixels, tile, tiles, camera, residentPayloads, grid, interpolateMinifiedNativePixels);
                 }
             }
 
@@ -247,7 +249,9 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
         SampleImageTile tile,
         IReadOnlyList<SampleImageTile> tiles,
         CameraSnapshot camera,
-        IReadOnlyDictionary<BackgroundTileCacheKey, BackgroundTilePayload> residentPayloads, ResidentGrid? grid)
+        IReadOnlyDictionary<BackgroundTileCacheKey, BackgroundTilePayload> residentPayloads,
+        ResidentGrid? grid,
+        bool interpolateMinifiedNativePixels)
     {
         using var measurement = RenderingDiagnostics.MeasureCurrent(
             RenderingStage.TileComposition,
@@ -273,7 +277,9 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
         var sourceHeight = hasSourcePixels ? payload!.Height : 1;
         var residentMipLevel = payload?.Request.MipLevel ?? 0;
         // Native payloads can also be minified before the next mip is selected or resident.
-        var useMipInterpolation = hasSourcePixels && (residentMipLevel > 0 || camera.ScaleX < 1 || camera.ScaleY < 1);
+        var useMipInterpolation = hasSourcePixels
+            && (residentMipLevel > 0
+                || (interpolateMinifiedNativePixels && (camera.ScaleX < 1 || camera.ScaleY < 1)));
         var maxSourceX = sourceWidth - 1;
         var maxSourceY = sourceHeight - 1;
         var placeholder = tile.PlaceholderValue;

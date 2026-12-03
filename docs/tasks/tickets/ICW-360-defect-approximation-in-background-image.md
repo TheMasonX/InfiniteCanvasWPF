@@ -20,7 +20,7 @@ links:
   - docs/tasks/active-tasks.md
   - docs/requirements/functional-requirements-and-invariants.md
 created: 2026-08-23
-updated: 2026-08-23
+updated: 2026-12-02
 ---
 
 # ICW-360 - Approximate defect influence in the background image material
@@ -53,6 +53,7 @@ Include a lightweight approximation of the defect pattern in the background imag
 - This should be a lightweight approximation, not a full defect rendering pass.
 - Keep the cost bounded so it can be optionally enabled or tuned without destabilizing the main render path.
 - The goal is material continuity and visual plausibility, not exact defect reconstruction.
+- The user reiterated this visual goal on 2026-12-02. ICW-367 tracks integrated review with edge placement.
 
 ## Related Tasks
 

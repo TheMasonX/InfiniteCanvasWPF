@@ -24,8 +24,12 @@ links:
   - docs/tasks/task-tracker.md
   - docs/requirements/functional-requirements-and-invariants.md
   - scripts/Validate-TaskTracker.ps1
+  - docs/audits/audit-synthesis-deep-dive-26-12-02-22-10-05.md
+  - docs/audits/council-review-deep-dive-26-12-02-22-10-05.md
+  - docs/audits/audit-synthesis-viewport-mvp-26-12-02-22-37-30.md
+  - docs/audits/council-review-viewport-mvp-26-12-02-22-37-30.md
 created: 2026-07-25
-updated: 2026-08-10
+updated: 2026-12-02
 ---
 
 ## Summary
@@ -114,6 +118,77 @@ The current-source audit synthesis confirms that this epic owns the documentatio
 The archive phase must complete before any record leaves an active search path. Another agent must create the archive manifest, reconcile the fixed-point and recovery inventories, define redirects, extend validation, and archive only fully represented findings. The agent must preserve refuted and unverified claims as provenance rather than treating them as closed findings.
 
 Do not create `ICW-352` as a competing owner. Use a child execution record only if archive migration requires a separate owner, status, and evidence trail after the reconciliation gates pass.
+
+## Audit Synthesis Update, 2026-12-02
+
+The latest deep-dive audit adds documentation and identity work to this epic.
+The report confirms that ADR-0008 is absent from the ADR index.
+ADR-0004 has conflicting status text and describes a frame pool that the current MainWindow path does not use.
+Ticket records also duplicate ICW-005 and ICW-063 identities.
+The prior ICW-305 tracker row called it orphaned, although both trackers list it.
+ICW-104 overlaps its cache-eviction scope.
+The audit also confirms that concurrent `PublishSnapshotAsync` callers do not await the active publish.
+Assign that completion contract to the canonical ICW-063 ticket after identity reconciliation.
+Reconcile these records without changing the historical status of completed work.
+Keep the frame architecture decision under ICW-375.
+The new live append and coordinator mechanisms use ICW-368 through ICW-374 and ICW-376.
+The task validator passed 252 task files before these records were added.
+
+## Viewport Audit Synthesis, 2026-12-02
+
+The viewport MVP audit confirms that the consumer requirements already live under ICW-337.
+Do not create duplicate feature tasks before the host matrix approves its consumers.
+The audit corroborates ICW-129 and ICW-375, and its V-03, V-04, and V-05 claims map to ICW-369, ICW-372, and ICW-368.
+The live-append audit also reports that pending travel and queued defects remain available after an interrupted row batch.
+Keep that recovery detail as an acceptance question until a behavior test defines the commit contract.
+
+The audit identifies stale status text for ICW-021 and ICW-028.
+The active tracker now records both as Done, and ICW-028 points to the completed ICW-317 implementation.
+ICW-363 remains Done.
+The earlier full Core run stopped at 244/246 because the system drive lacked space.
+A new full Core run passes 247/247 when temporary files use the D drive.
+
+The audit also identifies stale completion text for ICW-110, ICW-141, and ICW-142, plus the ICW-022 status mismatch and ICW-104/305 overlap.
+Reconcile each ticket, tracker row, and acceptance record before changing status.
+The task validator already rejects duplicate frontmatter keys and duplicate task IDs.
+It does not check whether Done evidence passes or whether status and next-step text agree.
+It also does not enforce status parity between the ticket and both trackers.
+At the pinned tree, the task board has 242 lines, MainWindow has 1,475 lines, and the corpus has 259 tickets, 128 audits, and 62 handoffs.
+The prior audit's counts of 266 board lines, 1,653 source lines, 252 tickets, and 132 audits do not match the pinned tree.
+Its 24 source-text reads across 9 test files and 26 delay matches do match the pinned tree.
+The .NET SDK supplies the Windows symbol from the Windows target framework.
+ICW-378 removes the redundant Debug-only override and passes Debug, Release, and focused downstream Windows tests.
+ICW-377 records the CI feedback changes.
+ICW-129 must validate the submodule test DLL before using it as a native build input.
+
+## Viewport Audit Synthesis, 2026-12-02
+
+The full synthesis report verifies 24 claims from the supplied viewport audit.
+Eight claims are confirmed and 16 are partially confirmed.
+It creates no duplicate viewport task because ICW-337 and its child tickets already own the accepted requirements.
+
+ICW-377 adds a parallel quality job, job timeouts, and test hang limits.
+ICW-378 removes the redundant Debug-only Windows symbol override.
+Rendering Debug and Release builds pass, and the focused Windows renderer tests pass 23/23.
+The full Windows suite passes 59/59.
+The full Core suite passes 247/247 when temporary files use the D drive.
+
+The audit's fixed-point source omits the required FastNoise DLL path.
+The cited CI failure uses an earlier source commit.
+The pinned submodule has a separate test DLL, but its runtime compatibility remains unverified.
+Keep provisioning under ICW-129.
+
+The canonical ICW-021 and ICW-028 rows record Done.
+The stale duplicate ICW-028 row was removed because ICW-317 delivered the same frame-shell outcome.
+ICW-019, ICW-110, ICW-141, ICW-142, and the ICW-104/ICW-305 ownership conflict remain for ticket-level reconciliation.
+The task-hygiene council prompt exists, but its result file is missing from the recovery workspace.
+
+## Validation Update, 2026-12-02
+
+`pwsh -NoProfile -File scripts/Validate-TaskTracker.ps1 -Path docs/tasks` passes 264 task files and skips 5 legacy markdown files.
+`git diff --check` passes.
+Git reports a line-ending warning for the unrelated working-copy change to `README.md`.
+Next, reconcile remaining canonical task identities, status evidence, ADR status, and index coverage.
 
 ## Notes
 

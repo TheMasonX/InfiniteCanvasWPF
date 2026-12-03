@@ -363,7 +363,8 @@ public class ZeroCopyBitmapFactoryTests
             new Dictionary<BackgroundTileCacheKey, BackgroundTilePayload>
             {
                 [mipPayload.Request.CacheKey] = mipPayload
-            });
+            },
+            interpolateMinifiedNativePixels: false);
         var output = new byte[4 * 4 * 4];
         bitmap.CopyPixels(output, 4 * 4, 0);
 
@@ -396,6 +397,36 @@ public class ZeroCopyBitmapFactoryTests
         camera.Pan(0, -0.125);
         Assert.That(first, Is.InRange(40, 45));
         Assert.That(Gray() - first, Is.InRange(40, 45));
+    }
+
+    [Test]
+    public void MinifiedNativeStripesStayOnPointSamplesWhenBlendIsDisabled()
+    {
+        byte[] stripes = [0, 0, 255, 255, 0, 0, 255, 255];
+        var tile = new SampleImageTile("stripes", new SpatialBounds(0, 0, 2, 4), 2, 4, () => stripes, []);
+        var payload = new BackgroundTilePayload(tile.CreateBackgroundTileRequest(0), stripes);
+        var resident = new Dictionary<BackgroundTileCacheKey, BackgroundTilePayload> { [payload.Request.CacheKey] = payload };
+        using var factory = new ZeroCopyBitmapFactory(1, 2);
+        var camera = new CameraTransform();
+        camera.Zoom(0.75, new ScreenPoint(0, 0));
+        int Gray()
+        {
+            var output = new byte[8];
+            factory.GenerateFrozenBitmap(
+                [tile], [], camera.Capture(), resident,
+                interpolateMinifiedNativePixels: false).CopyPixels(output, 4, 0);
+            return output[0];
+        }
+
+        var first = Gray();
+        camera.Pan(0, -0.125);
+        var afterSubpixelPan = Gray();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(first, Is.EqualTo(0));
+            Assert.That(afterSubpixelPan, Is.EqualTo(first));
+        }
     }
 
     [TestCase(0.5, 0)]

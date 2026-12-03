@@ -2,18 +2,19 @@
 id: ICW-034-coalescing-render-fault-and-followup-preservation
 key: ICW-034
 title: Icw 034 Coalescing Render Fault And Followup Preservation
-status: Proposed
+status: Done
 type: Task
 priority: P2
 tags:
   - icw
   - task-tracker
 dependsOn: []
-related: []
+related:
+  - ICW-372
 links:
   - docs/tasks/README.md
 created: 2026-07-25
-updated: 2026-07-25
+updated: 2026-12-02
 ---
 
 # ICW-034-coalescing-render-fault-and-followup-preservation
@@ -41,6 +42,7 @@ updated: 2026-07-25
 ## Notes
 
 - Add implementation details, blockers, or follow-up questions here.
+- The worker-exit lost-request window is a separate follow-up tracked under ICW-372.
 
 ## Related Tasks
 

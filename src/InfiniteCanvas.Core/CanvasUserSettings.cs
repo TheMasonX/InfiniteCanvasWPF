@@ -33,6 +33,24 @@ public sealed record CanvasUserSettings
 
     public const int MaxAnnotationLabelLimit = 4096;
 
+    public const int DefaultLiveIntervalMilliseconds = 200;
+
+    public const int MinLiveIntervalMilliseconds = 100;
+
+    public const int MaxLiveIntervalMilliseconds = 5000;
+
+    public const double DefaultMaterialSpeedRowsPerSecond = 0.25;
+
+    public const double MinMaterialSpeedRowsPerSecond = 0.05;
+
+    public const double MaxMaterialSpeedRowsPerSecond = 2;
+
+    public const int DefaultFollowLiveIdleResumeDelaySeconds = 30;
+
+    public const int MinFollowLiveIdleResumeDelaySeconds = 1;
+
+    public const int MaxFollowLiveIdleResumeDelaySeconds = 600;
+
     public const int DefaultMaximumLabelSeverity = 3;
 
     public const int MaxLabelSeverity = 3;
@@ -40,6 +58,18 @@ public sealed record CanvasUserSettings
     public const byte MaxBackgroundNoise = 128;
 
     public int Version { get; init; } = CurrentVersion;
+
+    public bool LiveMode { get; init; }
+
+    public int LiveIntervalMilliseconds { get; init; } = DefaultLiveIntervalMilliseconds;
+
+    public double MaterialSpeedRowsPerSecond { get; init; } = DefaultMaterialSpeedRowsPerSecond;
+
+    public bool FollowLiveEnd { get; init; }
+
+    public bool FollowLiveIdleResumeEnabled { get; init; } = true;
+
+    public int FollowLiveIdleResumeDelaySeconds { get; init; } = DefaultFollowLiveIdleResumeDelaySeconds;
 
     public int TileColumns { get; init; } = 2;
 
@@ -116,8 +146,20 @@ public sealed record CanvasUserSettings
     public static bool ValidateMaximumLabelSeverity(int value) =>
         value is >= 0 and <= MaxLabelSeverity;
 
+    public static bool ValidateLiveIntervalMilliseconds(int value) =>
+        value is >= MinLiveIntervalMilliseconds and <= MaxLiveIntervalMilliseconds;
+
+    public static bool ValidateMaterialSpeedRowsPerSecond(double value) =>
+        double.IsFinite(value) && value is >= MinMaterialSpeedRowsPerSecond and <= MaxMaterialSpeedRowsPerSecond;
+
+    public static bool ValidateFollowLiveIdleResumeDelaySeconds(int value) =>
+        value is >= MinFollowLiveIdleResumeDelaySeconds and <= MaxFollowLiveIdleResumeDelaySeconds;
+
     public bool IsValid =>
         Version == CurrentVersion
+        && ValidateLiveIntervalMilliseconds(LiveIntervalMilliseconds)
+        && ValidateMaterialSpeedRowsPerSecond(MaterialSpeedRowsPerSecond)
+        && ValidateFollowLiveIdleResumeDelaySeconds(FollowLiveIdleResumeDelaySeconds)
         && ValidateTileColumns(TileColumns)
         && ValidateTileRows(TileRows)
         && ValidateTileCount((long)TileColumns * TileRows)

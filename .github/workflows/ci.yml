@@ -9,35 +9,15 @@ on:
       - main
 
 jobs:
-  build-and-test:
+  quality-gates:
     runs-on: windows-latest
+    timeout-minutes: 10
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          submodules: recursive
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-
-      - name: Restore solution
-        run: dotnet restore InfiniteCanvasWPF.slnx
-
-      - name: Build solution
-        run: dotnet build InfiniteCanvasWPF.slnx --configuration Release --no-restore
-
-      - name: Test core projects
-        run: dotnet test tests/InfiniteCanvas.Tests/InfiniteCanvas.Tests.csproj --configuration Release --no-build --no-restore
-
-      - name: Test Windows projects
-        run: dotnet test tests/InfiniteCanvas.Windows.Tests/InfiniteCanvas.Windows.Tests.csproj --configuration Release --no-build --no-restore
-
-      - name: Build benchmark projects
-        run: dotnet build benchmarks/InfiniteCanvas.Benchmarks/InfiniteCanvas.Benchmarks.csproj --configuration Release --no-restore
 
       - name: Validate task tracker
         shell: pwsh
@@ -57,3 +37,38 @@ jobs:
           } else {
             git diff --check "$base...HEAD"
           }
+
+  build-and-test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Provision FastNoise native library
+        shell: pwsh
+        run: ./scripts/Install-FastNoiseNative.ps1 -DestinationPath inc/FastNoise2/bin/FastNoise.dll
+
+      - name: Restore solution
+        run: dotnet restore InfiniteCanvasWPF.slnx
+
+      - name: Build solution
+        run: dotnet build InfiniteCanvasWPF.slnx --configuration Release --no-restore
+
+      - name: Test core projects
+        run: dotnet test tests/InfiniteCanvas.Tests/InfiniteCanvas.Tests.csproj --configuration Release --no-build --no-restore --blame-hang-timeout 5m --blame-hang-dump-type none
+
+      - name: Test Windows projects
+        run: dotnet test tests/InfiniteCanvas.Windows.Tests/InfiniteCanvas.Windows.Tests.csproj --configuration Release --no-build --no-restore --blame-hang-timeout 5m --blame-hang-dump-type none
+
+      - name: Build benchmark projects
+        run: dotnet build benchmarks/InfiniteCanvas.Benchmarks/InfiniteCanvas.Benchmarks.csproj --configuration Release --no-restore

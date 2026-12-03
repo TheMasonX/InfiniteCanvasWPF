@@ -20,13 +20,14 @@ related:
   - ICW-132
   - ICW-133
   - ICW-064
+  - ICW-376
 links:
   - benchmarks/InfiniteCanvas.Benchmarks
   - src/InfiniteCanvas.Rendering
   - docs/requirements/functional-requirements-and-invariants.md
   - docs/ADR/0006-viewport-aware-tile-work-scheduling.md
 created: 2026-07-26
-updated: 2026-08-07
+updated: 2026-12-02
 ---
 
 ## Summary
@@ -91,3 +92,9 @@ hardware before making cross-machine performance claims.
 ## Council Update, 2026-08-03
 
 Add evidence gates for queue scan allocations, callback exception diagnostics, queued-work eviction, and repeated benchmark measurements. Keep the seven-method count. Do not claim performance improvement from one-iteration smoke output.
+
+## Audit Synthesis Update, 2026-12-02
+
+The benchmark work remains complete.
+Coordinator callback exceptions still lack a diagnostic signal.
+ICW-376 owns that follow-up without reopening the completed benchmark work.
