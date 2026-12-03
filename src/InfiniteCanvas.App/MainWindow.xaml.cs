@@ -1641,8 +1641,8 @@ public partial class MainWindow : Window, ICanvasSceneSource
         var settings = new CanvasUserSettings
         {
             ViewCount = _viewNumbers.Count,
-            ViewportViews = _startupMaps ?? MapGrid.Children.Cast<DockPanel>()
-                .Select(host => (int)_selectors[host.Children.OfType<CanvasControl>().Single()].SelectedItem).ToArray(),
+            ViewportAssignments = string.Join(",", _startupMaps ?? MapGrid.Children.Cast<DockPanel>()
+                .Select(host => (int)_selectors[host.Children.OfType<CanvasControl>().Single()].SelectedItem).ToArray()),
             LiveMode = LiveModeCheckBox.IsChecked == true,
             LiveIntervalMilliseconds = (int)Math.Round(LiveInterval.Value),
             MaterialSpeedRowsPerSecond = MaterialSpeed.Value,

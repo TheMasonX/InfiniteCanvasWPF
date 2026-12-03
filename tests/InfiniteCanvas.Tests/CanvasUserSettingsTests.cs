@@ -12,6 +12,8 @@ public class CanvasUserSettingsTests
         var path = Path.Combine(directory, "settings.json");
         var expected = new CanvasUserSettings
         {
+            ViewCount = 3,
+            ViewportAssignments = "3,1,3,2",
             TileColumns = 4,
             TileRows = 10,
             TilePixelWidth = 640,

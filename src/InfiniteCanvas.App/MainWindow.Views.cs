@@ -21,8 +21,8 @@ public partial class MainWindow
         _viewNumbers.Clear();
         for (int i = 1; i <= Math.Clamp(settings.ViewCount, 1, 4096); i++)
             _viewNumbers.Add(i);
-        _startupMaps = settings.ViewportViews is { Length: > 0 } saved
-            ? saved.Select(view => view >= 1 && view <= _viewNumbers.Count ? view : 1).ToArray()
+        _startupMaps = settings.ViewportAssignments is { Length: > 0 } saved
+            ? saved.Split(',').Select(value => int.TryParse(value, out var view) && view >= 1 && view <= _viewNumbers.Count ? view : 1).ToArray()
             : [1];
         _selectors[CanvasSurface].SelectedIndex = _startupMaps[0] - 1;
         UpdateViewCount();

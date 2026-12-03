@@ -61,7 +61,7 @@ public sealed record CanvasUserSettings
 
     public int ViewCount { get; init; } = 2;
 
-    public int[] ViewportViews { get; init; } = [1, 2];
+    public string ViewportAssignments { get; init; } = "1,2";
 
     public bool LiveMode { get; init; }
 
