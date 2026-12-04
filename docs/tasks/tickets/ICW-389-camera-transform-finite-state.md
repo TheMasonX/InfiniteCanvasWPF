@@ -2,7 +2,7 @@
 id: ICW-389-camera-transform-finite-state
 key: ICW-389
 title: Preserve finite camera state when transform arithmetic overflows
-status: Proposed
+status: Done
 type: Bug
 priority: P2
 tags:
@@ -56,3 +56,9 @@ Pan adds validated finite deltas to existing offsets without validating the sum.
 ## Next Step
 
 Add candidate-state validation and property/regression tests at the camera transform seam.
+
+## Implementation evidence
+
+The camera rejects candidate offsets whose inverse projection produces a nonfinite origin. Regression tests cover pan and zoom overflow and an unrepresentable world origin.
+
+Keep coordinate bounds tests with the camera contract.

@@ -8,6 +8,17 @@ namespace InfiniteCanvas.Tests;
 public sealed class CanvasViewModelTests
 {
     [Test]
+    public void ZoomFloorTreatsSmallScalesWithDifferentRatiosAsAnisotropic()
+    {
+        var viewModel = new CanvasViewModel();
+        viewModel.SetSceneBounds(new SpatialBounds(0, 0, 10_000_000, 1_000_000));
+        Assert.That(viewModel.Camera.Zoom(0.00001, 0.000001, new ScreenPoint(0, 0)), Is.True);
+        viewModel.ApplyZoomFloor(100, 100);
+        Assert.That(viewModel.Camera.ScaleX, Is.EqualTo(0.00001).Within(1e-12));
+        Assert.That(viewModel.Camera.ScaleY, Is.EqualTo(0.0001).Within(1e-12));
+    }
+
+    [Test]
     public void ApplyViewportSize_TracksSceneViewport()
     {
         var viewModel = new CanvasViewModel();

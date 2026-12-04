@@ -2,7 +2,7 @@
 id: ICW-393-relative-zoom-floor-tolerance
 key: ICW-393
 title: Make zoom-floor scale comparison relative to the active scale
-status: Proposed
+status: Done
 type: Bug
 priority: P3
 tags:
@@ -49,3 +49,9 @@ This is a distinct numerical policy issue from ICW-389, which covers non-finite 
 CanvasViewModel.ApplyZoomFloor branches on Math.Abs(currentScaleX - currentScaleY) <= 0.0001. The threshold is absolute and is larger than the active scale values in the extreme zoom-out range allowed by CameraTransform.
 
 See T-09 in the linked audit.
+
+## Implementation evidence
+
+The zoom floor uses a relative scale comparison. A regression test proves that two small scales with a tenfold ratio receive independent correction.
+
+Keep the long strip regression.

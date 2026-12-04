@@ -6,6 +6,29 @@ namespace InfiniteCanvas.Tests;
 public class CameraTransformTests
 {
     [Test]
+    public void PanRejectsFiniteOffsetWithAnUnrepresentableWorldOrigin()
+    {
+        var camera = new CameraTransform();
+        Assert.That(camera.Zoom(0.5, new ScreenPoint(0, 0)), Is.True);
+        var before = camera.Capture();
+        camera.Pan(double.MaxValue, 5);
+        Assert.That(camera.Capture(), Is.EqualTo(before));
+        Assert.That(camera.GetViewportBounds(320, 240).Width, Is.EqualTo(640));
+    }
+
+    [Test]
+    public void OverflowingPanAndZoomLeaveTheWholeCameraUnchanged()
+    {
+        var camera = new CameraTransform();
+        camera.Pan(double.MaxValue, 10);
+        var before = camera.Capture();
+        camera.Pan(double.MaxValue, 20);
+        Assert.That(camera.Capture(), Is.EqualTo(before));
+        Assert.That(camera.Zoom(2, new ScreenPoint(0, 0)), Is.False);
+        Assert.That(camera.Capture(), Is.EqualTo(before));
+    }
+
+    [Test]
     public void PanAndZoom_ProjectWorldCoordinatesAndViewportBounds()
     {
         var camera = new CameraTransform();

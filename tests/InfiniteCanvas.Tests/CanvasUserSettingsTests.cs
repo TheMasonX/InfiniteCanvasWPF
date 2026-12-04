@@ -6,6 +6,40 @@ namespace InfiniteCanvas.Tests;
 public class CanvasUserSettingsTests
 {
     [Test]
+    public void RejectedSchemaAndExcessivePaneCountDisableSaving()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            var future = """{"Version":999,"Display":{},"DemoSimulation":{}}""";
+            File.WriteAllText(path, future);
+            CanvasUserSettingsStore.LoadForEditing(path, out var canSave);
+            Assert.That(canSave, Is.False);
+            Assert.That(File.ReadAllText(path), Is.EqualTo(future));
+
+            var assignments = string.Join(",", Enumerable.Repeat(1, CanvasUserSettings.MaxViewports + 1));
+            File.WriteAllText(path, $$"""{"ViewportAssignments":"{{assignments}}"}""");
+            CanvasUserSettingsStore.LoadForEditing(path, out canSave);
+            Assert.That(canSave, Is.False);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Test]
+    public void CurrentSchemaPreservesAnExplicitThresholdOf96()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            CanvasUserSettingsStore.Save(path, new CanvasUserSettings { MinimumSparseTilePixelSize = 96 });
+            Assert.That(CanvasUserSettingsStore.LoadForEditing(path, out var canSave).MinimumSparseTilePixelSize,
+                Is.EqualTo(96));
+            Assert.That(canSave, Is.True);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Test]
     public void LegacyMaterialSettingsMigrateToSimulationAndKeepRefreshWithDisplay()
     {
         var path = Path.GetTempFileName();

@@ -182,9 +182,9 @@ public partial class CanvasViewModel : ObservableObject
         }
 
         var minimumUniform = Math.Max(minimumScaleX, minimumScaleY);
-        if (Math.Abs(currentScaleX - currentScaleY) <= 0.0001)
+        if (Math.Abs(currentScaleX - currentScaleY) <= Math.Max(currentScaleX, currentScaleY) * 1e-8)
         {
-            var uniformDelta = minimumUniform / currentScaleX;
+            var uniformDelta = Math.Max(minimumUniform / currentScaleX, minimumUniform / currentScaleY);
             Camera.Zoom(uniformDelta, uniformDelta, new ScreenPoint(viewportWidth / 2, viewportHeight / 2));
             return;
         }

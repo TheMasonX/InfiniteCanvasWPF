@@ -7,6 +7,71 @@ namespace InfiniteCanvas.Tests;
 public class BackgroundTileMaterializerTests
 {
     [Test]
+    public void PersistentFailureBacksOffAndStopsAfterThreeAttemptsUntilSceneReset()
+    {
+        using var coordinator = new TileWorkCoordinator();
+        var clock = new TestClock();
+        using var materializer = new BackgroundTileMaterializer(new MismatchedSource(), coordinator, 64, clock);
+        var request = CreateRequest("source", "tile", 1, mipLevel: 1);
+        using var failed = new ManualResetEventSlim();
+
+        for (int attempt = 1; attempt <= 3; attempt++)
+        {
+            failed.Reset();
+            Assert.That(materializer.Request(request, new object(), CancellationToken.None, onFailed: _ => failed.Set()), Is.True);
+            Assert.That(failed.Wait(TimeSpan.FromSeconds(2)), Is.True);
+            Assert.That(materializer.UsedBytes, Is.Zero);
+            Assert.That(materializer.Request(request, new object(), CancellationToken.None), Is.False);
+            clock.Advance();
+        }
+
+        Assert.That(materializer.GetRetryDelay(request.CacheKey), Is.Null);
+        Assert.That(materializer.Request(request, new object(), CancellationToken.None), Is.False);
+        materializer.AdvanceScene();
+        failed.Reset();
+        Assert.That(materializer.Request(request, new object(), CancellationToken.None, onFailed: _ => failed.Set()), Is.True);
+        Assert.That(failed.Wait(TimeSpan.FromSeconds(2)), Is.True);
+    }
+
+    private sealed class TestClock : TimeProvider
+    {
+        private long _timestamp;
+        public override long GetTimestamp() => _timestamp;
+        public void Advance() => _timestamp += TimestampFrequency;
+    }
+
+    [Test]
+    public void TransientFailureCanBecomeResidentAfterBackoff()
+    {
+        using var coordinator = new TileWorkCoordinator();
+        var clock = new TestClock();
+        using var materializer = new BackgroundTileMaterializer(new FailOnceSource(), coordinator, 64, clock);
+        var request = CreateRequest("source", "tile", 1, mipLevel: 1);
+        using var failed = new ManualResetEventSlim();
+        using var loaded = new ManualResetEventSlim();
+
+        Assert.That(materializer.Request(request, new object(), CancellationToken.None, onFailed: _ => failed.Set()), Is.True);
+        Assert.That(failed.Wait(TimeSpan.FromSeconds(2)), Is.True);
+        clock.Advance();
+        Assert.That(materializer.Request(request, new object(), CancellationToken.None, onCompleted: _ => loaded.Set()), Is.True);
+        Assert.That(loaded.Wait(TimeSpan.FromSeconds(2)), Is.True);
+        Assert.That(materializer.TryGetResident(request, out _), Is.True);
+        Assert.That(materializer.GetRetryDelay(request.CacheKey), Is.Null);
+    }
+
+    private sealed class FailOnceSource : IBackgroundTileSource
+    {
+        private readonly CountingSource _source = new();
+        private int _attempts;
+
+        public ValueTask<BackgroundTilePayload> ResolveAsync(BackgroundTileRequest request, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Increment(ref _attempts) == 1) throw new IOException("Temporary tile read failure.");
+            return _source.ResolveAsync(request, cancellationToken);
+        }
+    }
+
+    [Test]
     public void ClosingOverviewDuringSharedDecodeStillCompletesDetailRequest()
     {
         var source = new BlockingSource();

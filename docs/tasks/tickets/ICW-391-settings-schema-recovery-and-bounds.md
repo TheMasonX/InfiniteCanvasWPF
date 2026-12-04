@@ -2,7 +2,7 @@
 id: ICW-391-settings-schema-recovery-and-bounds
 key: ICW-391
 title: Preserve rejected settings files and bound persisted viewport assignments
-status: Proposed
+status: Done
 type: Bug
 priority: P2
 tags:
@@ -65,3 +65,9 @@ See R-03, R-04, and N-11 in the linked audit.
 ## Open Decision
 
 Choose the rejected-file recovery behavior: preserve a backup and run defaults, open in read-only/recovery mode, or require an explicit user decision. Silent overwrite is not acceptable.
+
+## Implementation evidence
+
+Settings schema version 2 preserves a deliberate threshold of 96. Recovery preserves rejected files and opens with defaults. The demo and settings permit up to 16 map viewports.
+
+Keep flat and nested version 1 coverage.

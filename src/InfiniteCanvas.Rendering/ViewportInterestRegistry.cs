@@ -72,6 +72,11 @@ public sealed class ViewportInterestRegistry(TileWorkCoordinator coordinator, Ba
     {
         private readonly ViewportInterestRegistry _owner;
         internal View(ViewportInterestRegistry owner) => _owner = owner;
+        public bool Contains(BackgroundTileCacheKey key)
+        {
+            _owner.VerifyThread();
+            return _owner._views.TryGetValue(this, out var interest) && interest.Contains(key);
+        }
         public void Publish(ViewportInterestSet interest) => _owner.Update(this, interest);
         public void Dispose() => _owner.Update(this, null);
     }

@@ -33,22 +33,24 @@ public partial class CanvasControl
         (x - _regionViewport.X) / _regionViewport.Width * RegionLayer.ActualWidth,
         (y - _regionViewport.Y) / _regionViewport.Height * RegionLayer.ActualHeight);
 
+    private bool CanProjectRegion => _regionViewport.Width > 0 && _regionViewport.Height > 0
+        && RegionLayer.ActualWidth > 0 && RegionLayer.ActualHeight > 0;
+
     internal bool BeginRegionDrag(Point pointer, bool edit)
     {
-        if (_regionViewport.Width <= 0 || _regionViewport.Height <= 0 ||
-            RegionLayer.ActualWidth <= 0 || RegionLayer.ActualHeight <= 0) return false;
+        if (!CanProjectRegion) return false;
 
         _fixedCorner = ToWorld(pointer);
         if (edit)
         {
             if (SelectedRegion is not { } bounds) return false;
-            var nearest = 9.0;
+            var nearest = double.PositiveInfinity;
             var found = false;
             foreach (var x in new[] { bounds.X, bounds.Right })
             foreach (var y in new[] { bounds.Y, bounds.Bottom })
             {
                 var distance = (ToScreen(x, y) - pointer).Length;
-                if (distance > nearest) continue;
+                if (distance >= nearest) continue;
                 nearest = distance;
                 found = true;
                 _fixedCorner = new Point(x == bounds.X ? bounds.Right : bounds.X,
@@ -65,7 +67,12 @@ public partial class CanvasControl
     internal void UpdateRegionDrag(Point pointer)
     {
         if (_regionStart is not { } start) return;
-        if (_regionPreview is null && Math.Abs(pointer.X - start.X) < SystemParameters.MinimumHorizontalDragDistance
+        if (!CanProjectRegion)
+        {
+            CancelRegionDrag();
+            return;
+        }
+        if (!_editingCorner && _regionPreview is null && Math.Abs(pointer.X - start.X) < SystemParameters.MinimumHorizontalDragDistance
             && Math.Abs(pointer.Y - start.Y) < SystemParameters.MinimumVerticalDragDistance) return;
 
         var rect = new Rect(_fixedCorner, ToWorld(pointer));
@@ -77,7 +84,7 @@ public partial class CanvasControl
     {
         if (_regionStart is null) return;
         UpdateRegionDrag(pointer);
-        if (_regionPreview.HasValue || !_editingCorner) CommitRegion(_regionPreview);
+        if (_regionStart is not null) CommitRegion(_regionPreview);
         CancelRegionDrag();
     }
 
@@ -90,7 +97,7 @@ public partial class CanvasControl
 
     private void ShowRegion(SpatialBounds? region)
     {
-        if (region is not { } bounds || _regionViewport.Width <= 0 || _regionViewport.Height <= 0)
+        if (region is not { } bounds || !CanProjectRegion)
         {
             RegionOutline.Visibility = Visibility.Collapsed;
             return;

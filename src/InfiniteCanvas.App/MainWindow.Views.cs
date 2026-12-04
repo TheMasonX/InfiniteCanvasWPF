@@ -22,7 +22,7 @@ public partial class MainWindow
         _startupFollowStates = settings.ViewportFollowStates.Split(',').Select(value => value == "1").ToArray();
         if (settings.ViewportFollowStates.Length == 0) _startupFollowStates = [settings.FollowLiveEnd];
         _viewNumbers.Clear();
-        for (int i = 1; i <= Math.Clamp(settings.ViewCount, 1, 4096); i++)
+        for (int i = 1; i <= settings.ViewCount; i++)
             _viewNumbers.Add(i);
         _startupMaps = settings.ViewportAssignments is { Length: > 0 } saved
             ? saved.Split(',').Select(value => int.TryParse(value, out var view) && view >= 1 && view <= _viewNumbers.Count ? view : 1).ToArray()
@@ -97,6 +97,7 @@ public partial class MainWindow
 
     private void OnAddView(object sender, RoutedEventArgs e)
     {
+        if (_viewNumbers.Count >= CanvasUserSettings.MaxViews) return;
         _viewNumbers.Add(_viewNumbers.Count + 1);
         UpdateViewCount();
     }

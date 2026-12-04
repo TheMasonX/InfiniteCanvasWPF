@@ -15,6 +15,9 @@ public sealed class BackgroundTileMaterializer : IDisposable
     private readonly Dictionary<BackgroundTileCacheKey, long> _inFlightAttemptIds = new();
     private readonly Dictionary<BackgroundTileCacheKey, long> _completedAttemptIds = new();
     private readonly Dictionary<BackgroundTileCacheKey, long> _inFlightCosts = new();
+    private readonly Dictionary<BackgroundTileCacheKey, (int Count, long Timestamp)> _failures = new();
+    private readonly TimeProvider _clock;
+    private const int MaxAttempts = 3;
     private readonly HashSet<BackgroundTileCacheKey> _pinnedKeys = new();
     private long _usedBytes;
     private long _nextAttemptId;
@@ -27,6 +30,12 @@ public sealed class BackgroundTileMaterializer : IDisposable
     private bool _disposed;
 
     public BackgroundTileMaterializer(IBackgroundTileSource source, TileWorkCoordinator coordinator, long maxBytes)
+        : this(source, coordinator, maxBytes, TimeProvider.System)
+    {
+    }
+
+    public BackgroundTileMaterializer(IBackgroundTileSource source, TileWorkCoordinator coordinator,
+        long maxBytes, TimeProvider clock)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(coordinator);
@@ -38,6 +47,7 @@ public sealed class BackgroundTileMaterializer : IDisposable
         _source = source;
         _coordinator = coordinator;
         _maxBytes = maxBytes;
+        _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     }
 
     public long UsedBytes
@@ -52,6 +62,11 @@ public sealed class BackgroundTileMaterializer : IDisposable
     }
 
     public long MaxBytes => _maxBytes;
+
+    public Guid ActiveCacheId
+    {
+        get { lock (_gate) return _activeCacheId; }
+    }
 
     public int EvictionCount
     {
@@ -178,6 +193,10 @@ public sealed class BackgroundTileMaterializer : IDisposable
             }
             else
             {
+                if (_failures.TryGetValue(request.CacheKey, out var failure) &&
+                    (failure.Count >= MaxAttempts || RetryDelay(failure) > TimeSpan.Zero))
+                    return false;
+
                 EvictForAdmission(byteCost, request.CacheKey);
                 if (_usedBytes + byteCost > _maxBytes)
                 {
@@ -257,6 +276,7 @@ public sealed class BackgroundTileMaterializer : IDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
             _sceneEpoch++;
             _resident.Clear();
+            _failures.Clear();
             _inFlightEpochs.Clear();
             _inFlightAttemptIds.Clear();
             _completedAttemptIds.Clear();
@@ -286,6 +306,7 @@ public sealed class BackgroundTileMaterializer : IDisposable
 
             _disposed = true;
             _resident.Clear();
+            _failures.Clear();
             _inFlightEpochs.Clear();
             _inFlightAttemptIds.Clear();
             _completedAttemptIds.Clear();
@@ -323,6 +344,7 @@ public sealed class BackgroundTileMaterializer : IDisposable
                 _inFlightEpochs.Remove(request.CacheKey);
                 _inFlightAttemptIds.Remove(request.CacheKey);
                 _inFlightCosts.Remove(request.CacheKey);
+                _failures.Remove(request.CacheKey);
                 _resident[request.CacheKey] = new CacheEntry(payload);
                 _completedAttemptIds[request.CacheKey] = attemptId;
             }
@@ -364,6 +386,19 @@ public sealed class BackgroundTileMaterializer : IDisposable
         }
     }
 
+    public TimeSpan? GetRetryDelay(BackgroundTileCacheKey key)
+    {
+        lock (_gate)
+        {
+            return _failures.TryGetValue(key, out var failure) && failure.Count < MaxAttempts
+                ? TimeSpan.FromTicks(Math.Max(0, RetryDelay(failure).Ticks))
+                : null;
+        }
+    }
+
+    private TimeSpan RetryDelay((int Count, long Timestamp) failure) =>
+        TimeSpan.FromMilliseconds(250 * failure.Count) - _clock.GetElapsedTime(failure.Timestamp);
+
     private void RecordWorkFailure(
         BackgroundTileCacheKey key,
         int requestEpoch,
@@ -372,13 +407,18 @@ public sealed class BackgroundTileMaterializer : IDisposable
     {
         lock (_gate)
         {
-            if (error is OperationCanceledException)
-            {
-                _cancellationCount++;
-            }
-        }
+            if (error is OperationCanceledException) _cancellationCount++;
+            if (!_inFlightEpochs.TryGetValue(key, out var epoch) || epoch != requestEpoch ||
+                !_inFlightAttemptIds.TryGetValue(key, out var current) || current != attemptId)
+                return;
 
-        ReleaseInFlight(key, requestEpoch, attemptId);
+            if (error is not OperationCanceledException)
+            {
+                _failures.TryGetValue(key, out var previous);
+                _failures[key] = (previous.Count + 1, _clock.GetTimestamp());
+            }
+            ReleaseInFlight(key, requestEpoch, attemptId);
+        }
     }
 
     private void ReleaseInFlight(BackgroundTileCacheKey key, int requestEpoch, long attemptId)

@@ -94,6 +94,8 @@ public sealed class CameraTransform
                 origin.X + ((current.OffsetX - origin.X) * scaleXDelta),
                 origin.Y + ((current.OffsetY - origin.Y) * scaleYDelta));
 
+            if (!next.HasFiniteOrigin) return false;
+
             if (ReferenceEquals(Interlocked.CompareExchange(ref _state, next, current), current))
             {
                 return true;
@@ -144,9 +146,10 @@ public sealed class CameraTransform
         if (preserveAspectRatio) sx = sy = Math.Min(sx, sy);
         var x = (width - region.Width * sx) / 2 - region.X * sx;
         var y = (height - region.Height * sy) / 2 - region.Y * sy;
-        if (!double.IsFinite(x) || !double.IsFinite(y)) return false;
+        var next = new TransformState(sx, sy, x, y);
+        if (!next.HasFiniteOrigin) return false;
 
-        Interlocked.Exchange(ref _state, new TransformState(sx, sy, x, y));
+        Interlocked.Exchange(ref _state, next);
         return true;
     }
 
@@ -175,6 +178,7 @@ public sealed class CameraTransform
         {
             var current = Volatile.Read(ref _state);
             var next = update(current);
+            if (!next.HasFiniteOrigin) return;
 
             if (ReferenceEquals(Interlocked.CompareExchange(ref _state, next, current), current))
             {
@@ -213,6 +217,8 @@ public sealed class CameraTransform
 
     private sealed record TransformState(double ScaleX, double ScaleY, double OffsetX, double OffsetY)
     {
+        public bool HasFiniteOrigin => double.IsFinite(OffsetX / ScaleX) && double.IsFinite(OffsetY / ScaleY);
+
         public static TransformState Identity { get; } = new(1, 1, 0, 0);
     }
 }

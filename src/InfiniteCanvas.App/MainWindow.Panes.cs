@@ -83,6 +83,7 @@ public partial class MainWindow
 
     private void AddMap(int? viewIndex = null)
     {
+        if (MapGrid.Children.Count >= CanvasUserSettings.MaxViewports) return;
         var pane = new CanvasControl { Margin = new Thickness(2, 0, 0, 0), ReadoutVisibility = Visibility.Collapsed };
         RegisterPane(pane);
         AttachMapOverlays(pane);
@@ -101,6 +102,7 @@ public partial class MainWindow
         pane.SetSceneBounds(_sceneBounds);
         pane.ShowWorldRegion(initial, false);
         RemoveViewportButton.IsEnabled = true;
+        AddViewportButton.IsEnabled = MapGrid.Children.Count < CanvasUserSettings.MaxViewports;
         OnCanvasViewportChanged(pane, EventArgs.Empty);
     }
 
@@ -119,8 +121,10 @@ public partial class MainWindow
         _paneInterest.Remove(pane, out var registration);
         registration!.Dispose();
         _publishedPanes.Remove(pane);
+        _paneTileRevisions.Remove(pane);
         pane.DetachFrameShell();
         MapGrid.Children.Remove(host);
+        AddViewportButton.IsEnabled = true;
         MapGrid.Columns = Math.Min(2, MapGrid.Children.Count);
         RemoveViewportButton.IsEnabled = MapGrid.Children.Count > 1;
         OnCanvasViewportChanged(CanvasSurface, EventArgs.Empty);

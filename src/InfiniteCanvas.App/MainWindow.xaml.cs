@@ -27,6 +27,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
     private MainViewModel _mainViewModel = new();
     private readonly CancellationTokenSource _lifetime = new();
     private readonly SemaphoreSlim _generationGate = new(1, 1);
+    private readonly bool _canSaveSettings;
     private readonly string _settingsPath = System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "InfiniteCanvas",
@@ -47,7 +48,8 @@ public partial class MainWindow : Window, ICanvasSceneSource
     private readonly ViewportInterestRegistry _interestRegistry;
     private CanvasControl? _selectionOwner;
     private bool _changingSelection;
-    private long _residentVersion;
+    private readonly Dictionary<CanvasControl, PaneTileRevision> _paneTileRevisions = new();
+    private sealed class PaneTileRevision { public long Value; }
     private readonly Dictionary<CanvasControl, PaneFrameState> _publishedPanes = new();
     private readonly record struct PaneFrameState(CameraSnapshot Camera, int Width, int Height,
         CanvasFrameIdentity Content, long ResidentVersion);
@@ -146,7 +148,12 @@ public partial class MainWindow : Window, ICanvasSceneSource
         };
 
         CanvasSurface.SetPixelometerReadout("WORLD X --  Y --", "TILE --", "PIXEL --");
-        ApplySettingsToUi(CanvasUserSettingsStore.Load(_settingsPath));
+        ApplySettingsToUi(CanvasUserSettingsStore.LoadForEditing(_settingsPath, out _canSaveSettings));
+        if (!_canSaveSettings)
+        {
+            Title += " (settings recovery)";
+            Log.Warning("Opening with default settings and preserving unreadable file {Path}", _settingsPath);
+        }
 
         Loaded += OnLoaded;
         _liveTimer.Tick += (_, _) => SafeAsyncEventHandler.Handle(AppendLiveRowAsync, ex =>
@@ -517,9 +524,9 @@ public partial class MainWindow : Window, ICanvasSceneSource
     private void OnLiveSettingsInteraction(object sender, RoutedEventArgs e) =>
         CanvasSurface.NotifyFollowLiveControlInteraction();
 
-    private void OnBackgroundTileMaterialized()
+    private void OnBackgroundTileMaterialized(PaneTileRevision revision)
     {
-        Interlocked.Increment(ref _residentVersion);
+        Interlocked.Increment(ref revision.Value);
         if (_lifetime.IsCancellationRequested || Interlocked.Exchange(ref _tileRefreshQueued, 1) != 0)
         {
             return;
@@ -535,9 +542,22 @@ public partial class MainWindow : Window, ICanvasSceneSource
         }, DispatcherPriority.Background);
     }
 
-    private void OnBackgroundTileMaterializationFailed()
+    private async Task RetryBackgroundTileAsync(CanvasControl pane, BackgroundTileCacheKey key,
+        ViewportInterestRegistry.View interest, Guid cacheId, Exception error)
     {
-        OnBackgroundTileMaterialized();
+        if (error is OperationCanceledException || _backgroundTileMaterializer.GetRetryDelay(key) is not { } delay)
+            return;
+
+        await Task.Delay(delay + TimeSpan.FromMilliseconds(1), _lifetime.Token).ConfigureAwait(false);
+        await Dispatcher.InvokeAsync(() =>
+        {
+            if (_lifetime.IsCancellationRequested || !pane.IsVisible ||
+                !_paneInterest.TryGetValue(pane, out var current) || current != interest ||
+                !interest.Contains(key) ||
+                cacheId != _backgroundTileMaterializer.ActiveCacheId) return;
+            _publishedPanes.Remove(pane);
+            SafeAsyncEventHandler.Handle(RequestRenderAsync, ReportAsyncEventFailure, "background tile retry");
+        }, DispatcherPriority.Background);
     }
 
     private async Task RequestRenderAsync()
@@ -633,7 +653,9 @@ public partial class MainWindow : Window, ICanvasSceneSource
         var feed = source as GeneratedView;
         if (feed != null) await feed.EnsureRowsAsync(cancellationToken);
         if (!ReferenceEquals(source, pane.SceneSource) || !_paneInterest.ContainsKey(pane)) return;
-        var state = new PaneFrameState(camera, width, height, source.Identity, Interlocked.Read(ref _residentVersion));
+        if (!_paneTileRevisions.TryGetValue(pane, out var tileRevision))
+            _paneTileRevisions.Add(pane, tileRevision = new PaneTileRevision());
+        var state = new PaneFrameState(camera, width, height, source.Identity, Interlocked.Read(ref tileRevision.Value));
         if (_publishedPanes.TryGetValue(pane, out var previous) && state == previous) return;
         var stopwatch = Stopwatch.StartNew();
         var requestVersion = _renderRequestTracker.BeginRequest();
@@ -680,6 +702,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         // Publish the interest set to the coordinator. This cancels any
         // queued generation for tiles outside the viewport and orders the
         // remaining queue by visibility, center distance, and mip suitability.
+        var interest = _paneInterest[pane];
         _paneInterest[pane].Publish(new ViewportInterestSet(
             visibleTileKeys,
             new HashSet<BackgroundTileCacheKey>(),
@@ -690,6 +713,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
         if (_showBackgroundImages)
         {
+            var cacheId = _backgroundTileMaterializer.ActiveCacheId;
             foreach (var tile in rasterTiles)
             {
                 var request = tile.CreateBackgroundTileRequest(mipLevel);
@@ -701,10 +725,12 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
                 _backgroundTileMaterializer.Request(
                     request,
-                    _paneInterest[pane],
+                    interest,
                     _lifetime.Token,
-                    onCompleted: _ => OnBackgroundTileMaterialized(),
-                    onFailed: _ => OnBackgroundTileMaterializationFailed());
+                    onCompleted: _ => OnBackgroundTileMaterialized(tileRevision),
+                    onFailed: error => SafeAsyncEventHandler.Handle(
+                        () => RetryBackgroundTileAsync(pane, request.CacheKey, interest, cacheId, error),
+                        ReportAsyncEventFailure, "background tile retry"));
             }
         }
 
@@ -1616,6 +1642,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
     private void SaveSettings()
     {
+        if (!_canSaveSettings) return;
         var settings = new CanvasUserSettings
         {
             Simulation = LeftEdge.Value < RightEdge.Value ? ReadReportSettings() : _materialReports.Settings,

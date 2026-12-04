@@ -4,7 +4,10 @@ namespace InfiniteCanvas.Core;
 
 public sealed record CanvasUserSettings : CanvasDisplaySettings
 {
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
+    public const int MaxViewports = 16;
+    public const int MaxViewportListLength = MaxViewports * 5;
+    public const int MaxViews = 4096;
 
     /// <summary>
     /// Upper bound for objects per tile, shared with
@@ -109,6 +112,9 @@ public sealed record CanvasUserSettings : CanvasDisplaySettings
 
     public bool IsValid =>
         Version == CurrentVersion
+        && ViewCount is >= 1 and <= MaxViews
+        && IsBoundedViewportList(ViewportAssignments)
+        && IsBoundedViewportList(ViewportFollowStates)
         && Simulation.SlitCount is >= 0 and <= 128
         && Simulation.LeftEdgeFraction >= 0 && Simulation.RightEdgeFraction <= 1
         && Simulation.LeftEdgeFraction < Simulation.RightEdgeFraction
@@ -136,6 +142,10 @@ public sealed record CanvasUserSettings : CanvasDisplaySettings
         && BackgroundNoiseGain is >= 0 and <= 1
         && BackgroundNoiseAmplitude is >= 0 and <= 4
         && ValidateMinimumSparseTilePixelSize(MinimumSparseTilePixelSize);
+
+    private static bool IsBoundedViewportList(string? value) =>
+        value is { Length: <= MaxViewportListLength } &&
+        value.Count(character => character == ',') < MaxViewports;
 }
 
 public static class CanvasUserSettingsStore
@@ -145,27 +155,28 @@ public static class CanvasUserSettingsStore
         WriteIndented = true
     };
 
-    public static CanvasUserSettings Load(string path)
+    public static CanvasUserSettings Load(string path) => LoadForEditing(path, out _);
+
+    public static CanvasUserSettings LoadForEditing(string path, out bool canSave)
     {
+        canSave = false;
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
         try
         {
-            if (!File.Exists(path))
-            {
-                return new CanvasUserSettings();
-            }
-
             using var document = JsonDocument.Parse(File.ReadAllText(path));
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return new();
+            var version = 1;
+            if (root.TryGetProperty("Version", out var schema) &&
+                (schema.ValueKind != JsonValueKind.Number || !schema.TryGetInt32(out version))) return new();
+            if (version is < 1 or > CanvasUserSettings.CurrentVersion) return new();
+
             CanvasUserSettings? settings;
             if (root.TryGetProperty("DemoSimulation", out var demo))
             {
                 if (!root.TryGetProperty("Display", out var display) ||
-                    display.ValueKind != JsonValueKind.Object || demo.ValueKind != JsonValueKind.Object ||
-                    !root.TryGetProperty("Version", out var version) || version.ValueKind != JsonValueKind.Number ||
-                    !version.TryGetInt32(out var value) || value != CanvasUserSettings.CurrentVersion) return new();
+                    display.ValueKind != JsonValueKind.Object || demo.ValueKind != JsonValueKind.Object) return new();
                 var simulation = demo.Deserialize<DemoSimulationSettings>()!;
                 if (demo.TryGetProperty(nameof(simulation.MaterialWidth), out var width))
                 {
@@ -175,18 +186,26 @@ public static class CanvasUserSettingsStore
                 }
                 settings = display.Deserialize<CanvasUserSettings>()! with { Simulation = simulation };
             }
-            else settings = root.Deserialize<CanvasUserSettings>();
+            else
+            {
+                if (version != 1) return new();
+                settings = root.Deserialize<CanvasUserSettings>();
+                if (settings?.MinimumSparseTilePixelSize == CanvasUserSettings.LegacyDefaultMinimumSparseTilePixelSize)
+                    settings = settings with { MinimumSparseTilePixelSize = CanvasUserSettings.DefaultMinimumSparseTilePixelSize };
+            }
+            settings = settings is null ? null : settings with { Version = CanvasUserSettings.CurrentVersion };
             if (settings is not { IsValid: true })
             {
                 return new CanvasUserSettings();
             }
 
-            // Migrate the previous demo default. A valid settings file can
-            // outlive a code default, so changing the property initializer
-            // alone does not remove the old 96-pixel background gate.
-            return settings.MinimumSparseTilePixelSize == CanvasUserSettings.LegacyDefaultMinimumSparseTilePixelSize
-                ? settings with { MinimumSparseTilePixelSize = CanvasUserSettings.DefaultMinimumSparseTilePixelSize }
-                : settings;
+            canSave = true;
+            return settings;
+        }
+        catch (IOException exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            canSave = true;
+            return new();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {

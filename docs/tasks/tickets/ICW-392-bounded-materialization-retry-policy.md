@@ -2,7 +2,7 @@
 id: ICW-392-bounded-materialization-retry-policy
 key: ICW-392
 title: Bound materialization retries and separate failure from resident-content invalidation
-status: Proposed
+status: In Progress
 type: Bug
 priority: P1
 tags:
@@ -66,3 +66,9 @@ See N-05 and N-09 in the linked audit.
 ## Next Step
 
 Add a deterministic failing source and render-request barrier, then select a per-key failure-state and retry policy before changing scheduling.
+
+## Implementation evidence
+
+Per-key backoff limits materialization to three attempts per scene and content revision. A successful request refreshes only its claimant pane. Persistent and transient source tests verify admission, recovery, and released bytes.
+
+Verify timed recovery and isolation in the full host.

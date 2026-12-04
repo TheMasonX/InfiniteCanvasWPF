@@ -100,3 +100,9 @@ When a selected region already exists, Ctrl+Shift+left-click should choose which
 - Commit once on mouse-up even when there was no pointer movement, and raise one RegionChanged notification only when the bounds actually changed.
 - Preserve the existing Ctrl+Shift drag behavior if it remains useful; the click behavior must be a valid zero-distance gesture.
 - Define deterministic tie-breaking for equidistant corners and cover all four corner directions, crossing the fixed corner, no-op clicks, and invalid/zero-size projection.
+
+## Implementation evidence
+
+Ctrl+Shift-click moves the nearest region corner and fixes the opposite corner. Region edits cancel if projection becomes unavailable. A Windows test verifies a distant click and one notification.
+
+Continue host toolbar target policy and remaining region API checks.

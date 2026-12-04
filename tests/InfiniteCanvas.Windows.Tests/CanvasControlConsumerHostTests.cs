@@ -21,6 +21,35 @@ namespace InfiniteCanvas.Windows.Tests;
 public sealed class CanvasControlConsumerHostTests
 {
     [Test]
+    public void RegionEditClickMovesNearestCornerWithoutADrag()
+    {
+        var control = new CanvasControl();
+        var window = new Window { Content = control, Width = 310, Height = 310, ShowInTaskbar = false };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            control.PublishFrame(CreateFrame([new HostItem("mark", new SpatialBounds(10, 10, 1, 1))], 1));
+            var layer = (Canvas)control.FindName("RegionLayer");
+            Point At(double x, double y) => new(x * layer.ActualWidth / 100, y * layer.ActualHeight / 100);
+            Assert.That(control.BeginRegionDrag(At(20, 20), false), Is.True);
+            control.EndRegionDrag(At(60, 60));
+            var changes = 0;
+            control.RegionChanged += (_, _) => changes++;
+            var click = At(75, 70);
+            Assert.That(control.BeginRegionDrag(click, true), Is.True);
+            control.EndRegionDrag(click);
+            var region = control.SelectedRegion!.Value;
+            Assert.That(region.X, Is.EqualTo(20).Within(1e-8));
+            Assert.That(region.Y, Is.EqualTo(20).Within(1e-8));
+            Assert.That(region.Right, Is.EqualTo(75).Within(1e-8));
+            Assert.That(region.Bottom, Is.EqualTo(70).Within(1e-8));
+            Assert.That(changes, Is.EqualTo(1));
+        }
+        finally { window.Close(); }
+    }
+
+    [Test]
     public void ConsumerHost_ConstructsControlAndPublishesFrame()
     {
         var control = new CanvasControl();
