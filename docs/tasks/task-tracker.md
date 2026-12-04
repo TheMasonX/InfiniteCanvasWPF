@@ -2,6 +2,8 @@
 
 | Key | Status | Type | Summary | Acceptance / Notes |
 | --- | --- | --- | --- | --- |
+| ICW-389 | Proposed | Bug | Preserve finite camera state when transform arithmetic overflows | Reject non-finite candidate transform state atomically; test pan/zoom overflow and unchanged prior state. |
+| ICW-388 | Proposed | Bug | Keep render sequence monotonic across long-running sessions | Use 64-bit sequence end-to-end; test boundary crossing and preserve stale-frame ordering. Revisit ICW-078 acceptance. |
 | ICW-387 | Proposed | Bug | Give each viewport an independent Follow Live latch and pane-local control | Keep acquisition state shared but follow-end camera state local; add adjacent play/pause, View N labels, explicit-pause versus idle-pause semantics, persistence, and two-pane live regression tests. |
 | ICW-386 | Proposed | Improvement | Add deterministic viewport test seams and agentic engineering gates | Force race boundaries deterministically, prefer behavior/compiled-boundary tests, add opt-in semantic task validation, and keep controlled performance work separate from ordinary CI. |
 | ICW-385 | Proposed | Epic | Prove shared-session operation with a three-pane viewport harness | Two overview panes and one detail pane share one coordinator/cache/budget; prove independent cameras, source/mip demand, region focus, lifecycle, per-view follow-live latch, camera-relative layers, and per-view/session performance. |
