@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
@@ -638,6 +639,41 @@ public sealed class CanvasControlConsumerHostTests
     }
 
     [Test]
+    public void TwoPanesFollowIndependentlyAndExplicitPauseDisarmsIdleResume()
+    {
+        var source = new HostSceneSource();
+        var first = new CanvasControl { SceneSource = source, FollowLiveEnd = true };
+        var second = new CanvasControl { SceneSource = source, FollowLiveEnd = true };
+        var grid = new StackPanel { Orientation = Orientation.Horizontal };
+        first.Width = second.Width = 200;
+        grid.Children.Add(first);
+        grid.Children.Add(second);
+        var window = new Window { Content = grid, Width = 450, Height = 200, ShowInTaskbar = false };
+        void Drain() => first.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        void Idle(CanvasControl pane) => typeof(CanvasControl).GetMethod("OnFollowLiveIdleTimerTick",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(pane, [null, EventArgs.Empty]);
+        try
+        {
+            window.Show();
+            source.GrowTo(2000);
+            Drain();
+            Assert.That(first.ViewModel.Viewport.Bottom, Is.EqualTo(2000).Within(0.01));
+            Assert.That(second.ViewModel.Viewport.Bottom, Is.EqualTo(2000).Within(0.01));
+            second.PauseFollowLiveEndForManualNavigation();
+            second.SetFollowLiveEnd(false);
+            Idle(second);
+            source.GrowTo(3000);
+            Drain();
+            Assert.That(first.ViewModel.Viewport.Bottom, Is.EqualTo(3000).Within(0.01));
+            Assert.That(second.ViewModel.Viewport.Bottom, Is.EqualTo(2000).Within(0.01));
+            Assert.That(second.FollowLiveEnd, Is.False);
+            first.PauseFollowLiveEndForManualNavigation();
+            Idle(first);
+            Assert.That(first.FollowLiveEnd, Is.True);
+        }
+        finally { window.Close(); }
+    }
+    [Test]
     public void LiveFollowTracksWorkerUpdatesAndCanPause()
     {
         var source = new HostSceneSource();
@@ -765,6 +801,76 @@ public sealed class CanvasControlConsumerHostTests
         control.ForegroundOverlay = new Canvas();
         Assert.That(tools.Parent, Is.Null);
         Assert.That(upper.Child, Is.SameAs(control.ForegroundOverlay));
+    }
+
+    [Test]
+    public void LosingAnchorPanCaptureHidesAnchorAndRestoresHostCursor()
+    {
+        var control = new CanvasControl();
+        var other = new Button { Content = "Other control" };
+        var layout = new DockPanel();
+        DockPanel.SetDock(other, Dock.Top);
+        layout.Children.Add(other);
+        layout.Children.Add(control);
+        var window = new Window { Content = layout, Width = 300, Height = 250, ShowInTaskbar = false };
+        var previousCursor = Mouse.OverrideCursor;
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            var viewport = (FrameworkElement)control.FindName("ViewportHost");
+            var anchor = (FrameworkElement)control.FindName("PanAnchorVisual");
+            Mouse.OverrideCursor = Cursors.Hand;
+            viewport.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Right)
+            {
+                RoutedEvent = UIElement.MouseRightButtonDownEvent
+            });
+            Assert.That(Mouse.Captured, Is.SameAs(viewport));
+            Assert.That(anchor.Visibility, Is.EqualTo(Visibility.Visible));
+
+            Assert.That(other.CaptureMouse(), Is.True);
+            Assert.That(Mouse.Captured, Is.SameAs(other));
+            Assert.That(anchor.Visibility, Is.EqualTo(Visibility.Collapsed));
+            Assert.That(Mouse.OverrideCursor, Is.SameAs(Cursors.Hand));
+        }
+        finally
+        {
+            other.ReleaseMouseCapture();
+            window.Close();
+            Mouse.OverrideCursor = previousCursor;
+        }
+    }
+
+    [Test]
+    public void SlowPointerPanDoesNotSelectOnRelease()
+    {
+        var selected = new HostItem("original", new SpatialBounds(10, 10, 10, 10));
+        var control = new CanvasControl { SceneSource = new HostSceneSource { Items = [selected] } };
+        var window = new Window { Content = control, Width = 250, Height = 250, ShowInTaskbar = false };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            control.SetSceneBounds(new SpatialBounds(0, 0, 1000, 1000));
+            control.SetSelection(selected);
+            var viewport = (FrameworkElement)control.FindName("ViewportHost");
+            var start = Mouse.GetPosition(viewport);
+            void Raise(RoutedEvent routedEvent) =>
+                viewport.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+                {
+                    RoutedEvent = routedEvent
+                });
+
+            Raise(UIElement.MouseLeftButtonDownEvent);
+            Assert.That(Mouse.Captured, Is.SameAs(viewport));
+            var before = control.ViewModel.Camera.Capture();
+            for (var step = 1; step <= 50; step++)
+                control.UpdatePointerPan(new Point(start.X - step, start.Y));
+            Assert.That(control.ViewModel.Camera.Capture(), Is.Not.EqualTo(before));
+            Raise(UIElement.MouseLeftButtonUpEvent);
+            Assert.That(control.SelectedItem, Is.SameAs(selected));
+        }
+        finally { window.Close(); }
     }
 
     [Test]

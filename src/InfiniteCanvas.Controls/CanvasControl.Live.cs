@@ -41,8 +41,16 @@ public partial class CanvasControl
 
     private ICanvasSceneSource? _liveSource;
     private int _liveUpdateQueued;
+    private bool _navigationPaused;
 
-    public void NotifyFollowLiveControlInteraction() => RestartFollowLiveIdleTimer();
+    public void NotifyFollowLiveControlInteraction() { if (_navigationPaused) RestartFollowLiveIdleTimer(); }
+
+    public void SetFollowLiveEnd(bool follow)
+    {
+        _navigationPaused = false;
+        _followLiveIdleTimer.Stop();
+        SetCurrentValue(FollowLiveEndProperty, follow);
+    }
 
     public void PauseFollowLiveEndForManualNavigation() => NotifyManualNavigation();
 
@@ -50,10 +58,8 @@ public partial class CanvasControl
     {
         var control = (CanvasControl)owner;
         control.ConnectLiveSource();
-        if ((bool)args.NewValue)
-        {
-            control._followLiveIdleTimer.Stop();
-        }
+        control._navigationPaused = false;
+        control._followLiveIdleTimer.Stop();
     }
 
     private static void OnFollowLiveIdleResumeSettingsChanged(DependencyObject owner, DependencyPropertyChangedEventArgs args)
@@ -65,7 +71,7 @@ public partial class CanvasControl
             return;
         }
 
-        if (control.IsLoaded && !control.FollowLiveEnd)
+        if (control.IsLoaded && control._navigationPaused)
         {
             control.RestartFollowLiveIdleTimer();
         }
@@ -73,14 +79,16 @@ public partial class CanvasControl
 
     private void NotifyManualNavigation()
     {
+        var resume = FollowLiveEnd || _navigationPaused;
         SetCurrentValue(FollowLiveEndProperty, false);
+        _navigationPaused = resume;
         RestartFollowLiveIdleTimer();
     }
 
     private void RestartFollowLiveIdleTimer()
     {
         _followLiveIdleTimer.Stop();
-        if (!FollowLiveIdleResumeEnabled)
+        if (!FollowLiveIdleResumeEnabled || !_navigationPaused)
         {
             return;
         }
@@ -96,7 +104,7 @@ public partial class CanvasControl
     private void OnFollowLiveIdleTimerTick(object? sender, EventArgs args)
     {
         _followLiveIdleTimer.Stop();
-        if (FollowLiveIdleResumeEnabled && !FollowLiveEnd)
+        if (_navigationPaused && FollowLiveIdleResumeEnabled && !FollowLiveEnd)
         {
             SetCurrentValue(FollowLiveEndProperty, true);
         }

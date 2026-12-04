@@ -110,6 +110,7 @@ public partial class CanvasControl
         base.OnKeyDown(e);
         if (!e.Handled && IsKeyboardFocused && Keyboard.Modifiers == ModifierKeys.None && e.Key is Key.Up or Key.Down)
         {
+            NotifyManualNavigation();
             CycleSelection(e.Key == Key.Down);
             e.Handled = true;
         }

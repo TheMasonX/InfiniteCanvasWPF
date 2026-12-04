@@ -20,7 +20,10 @@ public partial class CanvasControl : UserControl
     private double _pendingWheelPan;
     private long _lastWheelFrame;
     private Point? _lastPointerPosition;
+    private Point _pointerDownPosition;
     private bool _pointerMovedDuringDrag;
+    private Cursor? _gestureCursor;
+    private Cursor? _previousCursor;
     private Point? _anchorPanOrigin;
     private Point _anchorPanPointer;
     private ViewportScrollbarAxis? _scrollbarDragAxis;
@@ -38,7 +41,9 @@ public partial class CanvasControl : UserControl
         _followLiveIdleTimer.Tick += OnFollowLiveIdleTimerTick;
         Loaded += (_, _) => ConnectLiveSource();
         Unloaded += (_, _) => DisconnectLiveSource();
-        ViewportHost.LostMouseCapture += (_, _) => CancelRegionDrag();
+        ViewportHost.LostMouseCapture += OnGestureCaptureLost;
+        HorizontalScrollbarThumb.LostMouseCapture += OnGestureCaptureLost;
+        VerticalScrollbarThumb.LostMouseCapture += OnGestureCaptureLost;
         Unloaded += OnControlUnloaded;
     }
 
@@ -410,10 +415,14 @@ public partial class CanvasControl : UserControl
     private void OnControlUnloaded(object? sender, RoutedEventArgs e)
     {
         StopWheelPan();
-        StopAnchorPan();
+        CancelPointerGesture();
         _followLiveIdleTimer.Stop();
-        _lastPointerPosition = null;
-        _scrollbarDragAxis = null;
+    }
+
+    private void OnGestureCaptureLost(object sender, MouseEventArgs e)
+    {
+        if (ReferenceEquals(sender, e.OriginalSource) && !ReferenceEquals(sender, Mouse.Captured))
+            CancelPointerGesture();
     }
 
     private void OnViewportMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -430,16 +439,17 @@ public partial class CanvasControl : UserControl
             if (BeginRegionDrag(e.GetPosition(RegionLayer), Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)))
             {
                 NotifyManualNavigation();
-                ViewportHost.CaptureMouse();
+                if (!ViewportHost.CaptureMouse()) CancelPointerGesture();
             }
             e.Handled = true;
             return;
         }
 
-        _lastPointerPosition = e.GetPosition(ViewportHost);
+        if (!ViewportHost.CaptureMouse()) return;
+        _pointerDownPosition = e.GetPosition(ViewportHost);
+        _lastPointerPosition = _pointerDownPosition;
         _pointerMovedDuringDrag = false;
-        ViewportHost.CaptureMouse();
-        Mouse.OverrideCursor = Cursors.SizeAll;
+        SetGestureCursor(Cursors.SizeAll);
     }
 
     private void OnViewportMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -452,21 +462,16 @@ public partial class CanvasControl : UserControl
         if (_regionStart is not null)
         {
             EndRegionDrag(e.GetPosition(RegionLayer));
-            ViewportHost.ReleaseMouseCapture();
+            CancelPointerGesture();
             e.Handled = true;
             return;
         }
 
+        if (_lastPointerPosition is null) return;
         var pointerPosition = e.GetPosition(ViewportHost);
-        if (!_pointerMovedDuringDrag && _lastPointerPosition is not null)
-        {
-            SelectAtViewportPoint(pointerPosition);
-        }
-
-        _lastPointerPosition = null;
-        _pointerMovedDuringDrag = false;
-        ViewportHost.ReleaseMouseCapture();
-        Mouse.OverrideCursor = null;
+        var select = !_pointerMovedDuringDrag && !PointerExceededDragThreshold(pointerPosition);
+        CancelPointerGesture();
+        if (select) SelectAtViewportPoint(pointerPosition);
     }
 
     private void OnViewportMouseMove(object sender, MouseEventArgs e)
@@ -485,16 +490,15 @@ public partial class CanvasControl : UserControl
             _anchorPanPointer = current;
         }
 
-        if (_lastPointerPosition is not Point previous || e.LeftButton != MouseButtonState.Pressed)
-        {
-            return;
-        }
+        if (e.LeftButton == MouseButtonState.Pressed) UpdatePointerPan(current);
+    }
+
+    internal void UpdatePointerPan(Point current)
+    {
+        if (_lastPointerPosition is not Point previous) return;
 
         _lastPointerPosition = current;
-        if (Math.Abs(current.X - previous.X) > 2 || Math.Abs(current.Y - previous.Y) > 2)
-        {
-            _pointerMovedDuringDrag = true;
-        }
+        _pointerMovedDuringDrag |= PointerExceededDragThreshold(current);
         var deltaX = current.X - previous.X;
         var deltaY = current.Y - previous.Y;
         if (deltaX != 0 || deltaY != 0)
@@ -544,11 +548,11 @@ public partial class CanvasControl : UserControl
     private void OnViewportMouseRightButtonDown(object sender, MouseButtonEventArgs e)
     {
         StopWheelPan();
+        CancelPointerGesture();
+        if (!ViewportHost.CaptureMouse()) return;
         _anchorPanOrigin = e.GetPosition(ViewportHost);
         _anchorPanPointer = _anchorPanOrigin.Value;
-        _lastPointerPosition = null;
-        ViewportHost.CaptureMouse();
-        Mouse.OverrideCursor = Cursors.ScrollAll;
+        SetGestureCursor(Cursors.ScrollAll);
         ShowPanAnchor(_anchorPanOrigin.Value);
         _anchorPanTimer.Start();
         e.Handled = true;
@@ -561,7 +565,7 @@ public partial class CanvasControl : UserControl
             return;
         }
 
-        StopAnchorPan();
+        CancelPointerGesture();
         e.Handled = true;
     }
 
@@ -606,13 +610,34 @@ public partial class CanvasControl : UserControl
         PanAnchorVisual.Visibility = Visibility.Visible;
     }
 
-    private void StopAnchorPan()
+    private bool PointerExceededDragThreshold(Point current) =>
+        Math.Abs(current.X - _pointerDownPosition.X) > 2 || Math.Abs(current.Y - _pointerDownPosition.Y) > 2;
+
+    private void SetGestureCursor(Cursor cursor)
+    {
+        _previousCursor = Mouse.OverrideCursor;
+        _gestureCursor = cursor;
+        Mouse.OverrideCursor = cursor;
+    }
+
+    private void CancelPointerGesture()
     {
         _anchorPanTimer.Stop();
         _anchorPanOrigin = null;
+        _lastPointerPosition = null;
+        _pointerMovedDuringDrag = false;
+        _scrollbarDragAxis = null;
+        _scrollbarDragPointerOffset = 0;
         PanAnchorVisual.Visibility = Visibility.Collapsed;
-        ViewportHost.ReleaseMouseCapture();
-        Mouse.OverrideCursor = null;
+        CancelRegionDrag();
+        if (_gestureCursor is not null && ReferenceEquals(Mouse.OverrideCursor, _gestureCursor))
+            Mouse.OverrideCursor = _previousCursor;
+        _gestureCursor = null;
+        _previousCursor = null;
+
+        if (Mouse.Captured is UIElement captured &&
+            (captured == ViewportHost || captured == HorizontalScrollbarThumb || captured == VerticalScrollbarThumb))
+            captured.ReleaseMouseCapture();
     }
 
     private void OnScrollbarTrackMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -642,10 +667,10 @@ public partial class CanvasControl : UserControl
             return;
         }
 
+        if (!thumb.CaptureMouse()) return;
         _scrollbarDragAxis = thumb == HorizontalScrollbarThumb ? ViewportScrollbarAxis.Horizontal : ViewportScrollbarAxis.Vertical;
         var pointer = e.GetPosition(thumb);
         _scrollbarDragPointerOffset = _scrollbarDragAxis == ViewportScrollbarAxis.Horizontal ? pointer.X : pointer.Y;
-        thumb.CaptureMouse();
         e.Handled = true;
     }
 
@@ -668,12 +693,7 @@ public partial class CanvasControl : UserControl
 
     private void OnScrollbarThumbMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (sender is Border thumb)
-        {
-            thumb.ReleaseMouseCapture();
-        }
-
-        _scrollbarDragAxis = null;
+        if (_scrollbarDragAxis is not null) CancelPointerGesture();
         e.Handled = true;
     }
 

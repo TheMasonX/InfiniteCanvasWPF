@@ -71,3 +71,7 @@ updated: 2026-12-03
 ## Related Tasks
 
 - ICW-338, ICW-339, ICW-340, ICW-383, ICW-384.
+
+## Implementation update 2026-12-04
+
+See docs/handoffs/2026-12-04-per-viewport-follow-controls.md for initial publication guards and pane failure isolation. Deterministic host acceptance remains open.

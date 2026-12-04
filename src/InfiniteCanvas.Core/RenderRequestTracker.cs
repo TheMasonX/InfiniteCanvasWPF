@@ -2,11 +2,11 @@ namespace InfiniteCanvas.Core;
 
 public sealed class RenderRequestTracker
 {
-    private int _currentVersion;
+    private long _currentVersion;
 
-    public int CurrentVersion => Volatile.Read(ref _currentVersion);
+    public long CurrentVersion => Volatile.Read(ref _currentVersion);
 
-    public int BeginRequest()
+    public long BeginRequest()
     {
         return Interlocked.Increment(ref _currentVersion);
     }
@@ -16,7 +16,7 @@ public sealed class RenderRequestTracker
         Interlocked.Increment(ref _currentVersion);
     }
 
-    public bool IsCurrent(int version)
+    public bool IsCurrent(long version)
     {
         return Volatile.Read(ref _currentVersion) == version;
     }

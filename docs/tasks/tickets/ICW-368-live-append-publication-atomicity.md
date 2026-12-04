@@ -52,3 +52,11 @@ A catch-up append can add rows to scene collections, then stop before bounds, th
 ## Related Tasks
 
 - None.
+
+## Implementation evidence
+
+The demo stages generated rows before publishing the catch-up on the dispatcher.
+A stop or restart invalidates the batch during generation. A later tick can retry the pending travel.
+A running WPF probe stops the batch on its second row and checks the tile count, bounds, revision, and event count.
+The retry publishes one scene change and retains unique tile IDs.
+Retain the task for a repeatable host test that also asserts report and index contents.

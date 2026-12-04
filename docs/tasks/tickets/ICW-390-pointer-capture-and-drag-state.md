@@ -63,3 +63,10 @@ See T-01 and T-02 in the linked audit for the exact code references and test pro
 ## Next Step
 
 Add behavior tests for capture loss and cumulative drag before changing the gesture implementation.
+
+## Implementation evidence
+
+The control cancels pointer gestures on capture loss and unload.
+The pan classifier uses displacement from pointer down and keeps its drag state until release.
+Windows tests verify capture transfer during anchor pan and selection preservation after fifty one-pixel moves.
+Extend direct capture-loss tests to the remaining gesture types.

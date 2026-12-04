@@ -137,3 +137,11 @@ This ticket is causally linked to ICW-102: defect bitmap pool disposal must be f
 - ICW-102: defect bitmap pool disposal fencing (prerequisite)
 - ICW-029: shutdown lifecycle race (related but separate — this covers mid-flight regen failure, not shutdown)
 - ICW-P1-SETTINGS-VALIDATION: one concrete trigger for this bug (ObjectsPerTile = 500 crashes GenerateSet)
+
+## Implementation update 2026-12-04
+
+Replacement generation and index publication now precede active scene mutation and old pool disposal.
+Preparation failure preserves the old tile and index references, bounds, and visible items.
+The failure path restores active generation geometry controls and reports an error.
+A running application probe injects an invalid second generation and verifies preservation and subsequent recovery.
+Full transactional acceptance remains open for source installation, first frame publication, and shutdown cancellation failures.

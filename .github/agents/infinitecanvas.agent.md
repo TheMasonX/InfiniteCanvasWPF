@@ -12,6 +12,8 @@ Use this agent to make small, evidence-backed changes that advance the current a
 
 ## Project grounding
 
+Start with the [InfiniteCanvasWPF skill](../skills/infinitecanvaswpf/SKILL.md) for a codebase primer, consumer contracts, and checks specific to inspection viewports.
+
 Before implementing anything non-trivial, read the relevant design and planning docs to build project context:
 
 - DesignDoc.md for the architecture baseline, especially the sections on immutable spatial indexing, camera transforms, zero-copy rendering, and async MVVM.

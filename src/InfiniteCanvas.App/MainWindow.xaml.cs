@@ -335,7 +335,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         LiveModeCheckBox.IsChecked = settings.LiveMode;
         LiveInterval.Value = settings.LiveIntervalMilliseconds;
         MaterialSpeed.Value = settings.MaterialSpeedRowsPerSecond;
-        FollowLiveCheckBox.IsChecked = settings.FollowLiveEnd;
+        CanvasSurface.SetFollowLiveEnd(settings.FollowLiveEnd);
         FollowLiveIdleResumeCheckBox.IsChecked = settings.FollowLiveIdleResumeEnabled;
         FollowLiveIdleDelaySeconds.Value = settings.FollowLiveIdleResumeDelaySeconds;
         _tileColumns = settings.TileColumns;
@@ -371,31 +371,12 @@ public partial class MainWindow : Window, ICanvasSceneSource
     {
         await _generationGate.WaitAsync(_lifetime.Token);
         BeginBusyOperation();
+        RegenerateButton.IsEnabled = false;
+        var previousSummary = SceneSummaryText.Text;
+        var committed = false;
         try
         {
             CanvasSurface.SetLoadingState("GENERATING TILE MATERIAL", visible: true);
-            foreach (var pane in _paneInterest.Keys.ToArray()) pane.ClearFrame();
-            ClearDetail();
-            RegenerateButton.IsEnabled = false;
-
-            InitializeSpatialState();
-            CanvasSurface.ResetCamera();
-            _sceneRevision++;
-            _backgroundLayerRevision++;
-            _defectLayerRevision++;
-            _tileGridLayerRevision++;
-            _annotationLayerRevision++;
-            _pixelometerRevision++;
-            _backgroundTileMaterializer.AdvanceScene();
-
-            // Dispose defect template pools from the previous scene. The pool is
-            // shared across all tiles in a generation set, so we collect unique
-            // references and dispose them once at the scene boundary.
-            // Cancel any in-flight tile generation from the previous scene.
-            _tileCoordinator.CancelAll();
-
-            SampleImageTile.DisposeDefectTemplatePools(_tiles);
-
             var tileCount = checked(_tileColumns * _tileRows);
             StatusText.Text = $"Generating metadata for {tileCount:N0} inspection tiles";
             SceneSummaryText.Text = $"{tileCount:N0} TILE INSPECTION SCENE ({_tileColumns} x {_tileRows})";
@@ -421,7 +402,44 @@ public partial class MainWindow : Window, ICanvasSceneSource
                     NoiseGain: backgroundSettings.NoiseGain,
                     NoiseAmplitude: backgroundSettings.NoiseAmplitude,
                     ShowTileLabels: backgroundSettings.ShowTileLabels);
-            _tiles = (await Task.Run(() => SampleImageGenerator.GenerateSet(options), _lifetime.Token)).ToList();
+            var replacement = (await Task.Run(() => SampleImageGenerator.GenerateSet(options), _lifetime.Token)).ToList();
+            LiveSpatialIndexService<SampleAnnotation> replacementIndex;
+            SpatialBounds replacementBounds;
+            try
+            {
+                replacementBounds = GetSceneBounds(replacement);
+                replacementIndex = new(new StrTreeSpatialIndexBuilder<SampleAnnotation>());
+                replacementIndex.AddRange(replacement.SelectMany(tile => tile.Annotations));
+                await replacementIndex.PublishSnapshotAsync(_lifetime.Token);
+                _lifetime.Token.ThrowIfCancellationRequested();
+            }
+            catch
+            {
+                SampleImageTile.DisposeDefectTemplatePools(replacement);
+                throw;
+            }
+            var retiredTiles = _tiles;
+            foreach (var pane in _paneInterest.Keys.ToArray()) pane.ClearFrame();
+            ClearDetail();
+
+            CanvasSurface.ResetCamera();
+            _sceneRevision++;
+            _backgroundLayerRevision++;
+            _defectLayerRevision++;
+            _tileGridLayerRevision++;
+            _annotationLayerRevision++;
+            _pixelometerRevision++;
+            _backgroundTileMaterializer.AdvanceScene();
+
+            // Dispose defect template pools from the previous scene. The pool is
+            // shared across all tiles in a generation set, so we collect unique
+            // references and dispose them once at the scene boundary.
+            // Cancel any in-flight tile generation from the previous scene.
+            _tileCoordinator.CancelAll();
+
+            committed = true;
+            _tiles = replacement;
+            _spatialIndex = replacementIndex;
             foreach (var feed in _otherViews.Values) feed.Reset();
             _liveOptions = options;
             _arrivingDefects.Clear();
@@ -441,13 +459,12 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
             _tileBoundsById = tileBoundsById;
 
-            _sceneBounds = GetSceneBounds(_tiles);
+            _sceneBounds = replacementBounds;
             _materialReports.Reset(_sceneBounds, options, ReadReportSettings());
             CanvasSurface.SetSceneBounds(_sceneBounds);
 
-            _spatialIndex.AddRange(_tiles.SelectMany(tile => tile.Annotations));
             StatusText.Text = $"Publishing {_spatialIndex.Count:N0} classified annotations";
-            await _spatialIndex.PublishSnapshotAsync(_lifetime.Token);
+            SampleImageTile.DisposeDefectTemplatePools(retiredTiles);
 
             if (fitToWidth)
             {
@@ -466,8 +483,28 @@ public partial class MainWindow : Window, ICanvasSceneSource
             SceneChanged?.Invoke(this, new CanvasSceneChangedEventArgs(Identity));
             foreach (var feed in _otherViews.Values) feed.NotifyChanged();
         }
+        catch
+        {
+            if (!committed)
+            {
+                SceneSummaryText.Text = previousSummary;
+                if (_liveOptions is { } previous)
+                {
+                    _tileColumns = previous.Columns;
+                    _tileRows = previous.Rows ?? previous.ImageCount / previous.Columns;
+                    _tilePixelWidth = previous.PixelWidth;
+                    _tilePixelHeight = previous.PixelHeight;
+                    _objectsPerTile = previous.ObjectsPerTile;
+                    _generationSeed = previous.Seed;
+                    ApplyGenerationControlsToUi();
+                }
+            }
+            StatusText.Text = "Scene regeneration failed";
+            throw;
+        }
         finally
         {
+            CanvasSurface.SetLoadingState(null, visible: false);
             RegenerateButton.IsEnabled = true;
             EndBusyOperation();
             _generationGate.Release();
@@ -565,7 +602,15 @@ public partial class MainWindow : Window, ICanvasSceneSource
         {
             token.ThrowIfCancellationRequested();
             if (_paneInterest.ContainsKey(pane) && pane.IsVisible)
-                await RenderFrameAsync(pane, token);
+            {
+                try { await RenderFrameAsync(pane, token); }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                catch (Exception exception)
+                {
+                    Log.Error(exception, "Viewport render failed for source {Source}", pane.SceneSource?.Identity.SourceSessionId);
+                    pane.SetLoadingState("VIEWPORT RENDER FAILED", true);
+                }
+            }
         }
     }
 
@@ -598,7 +643,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
         // Compute the viewport interest set for tile work culling (ICW-143)
         // and center-distance scheduling (ICW-205). Visible tiles are those
-        // intersecting the current viewport. Prefetch is empty for now — a
+        // intersecting the current viewport. Prefetch is empty for now â€” a
         // configurable margin can be added later.
         var mipLevel = BackgroundTileMipPolicy.SelectMipLevel(camera);
         var centerX = viewport.X + (viewport.Width / 2.0);
@@ -711,6 +756,10 @@ public partial class MainWindow : Window, ICanvasSceneSource
             return;
 
         if (!ReferenceEquals(source, pane.SceneSource) || !_paneInterest.ContainsKey(pane) || !pane.IsVisible) return;
+        // Input can change while the serialized worker is running.
+        var currentSize = pane.GetViewportSize();
+        if (pane.ViewModel.Camera.Capture() != camera || currentSize != viewportSize || source.Identity != state.Content)
+            return;
         if (pane != CanvasSurface)
         {
             if (pane == DefectViewport && !ReferenceEquals(pane.SelectedItem, selectedAtRequest)) return;
@@ -781,7 +830,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
                 cacheDiagnostics.ResidentVariants.Count, cacheDiagnostics.InFlightCount,
                 cacheDiagnostics.AdmissionRejectionCount, cacheDiagnostics.EvictionCount,
                 cacheDiagnostics.StaleCompletionCount, cacheDiagnostics.CancellationCount);
-
 
             _diagnosticsFrameCount = 0;
             _diagnosticsStopwatch.Restart();
@@ -961,7 +1009,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
                 DefectViewport.SetSceneBounds(_sceneBounds);
                 DefectViewport.SetSelection(item);
                 FocusDetail(item);
-                DefectCaption.Text = item is SampleAnnotation mark ? $"{mark.Classification}  �  {mark.Id}" : item.Id;
+                DefectCaption.Text = item is SampleAnnotation mark ? $"{mark.Classification}  ·  {mark.Id}" : item.Id;
             }
             finally { _changingSelection = false; }
         }
@@ -1544,7 +1592,11 @@ public partial class MainWindow : Window, ICanvasSceneSource
             return;
         }
 
-        SaveSettings();
+        try { SaveSettings(); }
+        catch (Exception exception)
+        {
+            Log.Error(exception, "Unable to save settings during shutdown");
+        }
         _liveTimer.Stop();
         _resizeTimer.Stop();
         _lifetime.Cancel();
@@ -1572,12 +1624,14 @@ public partial class MainWindow : Window, ICanvasSceneSource
             MarkMissingEdges = ShowMissingCheckBox.IsChecked == true,
             FillOffweb = FillOffwebCheckBox.IsChecked == true,
             ViewCount = _viewNumbers.Count,
+            ViewportFollowStates = string.Join(",", MapGrid.Children.Cast<DockPanel>()
+                .Select(host => host.Children.OfType<CanvasControl>().Single().FollowLiveEnd ? "1" : "0")),
             ViewportAssignments = string.Join(",", _startupMaps ?? MapGrid.Children.Cast<DockPanel>()
                 .Select(host => (int)_selectors[host.Children.OfType<CanvasControl>().Single()].SelectedItem).ToArray()),
             LiveMode = LiveModeCheckBox.IsChecked == true,
             LiveIntervalMilliseconds = (int)Math.Round(LiveInterval.Value),
             MaterialSpeedRowsPerSecond = MaterialSpeed.Value,
-            FollowLiveEnd = FollowLiveCheckBox.IsChecked == true,
+            FollowLiveEnd = CanvasSurface.FollowLiveEnd,
             FollowLiveIdleResumeEnabled = FollowLiveIdleResumeCheckBox.IsChecked == true,
             FollowLiveIdleResumeDelaySeconds = (int)Math.Round(FollowLiveIdleDelaySeconds.Value),
             TileColumns = (int)Math.Round(TilesXSliderTextBox.Value),

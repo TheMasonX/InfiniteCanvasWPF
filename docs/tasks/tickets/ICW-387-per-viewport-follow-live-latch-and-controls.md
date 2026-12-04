@@ -72,3 +72,13 @@ The view-source selector also renders integer values (`1`, `2`) rather than the 
 - `CanvasControl.FollowLiveEnd` already is a dependency property per control. The first fix is host/UI/settings wiring and the intent model, not duplicating the property in a shared source.
 - ICW-379 owns the existing global Live Settings group and idle-resume behavior. Reconcile it with this ticket so global acquisition settings do not accidentally become global camera-follow state.
 - ICW-385 owns the shared-session multi-pane integration proof.
+
+## Implementation update 2026-12-04
+
+Each map has an independent Play or Pause button beside its View N selector.
+Explicit pause disarms idle resume. Manual navigation retains eligibility only after active follow.
+Keyboard navigation now uses the manual pause path. Live arrivals refresh all registered maps.
+The settings file stores follow flags by viewport position, matching source assignment ordering.
+A deterministic Windows test covers two followers, independent pause, and simulated idle expiry.
+Release build passes. Full test results follow in the handoff.
+Remaining verification includes source switching, removal, restoration, and interactive desktop input.

@@ -3,6 +3,7 @@ namespace InfiniteCanvas.Core;
 public record CanvasDisplaySettings
 {
     public string ViewportAssignments { get; init; } = "1,2";
+    public string ViewportFollowStates { get; init; } = "";
     public bool LiveMode { get; init; }
     public int LiveIntervalMilliseconds { get; init; } = CanvasUserSettings.DefaultLiveIntervalMilliseconds;
     public bool FollowLiveEnd { get; init; }

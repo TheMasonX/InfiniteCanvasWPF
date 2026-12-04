@@ -57,3 +57,7 @@ The current tracker stores int and increments it; CanvasFrameIdentity.RenderSequ
 ## Next Step
 
 Implement the counter-width correction and deterministic boundary test, then update ICW-078's residual evidence.
+
+## Implementation update 2026-12-04
+
+The tracker now uses a 64-bit sequence throughout its API. A regression test crosses the previous signed 32-bit boundary.

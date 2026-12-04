@@ -81,7 +81,6 @@
                         SelectionShape="{Binding SelectedValue, ElementName=SelectionForm}"
                         SelectionColor="{Binding Text, ElementName=SelectionPaint}"
                         AnimateSelection="{Binding IsChecked, ElementName=SelectionMotion}"
-                        FollowLiveEnd="{Binding IsChecked, ElementName=FollowLiveCheckBox, Mode=TwoWay}"
                         FollowLiveIdleResumeEnabled="{Binding IsChecked, ElementName=FollowLiveIdleResumeCheckBox}"
                         FollowLiveIdleResumeDelaySeconds="{Binding Value, ElementName=FollowLiveIdleDelaySeconds}" />
 
@@ -123,7 +122,6 @@
                                 <appcontrols:SliderTextBox x:Name="LiveInterval" Label="Live refresh interval (ms)" ShowSlider="False"
                                     NumericType="Integer" Minimum="100" Maximum="5000" Value="200"
                                     ValueChanged="OnLiveIntervalChanged" />
-                                <CheckBox x:Name="FollowLiveCheckBox" Content="Follow live end" />
                                 <CheckBox x:Name="FollowLiveIdleResumeCheckBox" Content="Resume following after idle"
                                           IsChecked="True" Margin="0,4,0,0" />
                                 <appcontrols:SliderTextBox x:Name="FollowLiveIdleDelaySeconds"

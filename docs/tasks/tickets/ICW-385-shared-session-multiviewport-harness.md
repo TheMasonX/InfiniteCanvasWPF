@@ -90,3 +90,7 @@ Release ShortRun of MultiViewportBenchmarks.RenderActivePanes, Windows x64/.NET 
 ## Current-state delta, 2026-12-03
 
 The app's primary Follow Live checkbox is not pane-local and the tile-grid visual is attached only to CanvasSurface. Add both behaviors to the integration fixture; do not count the current independent-camera/mip tests as proof of independent live-follow or complete per-pane overlays.
+
+## Implementation update 2026-12-04
+
+See docs/handoffs/2026-12-04-per-viewport-follow-controls.md for initial publication guards and pane failure isolation. Deterministic host acceptance remains open.

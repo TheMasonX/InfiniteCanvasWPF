@@ -6,6 +6,8 @@ namespace InfiniteCanvas.App;
 
 public partial class MainWindow
 {
+    private long _liveRunVersion;
+
     private void AccumulateTravel()
     {
         if (!_materialClock.IsRunning) return;
@@ -22,31 +24,51 @@ public partial class MainWindow
     private void OnLiveModeChanged(object sender, RoutedEventArgs e)
     {
         AccumulateTravel();
+        _liveRunVersion++;
         _liveTimer.IsEnabled = LiveModeCheckBox.IsChecked == true;
         if (_liveTimer.IsEnabled) _materialClock.Restart();
         else _materialClock.Reset();
     }
 
-    private async Task AppendLiveRowAsync()
+    private Task AppendLiveRowAsync() => AppendLiveRowsAsync((options, row, previous, token) =>
+        Task.Run(() => SampleImageGenerator.GenerateNextRow(options, row, previous), token));
+
+    private async Task AppendLiveRowsAsync(
+        Func<GeneratorOptions, int, SampleImageTile, CancellationToken, Task<IReadOnlyList<SampleImageTile>>> generateRow)
     {
-        if (_liveOptions is not { } options || _lifetime.IsCancellationRequested || !_generationGate.Wait(0)) return;
+        if (_liveOptions is not { } options || !_liveTimer.IsEnabled ||
+            _lifetime.IsCancellationRequested || !_generationGate.Wait(0)) return;
         try
         {
             AccumulateTravel();
             var travel = _pendingRows;
+            if (travel <= 0) return;
+
+            var runVersion = _liveRunVersion;
             var bottom = _sceneBounds.Bottom + travel * options.PixelHeight;
-            while (_tiles[^1].Bounds.Bottom < bottom)
+            var firstRow = _tiles.Count / options.Columns;
+            var previous = _tiles[^1];
+            var stagedRows = new List<IReadOnlyList<SampleImageTile>>();
+            while (previous.Bounds.Bottom < bottom)
             {
-                var row = _tiles.Count / options.Columns;
-                var previous = _tiles[^1];
-                var batch = await Task.Run(() => SampleImageGenerator.GenerateNextRow(options, row, previous), _lifetime.Token);
-                if (!_liveTimer.IsEnabled || _lifetime.IsCancellationRequested) return;
+                var row = firstRow + stagedRows.Count;
+                var batch = await generateRow(options, row, previous, _lifetime.Token);
+                if (runVersion != _liveRunVersion || _lifetime.IsCancellationRequested) return;
+                stagedRows.Add(batch);
+                previous = batch[^1];
+            }
+
+            // Publish the catch-up without yielding. A stopped or failed generator leaves
+            // the tile source, reports, arrivals and scene bounds at the prior revision.
+            for (int i = 0; i < stagedRows.Count; i++)
+            {
+                var batch = stagedRows[i];
                 _tiles.AddRange(batch);
                 _backgroundTileSource.AppendTiles(batch);
                 foreach (var tile in batch) _tileBoundsById[tile.Id] = tile.Bounds;
                 foreach (var defect in batch.SelectMany(tile => tile.Annotations).OrderBy(item => item.Bounds.Y))
                     _arrivingDefects.Enqueue(defect);
-                _materialReports.AppendRow(row, batch[0].Bounds.Y, batch[^1].Bounds.Bottom);
+                _materialReports.AppendRow(firstRow + i, batch[0].Bounds.Y, batch[^1].Bounds.Bottom);
             }
 
             _pendingRows -= travel;
@@ -68,8 +90,7 @@ public partial class MainWindow
             SceneChanged?.Invoke(this, new CanvasSceneChangedEventArgs(Identity));
             foreach (var feed in _otherViews.Values) feed.NotifyChanged();
             // Follow mode requests its frame after moving the camera in response to SceneChanged.
-            if (!CanvasSurface.FollowLiveEnd)
-                SafeAsyncEventHandler.Handle(RequestRenderAsync, ReportAsyncEventFailure, "live frame refresh");
+            SafeAsyncEventHandler.Handle(RequestRenderAsync, ReportAsyncEventFailure, "live frame refresh");
             _unindexedDefects += arrived.Count;
             if (_unindexedDefects >= 4096)
             {

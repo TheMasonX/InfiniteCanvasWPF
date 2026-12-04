@@ -15,9 +15,12 @@ public partial class MainWindow
     private readonly Dictionary<int, GeneratedView> _otherViews = [];
 
     private int[]? _startupMaps;
+    private bool[] _startupFollowStates = [];
 
     private void LoadViewConfiguration(CanvasUserSettings settings)
     {
+        _startupFollowStates = settings.ViewportFollowStates.Split(',').Select(value => value == "1").ToArray();
+        if (settings.ViewportFollowStates.Length == 0) _startupFollowStates = [settings.FollowLiveEnd];
         _viewNumbers.Clear();
         for (int i = 1; i <= Math.Clamp(settings.ViewCount, 1, 4096); i++)
             _viewNumbers.Add(i);
@@ -32,15 +35,38 @@ public partial class MainWindow
     {
         if (_startupMaps == null) return;
         foreach (var view in _startupMaps.Skip(1)) AddMap(view - 1);
+        for (int i = 0; i < MapGrid.Children.Count; i++)
+        {
+            var pane = ((DockPanel)MapGrid.Children[i]).Children.OfType<CanvasControl>().Single();
+            pane.SetFollowLiveEnd(i < _startupFollowStates.Length && _startupFollowStates[i]);
+        }
         _startupMaps = null;
     }
 
     private void AddSelector(DockPanel host, CanvasControl pane, int initialIndex)
     {
         var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4) };
-        var selector = new ComboBox { ItemsSource = _viewNumbers, MinWidth = 62 };
-        bar.Children.Add(new Label { Content = "View", Target = selector });
+        var selector = new ComboBox { ItemsSource = _viewNumbers, MinWidth = 95, ItemStringFormat = "View {0}" };
         bar.Children.Add(selector);
+        var follow = new Button { Margin = new Thickness(6, 0, 0, 0), MinWidth = 70 };
+        var style = new Style(typeof(Button));
+        style.Setters.Add(new Setter(ContentControl.ContentProperty, "▶ Play"));
+        style.Setters.Add(new Setter(ToolTipProperty, "Follow this viewport to the live end"));
+        var playing = new DataTrigger
+        {
+            Binding = new System.Windows.Data.Binding(nameof(CanvasControl.FollowLiveEnd)) { Source = pane },
+            Value = true
+        };
+        playing.Setters.Add(new Setter(ContentControl.ContentProperty, "Ⅱ Pause"));
+        playing.Setters.Add(new Setter(ToolTipProperty, "Pause this viewport"));
+        style.Triggers.Add(playing);
+        follow.Style = style;
+        follow.Click += (_, _) => pane.SetFollowLiveEnd(!pane.FollowLiveEnd);
+        bar.Children.Add(follow);
+        pane.SetBinding(CanvasControl.FollowLiveIdleResumeEnabledProperty,
+            new System.Windows.Data.Binding("IsChecked") { Source = FollowLiveIdleResumeCheckBox });
+        pane.SetBinding(CanvasControl.FollowLiveIdleResumeDelaySecondsProperty,
+            new System.Windows.Data.Binding("Value") { Source = FollowLiveIdleDelaySeconds });
         DockPanel.SetDock(bar, Dock.Top);
         host.Children.Insert(0, bar);
         _selectors.Add(pane, selector);
