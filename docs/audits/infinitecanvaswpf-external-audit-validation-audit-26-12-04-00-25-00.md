@@ -149,6 +149,8 @@ ApplyZoomFloor treats X/Y scales as uniform when their absolute difference is at
 
 The current slider ranges mostly align with the validator, so this is latent rather than a routinely triggered path. Shutdown must not depend on settings serialization succeeding: isolate save errors and make teardown run in a finally-owned path.
 
+There is also a related, already-tracked ICW-029 close-lifetime risk: the WPF Closed handler starts SafeAsyncEventHandler.Handle, which is async void, while App.xaml does not override ShutdownMode. WPF defaults to OnLastWindowClose and implicitly calls Shutdown when the last window closes. The source therefore does not establish that the asynchronous cleanup continuation completes before application shutdown; verify that with a blocked-render Windows STA close test rather than claiming a reproduced shutdown failure.
+
 ### R-03 — Invalid/newer-version settings can be silently replaced by defaults
 
 **Confirmed data-loss path. Severity P2. Confidence 99%.**
@@ -314,3 +316,10 @@ All source links below point at the unchanged application/test fixed point 4c26c
 - [Multi-pane source selection and assignment restore](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/4c26ccc6365cd84387e02ddaf8e69f2c87d23244/src/InfiniteCanvas.App/MainWindow.Views.cs#L19-L87)
 - [Current tile-grid and callback failure tests](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/4c26ccc6365cd84387e02ddaf8e69f2c87d23244/tests/InfiniteCanvas.Windows.Tests/CanvasControlConsumerHostTests.cs#L225-L290)
 - [Existing LiveSpatialQuery benchmark](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/4c26ccc6365cd84387e02ddaf8e69f2c87d23244/benchmarks/InfiniteCanvas.Benchmarks/LiveSpatialQueryBenchmarks.cs)
+
+
+## 11. External framework references
+
+- [WPF UIElement.LostMouseCapture](https://learn.microsoft.com/en-us/dotnet/api/system.windows.uielement.lostmousecapture?view=windowsdesktop-10.0): specifies that the event occurs when the element loses mouse capture and that the event bubbles. Used only to validate the framework semantics behind T-01; repository evidence establishes that only region drag is currently canceled.
+- [WPF Application.ShutdownMode](https://learn.microsoft.com/en-us/dotnet/api/system.windows.application.shutdownmode?view=windowsdesktop-10.0): documents OnLastWindowClose as the default and states that WPF implicitly calls Shutdown when the last window closes. This supports the ICW-029 test requirement but does not by itself prove that a particular async continuation will be lost.
+- [Roslyn EncodedStringText](https://source.dot.net/Roslyn.Diagnostics.Analyzers/src/roslyn/src/Compilers/Core/Portable/EncodedStringText.cs.html): documents fallback encoding selection after UTF-8 fails (OS ANSI code page, then CP1252, then Latin1). This supports the toolchain-portability risk from the invalid byte in MainWindow.xaml.cs.
