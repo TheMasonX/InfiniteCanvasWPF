@@ -76,3 +76,14 @@ CanvasControl now exposes RegionChanged for committed create/edit/clear operatio
 ## Latest audit reconciliation, 2026-12-03
 
 `CanvasControl` now exposes region notifications, `ShowWorldRegion`, `ShowVerticalRange`, and host-directed selection, and the unequal-size map/detail integration test is present. The ticket remains In Progress: source-reset semantics, invalid/no-op bounds, event subscription lifetime, and complete fit-policy acceptance are not all proven by the current tests.
+
+
+## Independent audit extension (2026-12-04)
+
+Two contract edges need explicit treatment while completing the current viewport API:
+- Region projection re-reads RegionLayer.ActualWidth/Height after drag begins. A collapse/resize between begin and update can make ToWorld/ToScreen divide by zero or an invalid size. Recheck at each projection and cancel safely.
+- The app-level zoom/fit/custom zoom toolbar currently targets CanvasSurface only. Decide and document whether that is intentionally primary-only or should target a focused/selected pane; do not infer focus semantics.
+
+The requirement that selected regions remain within SceneBounds is still open product policy. Do not clamp unilaterally before deciding whether external callers may request out-of-scene ROIs.
+
+Add deterministic Windows STA tests for collapse during drag and the chosen toolbar target behavior.
