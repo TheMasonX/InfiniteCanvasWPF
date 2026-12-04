@@ -78,3 +78,12 @@ The repository has strong agent instructions, focused tests, task schemas, CI, a
 ## Related Tasks
 
 - ICW-081, ICW-341, ICW-377, ICW-381, ICW-385.
+
+
+## Independent audit extension (2026-12-04)
+
+Add two concrete engineering gates:
+- Validate that every tracked source/text file is valid UTF-8. Current MainWindow.xaml.cs contains an invalid UTF-8 byte at offset 43,607; strict UTF-8 decoding fails. Add repository encoding policy and a CI regression check.
+- Add deterministic Windows STA input tests for LostMouseCapture across left/right/region/scrollbar gestures and cumulative 1px-step drag classification.
+
+The render/failure tests in this ticket should also cover stale camera-frame rejection and bounded materialization retry. Avoid source-text-only assertions where a behavior test can force the interleaving directly.
