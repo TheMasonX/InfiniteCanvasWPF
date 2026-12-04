@@ -3,7 +3,7 @@ id: ICW-029-shutdown-lifecycle-race-hardening
 author: External Audit (Integration-1)
 key: ICW-029
 title: Harden shutdown lifecycle to prevent render/regenerate disposal races
-status: To Do
+status: In Progress
 type: Bug
 priority: P1
 tags:
@@ -18,96 +18,59 @@ related:
   - ICW-102
 links:
   - src/InfiniteCanvas.App/MainWindow.xaml.cs
-  - docs/audits/infinitecanvaswpf-icw-implementation-audit-26-07-30-16-40-49.md
+  - src/InfiniteCanvas.App/SafeAsyncEventHandler.cs
+  - src/InfiniteCanvas.App/App.xaml
+  - docs/audits/infinitecanvaswpf-next-round-lifecycle-and-ownership-audit-26-12-03-19-34-40.md
 created: 2026-07-25
-updated: 2026-08-22
+updated: 2026-12-03
 ---
 
 # ICW-029 — Harden shutdown lifecycle to prevent render/regenerate disposal races
 
+## Current source reconciliation (2026-12-03)
+
+The original missing-generation-gate step is now present: OnClosedAsync cancels lifetime work, awaits render disposal, waits for _generationGate, then detaches callbacks and disposes the materializer/coordinator. The older summary below records the original defect; do not re-implement that step.
+
+A separate close-ordering gap remains. The WPF Closed event handler starts SafeAsyncEventHandler.Handle, which is async void, and the application does not set ShutdownMode in App.xaml. WPF's default is OnLastWindowClose. When _renderAction.DisposeAsync() is incomplete because a render is active, the Closed handler returns before teardown completes; the last-window shutdown path has no close-cancel gate that keeps the application dispatcher alive until the async teardown task finishes. This is a source-backed lifecycle risk; the exact continuation/dispatcher outcome still needs a Windows STA close test.
+
 ## Summary
 
-**Critical gap (80% confidence):** `OnClosed` (`MainWindow.xaml.cs:1413-1429`) cancels `_lifetime`, awaits `_renderAction.DisposeAsync()`, then immediately disposes `_frontBitmapFactory`/`_backBitmapFactory`/`_tileCoordinator` — **without ever acquiring or waiting on `_generationGate`**. If a user closes the window while `RegenerateSceneAsync` is mid-flight (holding the gate, inside `Task.Run(() => SampleImageGenerator.GenerateSet(...))` or awaiting `_spatialIndex.PublishSnapshotAsync`), that background task can throw `ObjectDisposedException` against the just-disposed coordinator, or race against buffer disposal.
-
-**Evidence:** External audit confirmed exact mechanism at `MainWindow.xaml.cs:1413-1429`. No await on `_generationGate` before disposal.
-
-## Root Cause
-
-The shutdown sequence is:
-1. Cancel `_lifetime` token
-2. `await _renderAction.DisposeAsync()` (drains in-flight render work)
-3. Dispose `_frontBitmapFactory`, `_backBitmapFactory`
-4. Dispose `_tileCoordinator`
-
-Missing: `await _generationGate.WaitAsync()` between steps 1 and 3. If `RegenerateSceneAsync` is mid-flight in step 2 (it runs under `_generationGate`, not `_renderAction`), it continues executing after step 4 and hits disposed objects.
+The original shutdown path canceled lifetime work and drained the render action but did not wait for a concurrent scene regeneration before disposing shared resources. That specific semaphore gap has since been corrected in source. The remaining acceptance surface is to make asynchronous shutdown completion part of the window/application close protocol and prove it under an active render/regeneration.
 
 ## Scope
 
-### Required Changes
+- Keep the existing lifetime cancellation, render drain, and generation-gate wait ordering.
+- Move the completion gate to a cancellable Closing path or an explicit application shutdown protocol; do not rely on an unawaited async void operation started from Closed.
+- Ensure WPF application shutdown cannot begin before cleanup completes.
+- Preserve dispatcher access for teardown operations that update/detach WPF objects.
+- Dispose materializer, coordinator, pane registrations, buffers, semaphore, and lifetime token source exactly once.
+- Test both active render and active regeneration at close; include the last-window WPF shutdown path.
 
-1. **In `OnClosed`, before disposing shared resources:**
-   ```csharp
-   await _generationGate.WaitAsync();  // with short timeout guard
-   ```
-   - Use a timeout (e.g., 5 seconds) since `_lifetime.Cancel()` should make any well-behaved in-flight generation observe cancellation and release the gate promptly.
-   - Only once ICW-P0-TRANSACTIONAL-REGEN's exception handling is in place; today an unhandled exception path could leave the gate held indefinitely.
+## Acceptance Criteria
 
-2. **Ordering:**
-   - Cancel `_lifetime` first (already done).
-   - *Then* wait for the gate.
-   - *Then* dispose the coordinator/buffers.
-   - This sequencing prevents the coordinator from being disposed while `GenerateSet` is still running under it.
+- Closing while render or regeneration is blocked does not cause the application to begin shutdown before awaited cleanup completes.
+- The close path has one observable completion Task/state and cannot start twice.
+- The generation gate is acquired after cancellation and before dependent resources are disposed.
+- No callback reaches a disposed pane/materializer/coordinator; active work and reservations reach zero.
+- A Windows STA test proves that the application's Exit/shutdown completion occurs only after cleanup completion.
+- Existing coordinator late-worker cleanup tests remain green.
 
-3. **Add a close-stress test** that triggers `RegenerateSceneAsync` and immediately calls `OnClosed`, repeated N times, asserting no unhandled `ObjectDisposedException` is logged.
+## Original Root Cause (historical)
 
-### Dependency on ICW-P0-TRANSACTIONAL-REGEN
+The initial audit found OnClosed canceled _lifetime and awaited render disposal, then disposed shared resources without acquiring _generationGate. A concurrent RegenerateSceneAsync could still hold that gate while using resources being disposed.
 
-ICW-P0-TRANSACTIONAL-REGEN must land first because:
-- Its rollback logic is the safety net for mid-flight generation failures.
-- Without it, an unhandled exception in `RegenerateSceneAsync` could leave `_generationGate` held (released in `finally`, but a truly unhandled exception could skip even that).
-- The close-stress test would produce false failures if regen can fail in an uncontrolled way.
+## Implementation Update (2026-08-22)
 
-### Acceptance Criteria
+The coordinator gained a single terminal cleanup path for successful, canceled, failed, and disposed workers. MainWindow shutdown was updated to cancel lifetime work, drain render work, wait for regeneration to release the generation gate, detach callbacks, dispose the materializer before the coordinator, and dispose frame CTS objects. Windows Release suite evidence was 47/47. Full WPF repeated-close stress remained open because the test surface did not instantiate the complete window lifecycle.
 
-- Closing the app while `RegenerateSceneAsync` is mid-flight does not produce `ObjectDisposedException`.
-- The gate is acquired (with timeout) before disposal of coordinator and buffers.
-- Close-stress test passes with no unhandled exceptions logged.
+## Audit Follow-up (2026-12-03)
 
-## Files to Change
-
-| File | Change |
-|---|---|
-| `src/InfiniteCanvas.App/MainWindow.xaml.cs` | Add `await _generationGate.WaitAsync()` before disposal in `OnClosed` |
-| `tests/InfiniteCanvas.Tests/MainWindowCloseTests.cs` (or equivalent) | Add close-stress regression test |
-
-## Validation
-
-```
-dotnet test tests/InfiniteCanvas.Tests --configuration Release --filter "CloseStress|ShutdownRace"
-```
+- OnClosed calls SafeAsyncEventHandler.Handle(OnClosedAsync,...); the helper is async void and awaits the Task.
+- App.xaml does not specify ShutdownMode. WPF documents OnLastWindowClose as the default; automatic shutdown occurs when the last window closes.
+- Window.Closing is the cancellable stage; Closed is too late to veto closure.
+- Reproduce/verify the dispatcher continuation behavior using an active-render barrier in a Windows STA test before treating the shutdown race as runtime-confirmed.
 
 ## Related Tasks
 
-- ICW-P0-TRANSACTIONAL-REGEN: prerequisite (exception-safe regen needed before gate-wait is reliable)
-- ICW-102: defect bitmap pool disposal (related lifecycle concern)
-
-## Audit Synthesis Update, 2026-08-22
-
-Private audit reconciliation confirms that shutdown ownership remains incomplete.
-Extend the close sequence to await render and materializer completion before disposing native resources.
-Dispose the materializer, coordinator, current and deferred frame CTS objects, and callback registrations exactly once.
-Add a focused test for a successful worker completion after coordinator disposal.
-
-Acceptance gates now include repeated close during active generation, no callback after disposal, zero active work, zero reservations, and no native disposal exception.
-The external viewport remains blocked until these gates pass in ICW-341.
-
-## Implementation Update, 2026-08-22
-
-The coordinator now uses one terminal cleanup path for successful, canceled, failed, and disposed workers.
-The path removes the current work item, decrements active work, and disposes its reservation exactly once.
-Disposed workers do not dispatch completion or failure callbacks.
-The focused regression `Dispose_SuccessfulLateWorkerStillCleansUpReservation` passes.
-
-`MainWindow` shutdown now cancels lifetime work, drains render work, waits for regeneration to release the generation gate, detaches callbacks, disposes the materializer before the coordinator, and disposes frame CTS objects.
-The Windows Release suite passes 47/47. Core broad validation passes 235 tests and reports one layer-wiring expectation failure.
-Repeated close stress remains open because the current test surface does not instantiate the full WPF window lifecycle.
+- ICW-P0-TRANSACTIONAL-REGEN
+- ICW-102
