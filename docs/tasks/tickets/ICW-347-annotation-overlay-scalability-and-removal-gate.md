@@ -126,3 +126,14 @@ The current regression is localized to the label/provider integration. The fast 
 - ICW-007 owns retained annotation visuals and prior lifecycle measurements.
 - ICW-342 owns repeated scene-wide tile scans in `RenderFrameAsync`.
 - ICW-345 owns cache-pressure and tile-materialization evidence.
+
+
+## Independent audit extension (2026-12-04)
+
+The retained-overlay equivalence check still occurs after filtering, ordering, and materializing the ranked array. Therefore an equivalent frame can avoid WPF child updates but still pays the ranking pipeline cost. This is a separate scalability layer from the bounded child/label count already covered above.
+
+**Follow-up:**
+- Cache the ranked item sequence by stable input identity/revision plus provider revision and selection policy, or move ranking behind an equivalent-input fast path.
+- Add a focused measurement that separates first publication from identical republish at 1k/10k/100k candidate items.
+- Preserve priority and deterministic ID tie-breaking; include equal-priority boundary cases.
+- Do not claim a production performance regression until measured on the target Windows configuration.
