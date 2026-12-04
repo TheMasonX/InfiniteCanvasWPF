@@ -82,3 +82,16 @@ The settings file stores follow flags by viewport position, matching source assi
 A deterministic Windows test covers two followers, independent pause, and simulated idle expiry.
 Release build passes. Full test results follow in the handoff.
 Remaining verification includes source switching, removal, restoration, and interactive desktop input.
+
+## User-requested behavior extension (2026-12-04)
+
+### Start a new inspection already following the new scene end
+
+When a viewport's Follow Live End latch is enabled, starting or loading a new inspection (including regeneration into a new source/session) must initialize that viewport at the new scene's live end. It must not start at the origin and wait for the next appended live row or a post-first-render notification to scroll.
+
+- Preserve the per-viewport follow latch across inspection replacement; do not implicitly enable follow for a paused viewport.
+- Once the new source's scene bounds are ready, position each following viewport at the new bottom before its first accepted frame is published.
+- Reconnect to the new source/session as required, including the case where loading completes before the control's Loaded event.
+- Do not make one viewport's follow state or camera move another viewport.
+- A paused viewport must not be forced to the new end by another viewport's follow state.
+- Test initial load and explicit regeneration with follow enabled, follow disabled, primary and secondary viewports, and no subsequent live-row append. Assert the first accepted frame already represents the end position.

@@ -87,3 +87,16 @@ Two contract edges need explicit treatment while completing the current viewport
 The requirement that selected regions remain within SceneBounds is still open product policy. Do not clamp unilaterally before deciding whether external callers may request out-of-scene ROIs.
 
 Add deterministic Windows STA tests for collapse during drag and the chosen toolbar target behavior.
+
+
+## User-requested behavior extension (2026-12-04)
+
+### Ctrl+Shift-click repositions the nearest existing region corner
+
+When a selected region already exists, Ctrl+Shift+left-click should choose whichever of its four corners is nearest to the pointer in screen space and move that corner directly to the clicked world position. This is a click-to-reposition operation: a mouse drag is not required. It should behave as though the user had grabbed that corner and dragged it to the click location.
+
+- Keep the opposite corner fixed and recompute the normalized rectangle from the moved and fixed corners.
+- Do not require the pointer to be within the current 9-DIP corner-handle radius; the requested behavior selects the nearest corner from the click location.
+- Commit once on mouse-up even when there was no pointer movement, and raise one RegionChanged notification only when the bounds actually changed.
+- Preserve the existing Ctrl+Shift drag behavior if it remains useful; the click behavior must be a valid zero-distance gesture.
+- Define deterministic tie-breaking for equidistant corners and cover all four corner directions, crossing the fixed corner, no-op clicks, and invalid/zero-size projection.
