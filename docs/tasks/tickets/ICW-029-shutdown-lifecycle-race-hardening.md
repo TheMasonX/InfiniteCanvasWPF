@@ -74,3 +74,10 @@ The coordinator gained a single terminal cleanup path for successful, canceled, 
 
 - ICW-P0-TRANSACTIONAL-REGEN
 - ICW-102
+
+
+## Independent audit extension (2026-12-04)
+
+Settings persistence is an additional shutdown failure boundary. OnClosedAsync calls SaveSettings before lifetime cancellation, render drain, generation-gate wait, and disposal. SaveSettings builds/casts selector assignments before its IO/UnauthorizedAccess catches, and the settings store can reject an invalid settings object with ArgumentException. A construction/validation exception is caught by the async event wrapper and skips the rest of teardown.
+
+**Acceptance extension:** settings save failure must be logged/reported but must never skip cancellation, render drain, generation quiescence, callback detachment, or disposal. Add a Windows close test with a deliberately invalid selector/settings state and assert all cleanup still completes.
