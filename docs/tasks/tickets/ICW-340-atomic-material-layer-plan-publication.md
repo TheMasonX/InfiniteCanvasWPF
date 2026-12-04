@@ -115,3 +115,15 @@ The consumer-host failure regression passes.
 
 The contract does not roll back direct mutations to host-owned visuals.
 Hosts must perform such mutations after successful preparation or provide their own compensation.
+
+## Independent audit extension (2026-12-04)
+
+The preparation-failure catch calls ClearRegisteredItemVisuals for the entire registration set. This may clear tooltip associations belonging to the previously accepted annotation frame, not just temporary registrations made during the failed preparation. The accepted raster and annotation elements can remain visible while the previous annotation tooltips have been removed.
+
+Add a regression that publishes a tooltip-bearing annotation frame, injects a next-frame preparation callback that registers a temporary visual and then throws, and verifies:
+- the previously accepted raster and annotation remain;
+- the previous annotation's tooltip registration remains functional;
+- the temporary callback registration is removed;
+- the callback exception is still surfaced.
+
+This is distinct from the existing test, which verifies only ViewModel item preservation and removal of the temporary registered visual. The prep-only callback policy remains correct; the cleanup scope needs to be narrowed or restored transactionally.
