@@ -21,7 +21,7 @@ The external audits are useful and mostly careful, but their conclusions need qu
 | Label clipping/z-order (T-05) | Confirmed presentation risk | P3 | 92% |
 | First-hit selection ordering (T-06) | Confirmed contract gap; exact UX impact depends on source query order | P3 | 93% |
 | Region projection at zero size (T-07) | Confirmed missing guard; runtime transition not reproduced | P3 | 88% |
-| Frame-layer callback inconsistency (T-08) | Overstated / not a current control defect | — | 96% |
+| Frame-layer callback failure (T-08) | Partially confirmed: failed preparation clears prior accepted-frame tooltip registrations | P3 | 98% |
 | Absolute zoom-floor equality (T-09) | Confirmed numerical defect | P3 | 98% |
 | Cache eviction not recency-aware (R-01) | Confirmed; already owned by ICW-104 / duplicate ICW-305 | P2 | 99% |
 | Settings-save failure can short-circuit shutdown (R-02) | Confirmed latent lifecycle failure | P2 | 96% |
@@ -119,11 +119,13 @@ The claim that regions must be clamped to scene bounds is not validated as a cor
 
 ### T-08 — Frame-layer callback failure
 
-**Verdict: Rejected as a new current defect; existing ICW-340 contract/tests cover the supported path.**
+**Verdict: Partially confirmed. Severity P3. Confidence 98% source-level.**
 
-The uploaded report describes a failure where callback mutation and the old raster can be left inconsistent. Current PublishFrame treats FrameLayersPublishing as a preparation callback before accepted raster/view-model commit. It clears registered temporary item visuals and rethrows on failure. The existing Windows test ConsumerHost_LayerPreparationFailurePreservesAcceptedFrameAndCleansRegistrations verifies that the previously accepted frame remains in the view model and a registered temporary visual/tooltip is removed.
+The uploaded report's broad claim needs to be narrowed. Current PublishFrame treats FrameLayersPublishing as a preparation callback before accepted raster/view-model commit. It clears registered temporary item visuals and rethrows on failure. ICW-340 correctly defines this callback as preparation-only: arbitrary direct host visual mutations cannot be rolled back, and hosts must not perform them before successful publication (or must compensate themselves). The demo does not subscribe to this callback.
 
-There is still a documented limitation: arbitrary direct mutation of host-owned visuals cannot be rolled back by the control. ICW-340 explicitly says hosts must not mutate such visuals during preparation, or must provide their own compensation. The demo does not subscribe to this callback. Do not reopen T-08 as a generic publication defect unless a consumer violates or cannot satisfy the prep-only contract.
+However, the catch calls ClearRegisteredItemVisuals(), which clears the control's entire registration set, not just registrations created by the failed callback. After a prior accepted frame with annotation visuals, those already accepted visuals remain in the annotation layer but their ToolTip associations are cleared. The existing Windows test ConsumerHost_LayerPreparationFailurePreservesAcceptedFrameAndCleansRegistrations verifies that a temporary visual is cleaned and the previous ViewModel item remains, but it does not publish a prior tooltip-bearing annotation and assert that its tooltip registration survives a failed next-frame preparation.
+
+This is a narrower failure-state leak than the external audit describes. It is not exercised by the current demo callback path, but it affects the reusable consumer-host contract. Extend ICW-340 with a test that first publishes an annotation with a tooltip, then injects a preparation callback that registers a temporary visual and throws; assert the previously accepted visual and tooltip remain intact while the temporary registration is removed.
 
 The separate N-04 finding—one pane's render failure aborting the remaining pane loop—is independently confirmed and remains important.
 
