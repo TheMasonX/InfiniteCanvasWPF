@@ -17,7 +17,7 @@ related:
 links:
   - src/InfiniteCanvas.Rendering/SampleImageTile.cs
   - tests/InfiniteCanvas.Tests/SampleImageTileTests.cs
-  - docs/audits/infinitecanvaswpf-next-round-lifecycle-and-ownership-audit-26-12-03-19-34-40.md
+  - docs/audits/infinitecanvaswpf-external-audit-validation-audit-26-12-04-00-25-00.md
 created: 2026-12-03
 updated: 2026-12-03
 ---
@@ -59,3 +59,8 @@ At the audited code point, EnsurePixelsGenerationStarted and EnsureMipPixelsGene
 ## Next Step
 
 Add a deterministic worker-scheduling seam, capture the epoch at admission, and assert reset invalidates work that has not entered its delegate.
+
+
+## Audit reconciliation (2026-12-04)
+
+The no-coordinator native and mip paths remain the scope. The current application render path uses BackgroundTileMaterializer payloads, so do not describe this as a reproduced defect in the active MainWindow materializer path. The regression test must force Task.Run work to remain queued after request admission, call ResetImageCache, then allow the worker delegate to begin.
