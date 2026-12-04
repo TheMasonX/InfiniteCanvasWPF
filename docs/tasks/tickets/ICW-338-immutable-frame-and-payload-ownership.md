@@ -75,3 +75,15 @@ This task narrows the immutability claim from ICW-316A and the payload contract 
 Retain payload ownership as separate from callback failure handling.
 Add item-state stability tests that mutate a host item after publication and concurrent-read tests for accepted frame items.
 The accepted frame must expose stable identity and bounds for its full lifetime.
+
+## Audit Extension (2026-12-03)
+
+The separate legacy SampleImageTile resident cache is not covered by the current payload immutability tests. Its public Pixels, TryGetResidentPixels, and TryGetPixelsNonBlocking APIs return the internal byte[] instances. ValidatePixels and ValidateMipPixels also return the factory-provided arrays without copying or an explicit ownership-transfer contract. A caller can therefore mutate bytes retained by the tile cache, and a factory can retain an alias and mutate them later.
+
+This is distinct from BackgroundTilePayload, which copies input bytes and exposes a read-only collection. The current MainWindow render path uses the shared materializer payload route; the mutable array surface remains in the legacy direct tile-render path and is used by tests/benchmarks.
+
+**Follow-up acceptance:**
+- Decide whether these array APIs are supported public surface or legacy implementation detail.
+- If supported, define exclusive ownership/read-only access or a lease-based read contract without adding an unmeasured per-frame copy.
+- Test mutation through returned arrays, mutation through a retained factory alias, and concurrent render/read behavior.
+- If the old direct cache path is no longer required, remove or make it internal as part of the existing sample-host extraction rather than maintaining two cache ownership models.
