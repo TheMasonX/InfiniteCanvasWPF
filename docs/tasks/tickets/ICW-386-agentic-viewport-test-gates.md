@@ -33,7 +33,7 @@ links:
   - tests/InfiniteCanvas.Tests/FrameShellWiringTests.cs
   - docs/audits/multi-viewport-inspection-readiness-audit-26-12-03-01-16-00.md
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # ICW-386 Add deterministic viewport test seams and agentic engineering gates
@@ -46,6 +46,7 @@ The repository has strong agent instructions, focused tests, task schemas, CI, a
 
 - Introduce injectable scheduler/dispatcher/barrier seams for coordinator, coalescer, and shared viewport-interest lifecycles.
 - Replace timing-based race assertions with deterministic task gates and controlled provider completions.
+- Replace `Request_CoalescesDuplicateCacheKey`'s immediate factory with a blocked factory/barrier so active/coalesced counters are asserted before worker completion.
 - Prefer behavior tests and compiled assembly-reference checks over broad source-text wiring assertions.
 - Retain source-text checks only for explicit structural constraints that cannot be tested at runtime.
 - Add an opt-in strict task validation mode for unique IDs, valid dependency/related references, Done evidence, explicit supersession, and stale "next step" detection without breaking historical/legacy records.
@@ -71,7 +72,7 @@ The repository has strong agent instructions, focused tests, task schemas, CI, a
 
 ## Notes
 
-- Do not change current CI gates if they are already delivering fast, reproducible signal; the latest main run passes both quality and build/test jobs.
+- Current main run 47476802979 passes quality gates and the Release build but failed 1/261 Core tests at `Request_CoalescesDuplicateCacheKey`; the test has no barrier to keep its worker active until the counter assertion. Keep this as a test-determinism fix, not a production failure claim.
 - Do not attempt to fix ICW-369 through ICW-376 without deterministic reproductions, per the 2026-12-03 council review.
 - Prefer a small number of high-signal gates over a large analyzer/package rollout.
 
@@ -83,7 +84,7 @@ The repository has strong agent instructions, focused tests, task schemas, CI, a
 ## Independent audit extension (2026-12-04)
 
 Add two concrete engineering gates:
-- Validate that every tracked source/text file is valid UTF-8. Current MainWindow.xaml.cs contains an invalid UTF-8 byte at offset 43,607; strict UTF-8 decoding fails. Add repository encoding policy and a CI regression check.
+- Re-verify source encoding with byte-preserving Git blob data. A prior note asserted an invalid UTF-8 byte at offset 43,607 in MainWindow.xaml.cs, but the Round 3 audit could not reproduce that claim from byte-preserving repository data. Treat the byte offset and invalid-UTF-8 assertion as unverified until strict decoding confirms them. If confirmed, add repository encoding policy and a CI regression check.
 - Add deterministic Windows STA input tests for LostMouseCapture across left/right/region/scrollbar gestures and cumulative 1px-step drag classification.
 
 The render/failure tests in this ticket should also cover stale camera-frame rejection and bounded materialization retry. Avoid source-text-only assertions where a behavior test can force the interleaving directly.
