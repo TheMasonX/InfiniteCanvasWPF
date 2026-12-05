@@ -151,3 +151,77 @@ Sources:
 **Confidence:** 99% for the data-structure behavior; 80% for operational impact without a stated retention target
 **Provenance:** Extension of external Round 2 N-2.
 
+Live append only grows `_tiles`, `_tileBoundsById`, `_backgroundTileSource`, `_materialReports`, `_spatialIndex`, and the arriving-defect flow. No pruning, archive, or rolling-window boundary is visible in the append path. The spatial index keeps a hot set and periodically merges all previously snapshotted items with the current publishing batch, then rebuilds the index over the entire merged collection. The app requests that full rebuild after each 4,096 newly indexed defects.
+
+The cost is greater than “one O(N) rebuild every 4,096 records.” For M full batches, the total records presented to the builder are proportional to `4096 * (1 + 2 + ... + M)`, i.e. quadratic in the number of batches if all history remains resident. Rebuild runs off-thread, so this is not direct UI-thread blocking, but CPU and retained memory grow with session duration. A concurrent publish attempt can also return early while another publish is active; queries still include publishing/hot items, so this is delayed compaction rather than evidence of lost query data.
+
+**Recommendation:** decide whether live mode is a bounded demo or intended for hours/days of inspection. If all historical queries are required, use immutable index segments with periodic compaction rather than rebuilding one monolithic index every 4,096 additions. If only recent history is required, define a retention/window policy across all scene-owned collections, not only the index. Benchmark cumulative build work and resident memory with a multi-hour-equivalent fixture before choosing thresholds.
+
+**Existing owners:** ICW-368 (live batch invariants), ICW-386 (deterministic/performance evidence), and ADR-0003. This is not a new ticket.
+
+Sources:
+- [Live row staging and append-only publication](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/6ffec788c20d078d2ae398caf54f1ed70104425e/src/InfiniteCanvas.App/MainWindow.LiveSimulation.cs#L36-L105)
+- [Live spatial index merge and complete rebuild](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/6ffec788c20d078d2ae398caf54f1ed70104425e/src/InfiniteCanvas.Spatial/LiveSpatialIndexService.cs#L58-L116)
+
+### R3-F07 — Accepted-frame hit testing is O(N visible items) per click
+
+**Priority:** P3 / profile before changing
+**Confidence:** 100% for complexity; impact depends on visible-item count and click frequency.
+
+The current accepted-frame hit tester iterates `frame.Items`, projects every candidate rectangle, and computes tie-break distances. This is correct in that it uses the accepted frame rather than querying a potentially newer source snapshot, and it has deterministic box-distance / center-distance / ordinal-ID resolution. It also makes the UI-thread click path linear in the number of items in that accepted frame.
+
+**Recommendation:** benchmark 1k / 10k / 100k visible items. If material, build an immutable frame-associated spatial candidate index or use a screen-space grid. Do not reintroduce a live-source query unless its identity is proven to match the accepted frame.
+
+**Existing owner:** ICW-394, with ICW-347 as the broader query/index workstream.
+
+Source:
+- [Accepted-frame hit test](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/6ffec788c20d078d2ae398caf54f1ed70104425e/src/InfiniteCanvas.Controls/CanvasControl.Annotations.cs#L31-L78)
+
+### R3-F08 — Annotation brush caches retain every encountered colour
+
+**Priority:** P3
+**Confidence:** 100% for unbounded retention; 75% practical impact for high-cardinality providers
+**Provenance:** Net-new.
+
+`CanvasControl` caches outline brushes by RGBA and fill brushes by `(FillMode, RGBA)`. Cache misses create frozen brushes and add them to dictionaries. Neither `ClearAnnotationLayer` nor provider replacement clears or bounds these dictionaries. Overlay-state pooling is capped at 256 detached states, but brush caches have no corresponding limit.
+
+The built-in sample provider currently draws from a finite class palette, so this is not a demonstrated default-demo leak. The reusable control accepts a host-supplied visual provider whose colour output is not restricted to that palette; a long-lived host that produces many distinct per-item/per-revision colours can retain every brush until the control is collected.
+
+**Recommendation:** either document a bounded palette requirement for providers or add a bounded cache / cache reset tied to provider revision. Avoid rebuilding the cache every frame; choose an approach with a small deterministic test that exercises many unique colours and confirms the retained cache cannot grow without bound.
+
+**Existing owner:** ICW-384 is the appropriate external-provider boundary; consider linking the narrower pooling work in ICW-054 if it remains active.
+
+Source:
+- [Brush cache fields and lifetime](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/6ffec788c20d078d2ae398caf54f1ed70104425e/src/InfiniteCanvas.Controls/CanvasControl.Annotations.cs#L10-L24)
+- [Brush creation and unbounded dictionary insertion](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/6ffec788c20d078d2ae398caf54f1ed70104425e/src/InfiniteCanvas.Controls/CanvasControl.Annotations.cs#L316-L352)
+
+### R3-F09 — Live catch-up is unbounded within one generation-gate turn
+
+**Priority:** P3
+**Confidence:** 100% for loop shape; 80% impact after a long stall or large accumulated backlog
+**Provenance:** Corroboration.
+
+`AppendLiveRowsAsync` stages rows in a `while (previous.Bounds.Bottom < bottom)` loop until the target bottom has been generated. It then synchronously appends all staged rows, updates the sources and reports, and emits revision notifications. There is no row or elapsed-time budget for one invocation. The transaction boundary is useful: rows are staged before commit, and `_pendingRows` is decremented only after publication, so a failed or canceled staging pass does not discard accumulated travel.
+
+**Recommendation:** preserve staging semantics but cap the generation/publication budget per turn. Carry remaining travel forward and schedule another bounded turn. Add a large-backlog test that proves UI dispatch returns between batches and that cancellation/failure preserves pending travel.
+
+**Existing owner:** ICW-368. Keep the important transaction behavior; do not “fix” this by publishing partially staged rows.
+
+Source:
+- [Live catch-up loop and staged commit](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/6ffec788c20d078d2ae398caf54f1ed70104425e/src/InfiniteCanvas.App/MainWindow.LiveSimulation.cs#L43-L75)
+
+### R3-F10 — Viewport-interest updates rebuild aggregate collections
+
+**Priority:** P3 / profile before refactoring
+**Confidence:** 100% for behavior; practical impact unmeasured.
+
+Every registry update walks all currently registered views, unions their visible/prefetch sets, and reconstructs a priority dictionary before publishing the combined set and cache pins. `RenderFrameAsync` publishes interest for each pane as it captures a render. This is straightforward and gives a deterministic aggregate result, but the work and allocation scale with the sum of all registered key sets on every pane update. With 16 allowed viewports and many visible tiles, rapid camera movement can amplify repeated set reconstruction.
+
+**Recommendation:** measure allocation and UI time at the supported pane limit before changing the design. If material, retain the aggregate snapshot and apply per-view deltas; do not introduce mutable shared state or lock complexity without a measured workload.
+
+**Existing owner:** ICW-381, which already calls for direct registry tests and priority/fairness evidence.
+
+Source:
+- [ViewportInterestRegistry aggregation](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/6ffec788c20d078d2ae398caf54f1ed70104425e/src/InfiniteCanvas.Rendering/ViewportInterestRegistry.cs#L25-L69)
+- [Per-pane interest publication](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/6ffec788c20d078d2ae398caf54f1ed70104425e/src/InfiniteCanvas.App/MainWindow.xaml.cs#L696-L706)
+
