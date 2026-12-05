@@ -6,6 +6,31 @@ namespace InfiniteCanvas.Tests;
 public class CoalescingAsyncActionTests
 {
     [Test]
+    public async Task SynchronousReentrantRequestJoinsThePublishedWorker()
+    {
+        CoalescingAsyncAction? action = null;
+        Task? nested = null;
+        var runs = 0;
+        action = new CoalescingAsyncAction(_ =>
+        {
+            if (++runs == 1) nested = action!.RequestAsync();
+            return Task.CompletedTask;
+        });
+
+        await using (action)
+        {
+            var first = action.RequestAsync();
+            await first.WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.That(nested, Is.SameAs(first));
+            Assert.That(runs, Is.EqualTo(2));
+            var next = action.RequestAsync();
+            Assert.That(next, Is.Not.SameAs(first));
+            await next.WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.That(runs, Is.EqualTo(3));
+        }
+    }
+
+    [Test]
     public async Task RequestsDuringExecution_AreCoalescedIntoOneFollowUpRun()
     {
         var firstRunStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

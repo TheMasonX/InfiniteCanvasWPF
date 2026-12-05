@@ -3,7 +3,7 @@ id: ICW-371
 author: Copilot
 key: ICW-371
 title: Avoid claimant registration disposal under its callback lock
-status: Proposed
+status: Done
 type: Bug
 priority: P2
 tags:
@@ -50,3 +50,7 @@ Re-coalescing disposes a cancellation registration while holding the lock that i
 ## Related Tasks
 
 - ICW-327.
+
+## Implementation evidence
+
+Claimant replacement unregisters callbacks without waiting under the claimant lock. Each callback can remove only its original entry. A regression verifies old-token cancellation and notification of the replacement.

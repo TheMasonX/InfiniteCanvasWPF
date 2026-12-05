@@ -21,18 +21,19 @@ public sealed class CoalescingAsyncAction : IAsyncDisposable
 
     public Task RequestAsync()
     {
+        TaskCompletionSource completion;
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             _requested = true;
+            if (_processingTask is not null) return _processingTask;
 
-            if (_processingTask is null || _processingTask.IsCompleted)
-            {
-                _processingTask = ProcessAsync();
-            }
-
-            return _processingTask;
+            completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            _processingTask = completion.Task;
         }
+
+        _ = ProcessAsync(completion);
+        return completion.Task;
     }
 
     public async ValueTask DisposeAsync()
@@ -48,10 +49,10 @@ public sealed class CoalescingAsyncAction : IAsyncDisposable
 
             _disposed = true;
             _requested = false;
-            _lifetime.Cancel();
             processingTask = _processingTask;
         }
 
+        _lifetime.Cancel();
         if (processingTask is not null)
         {
             try
@@ -66,7 +67,7 @@ public sealed class CoalescingAsyncAction : IAsyncDisposable
         _lifetime.Dispose();
     }
 
-    private async Task ProcessAsync()
+    private async Task ProcessAsync(TaskCompletionSource completion)
     {
         while (true)
         {
@@ -74,6 +75,7 @@ public sealed class CoalescingAsyncAction : IAsyncDisposable
             {
                 if (!_requested || _disposed)
                 {
+                    Retire(completion);
                     return;
                 }
 
@@ -86,13 +88,22 @@ public sealed class CoalescingAsyncAction : IAsyncDisposable
             }
             catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
             {
-                throw;
+                lock (_gate) Retire(completion);
+                return;
             }
             catch (Exception exception)
             {
                 ReportActionFault(exception);
             }
         }
+    }
+
+    // Called under the gate so a requester either joins this worker or starts the next.
+    private void Retire(TaskCompletionSource completion)
+    {
+        _processingTask = null;
+        if (_disposed) completion.SetCanceled(_lifetime.Token);
+        else completion.SetResult();
     }
 
     private void ReportActionFault(Exception exception)

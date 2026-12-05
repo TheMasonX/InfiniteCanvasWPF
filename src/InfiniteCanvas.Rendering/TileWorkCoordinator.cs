@@ -107,7 +107,6 @@ public sealed class TileWorkCoordinator : IDisposable
     public const int DefaultMaxConcurrency = 4;
 
     private readonly int _maxConcurrency;
-    private readonly CancellationTokenSource _disposeCts = new();
 
     // All mutable state is guarded by _lock.
     private readonly Lock _lock = new();
@@ -134,8 +133,16 @@ public sealed class TileWorkCoordinator : IDisposable
     /// <summary>
     /// Creates a new coordinator with the given maximum concurrency.
     /// </summary>
+    private readonly TaskScheduler _workerScheduler;
+
     public TileWorkCoordinator(int maxConcurrency = DefaultMaxConcurrency)
+        : this(maxConcurrency, TaskScheduler.Default)
     {
+    }
+
+    internal TileWorkCoordinator(int maxConcurrency, TaskScheduler workerScheduler)
+    {
+        _workerScheduler = workerScheduler;
         if (maxConcurrency < 1)
             throw new ArgumentOutOfRangeException(nameof(maxConcurrency), maxConcurrency,
                 "Max concurrency must be at least 1.");
@@ -225,7 +232,6 @@ public sealed class TileWorkCoordinator : IDisposable
                 key,
                 factory,
                 reservation,
-                _disposeCts.Token,
                 ShouldCancelWhenNoClaimants,
                 onWorkCompleted,
                 onWorkFailed)
@@ -235,7 +241,8 @@ public sealed class TileWorkCoordinator : IDisposable
             item.AddClaimant(claimantId, claimantToken, onCompleted, onFailed);
             _items[key] = item;
             Interlocked.Increment(ref _admittedCount);
-            onWorkAdmitted?.Invoke();
+            try { onWorkAdmitted?.Invoke(); }
+            catch (Exception error) { ReportCallbackFailure(key, error, "admission"); }
 
             if (_activeCount < _maxConcurrency)
             {
@@ -343,32 +350,27 @@ public sealed class TileWorkCoordinator : IDisposable
     /// </summary>
     public void CancelAll()
     {
-        var queuedCancellations = new List<TileWorkItem>();
+        List<TileWorkItem> queuedCancellations;
         lock (_lock)
         {
             if (_disposed) return;
-
-            var count = _items.Count;
-            Log.Information("Coord CancelAll: canceling {Count} active/queued work items", count);
-
-            var keys = _items.Keys.ToArray();
-            foreach (var key in keys)
-            {
-                if (_items.TryGetValue(key, out var item))
-                {
-                    var queuedCancellation = CancelWorkItem(key, item);
-                    if (queuedCancellation is not null)
-                    {
-                        queuedCancellations.Add(queuedCancellation);
-                    }
-                }
-            }
-
-            _queue.Clear();
-            _removedKeys.Clear();
+            queuedCancellations = CancelAllUnderLock();
         }
 
         DispatchQueuedCancellations(queuedCancellations);
+    }
+
+    private List<TileWorkItem> CancelAllUnderLock()
+    {
+        var queuedCancellations = new List<TileWorkItem>();
+        Log.Information("Coord CancelAll: canceling {Count} active/queued work items", _items.Count);
+        foreach (var (key, item) in _items.ToArray())
+        {
+            if (CancelWorkItem(key, item) is { } queued) queuedCancellations.Add(queued);
+        }
+        _queue.Clear();
+        _removedKeys.Clear();
+        return queuedCancellations;
     }
 
     /// <summary>
@@ -472,14 +474,15 @@ public sealed class TileWorkCoordinator : IDisposable
 
     public void Dispose()
     {
-        CancelAll();
-        _disposeCts.Cancel();
-        _disposeCts.Dispose();
-
+        List<TileWorkItem> queuedCancellations;
         lock (_lock)
         {
+            if (_disposed) return;
             _disposed = true;
+            queuedCancellations = CancelAllUnderLock();
         }
+
+        DispatchQueuedCancellations(queuedCancellations);
     }
 
     /// <summary>
@@ -497,10 +500,12 @@ public sealed class TileWorkCoordinator : IDisposable
             item.CacheKey.SourceId, item.CacheKey.TileId, item.CacheKey.MipLevel,
             item.CacheKey.ContentRevision, _activeCount);
 
-        _ = Task.Run(async () =>
+        // Always enter the delegate so admitted work reaches terminal cleanup.
+        _ = Task.Factory.StartNew(async () =>
         {
             try
             {
+                item.WorkToken.ThrowIfCancellationRequested();
                 var pixels = await item.Factory(item.WorkToken).ConfigureAwait(false);
 
                 var wasCanceled = false;
@@ -519,7 +524,10 @@ public sealed class TileWorkCoordinator : IDisposable
                 HandleWorkStopped(item, wasCanceled ? TileWorkItemState.Canceled : TileWorkItemState.Completed);
 
                 if (disposed)
+                {
+                    item.DispatchWorkFailed(new OperationCanceledException("Tile coordinator disposed."));
                     return;
+                }
 
                 // Release work-level ownership before claimant callbacks. The
                 // claimant callbacks can then observe the completed payload,
@@ -544,13 +552,9 @@ public sealed class TileWorkCoordinator : IDisposable
                     item.CacheKey.SourceId, item.CacheKey.TileId, item.CacheKey.MipLevel,
                     item.CacheKey.ContentRevision);
                 HandleWorkStopped(item, TileWorkItemState.Canceled);
-                if (!IsDisposed())
-                {
-                    item.DispatchWorkFailed(new OperationCanceledException(
-                        "Tile work was canceled during generation"));
-                    item.DispatchFailed(new OperationCanceledException(
-                        "Tile work was canceled during generation"));
-                }
+                var cancellation = new OperationCanceledException("Tile work was canceled during generation");
+                item.DispatchWorkFailed(cancellation);
+                if (!IsDisposed()) item.DispatchFailed(cancellation);
                 DrainQueue();
             }
             catch (Exception ex)
@@ -559,14 +563,16 @@ public sealed class TileWorkCoordinator : IDisposable
                     item.CacheKey.SourceId, item.CacheKey.TileId, item.CacheKey.MipLevel,
                     item.CacheKey.ContentRevision);
                 HandleWorkStopped(item, TileWorkItemState.Failed);
-                if (!IsDisposed())
-                {
-                    item.DispatchWorkFailed(ex);
-                    item.DispatchFailed(ex);
-                }
+                var disposed = IsDisposed();
+                item.DispatchWorkFailed(disposed ? new OperationCanceledException("Tile coordinator disposed.", ex) : ex);
+                if (!disposed) item.DispatchFailed(ex);
                 DrainQueue();
             }
-        }, _disposeCts.Token);
+            finally
+            {
+                item.ReleaseClaimants();
+            }
+        }, CancellationToken.None, TaskCreationOptions.DenyChildAttach, _workerScheduler).Unwrap();
     }
 
     private void HandleWorkStopped(TileWorkItem item, TileWorkItemState finalState)
@@ -675,7 +681,14 @@ public sealed class TileWorkCoordinator : IDisposable
             var error = new OperationCanceledException("Tile work was canceled before execution");
             item.DispatchWorkFailed(error);
             item.DispatchFailed(error);
+            item.ReleaseClaimants();
         }
+    }
+
+    private static void ReportCallbackFailure(BackgroundTileCacheKey key, Exception error, string callback)
+    {
+        try { Log.Error(error, "Tile {TileKey} {Callback} callback failed", key, callback); }
+        catch { /* Logging must not interrupt callback dispatch. */ }
     }
 
     /// <summary>
@@ -821,7 +834,7 @@ public sealed class TileWorkCoordinator : IDisposable
     {
         private readonly List<ClaimantEntry> _claimants = new();
         private readonly Lock _claimantLock = new();
-        private readonly CancellationTokenSource _workCts;
+        private readonly CancellationTokenSource _workCts = new();
         private readonly ICacheReservation? _reservation;
         private readonly Func<BackgroundTileCacheKey, bool>? _cancelWhenNoClaimants;
         private readonly Action<BackgroundTileCacheKey, byte[]>? _onWorkCompleted;
@@ -833,7 +846,6 @@ public sealed class TileWorkCoordinator : IDisposable
             BackgroundTileCacheKey cacheKey,
             Func<CancellationToken, ValueTask<byte[]>> factory,
             ICacheReservation? reservation,
-            CancellationToken disposeToken,
             Func<BackgroundTileCacheKey, bool>? cancelWhenNoClaimants,
             Action<BackgroundTileCacheKey, byte[]>? onWorkCompleted,
             Action<BackgroundTileCacheKey, Exception>? onWorkFailed)
@@ -841,7 +853,6 @@ public sealed class TileWorkCoordinator : IDisposable
             CacheKey = cacheKey;
             Factory = factory;
             _reservation = reservation;
-            _workCts = CancellationTokenSource.CreateLinkedTokenSource(disposeToken);
             _cancelWhenNoClaimants = cancelWhenNoClaimants;
             _onWorkCompleted = onWorkCompleted;
             _onWorkFailed = onWorkFailed;
@@ -894,96 +905,35 @@ public sealed class TileWorkCoordinator : IDisposable
         {
             lock (_claimantLock)
             {
-                // If already registered, refresh the registration and callbacks.
-                // A multi-frame generation re-claims the same key every frame
-                // with a fresh frame token (ICW-327). The old registration is
-                // bound to a token the host already canceled; a spent
-                // registration can never fire again, so without a refresh the
-                // claimant becomes permanently uncancellable.
-                var existing = _claimants.Find(c => c.Id.Equals(claimantId));
-                if (existing is not null)
+                var index = _claimants.FindIndex(entry => entry.Id.Equals(claimantId));
+                var entry = new ClaimantEntry(claimantId, onCompleted, onFailed);
+                if (index < 0) _claimants.Add(entry);
+                else
                 {
-                    existing.Registration?.Dispose();
-                    if (claimantToken.CanBeCanceled)
-                    {
-                        var registration = claimantToken.Register(() => RemoveClaimant(claimantId));
-                        var index = _claimants.FindIndex(c => c.Id.Equals(claimantId));
-                        if (index >= 0)
-                        {
-                            _claimants[index] = _claimants[index] with
-                            {
-                                OnCompleted = onCompleted,
-                                OnFailed = onFailed,
-                                Registration = registration
-                            };
-                        }
-                        else
-                        {
-                            // The token was already canceled; the callback ran
-                            // synchronously (same-thread Lock reentrancy) and
-                            // removed the claimant. Nothing to keep tracking;
-                            // dispose the fired registration.
-                            registration.Dispose();
-                        }
-                    }
-                    else
-                    {
-                        _claimants[_claimants.IndexOf(existing)] = existing with
-                        {
-                            OnCompleted = onCompleted,
-                            OnFailed = onFailed,
-                            Registration = null
-                        };
-                    }
-
-                    return;
+                    _claimants[index].Registration.Unregister();
+                    _claimants[index] = entry;
                 }
 
-                // Add the claimant before registering the token callback
-                // (ICW-320 F-014). Registering first lets a pre-canceled token
-                // fire its callback synchronously before the claimant is in the
-                // list; the removal is a no-op and a ghost claimant is left
-                // behind that nothing ever removes.
-                _claimants.Add(new ClaimantEntry(claimantId, onCompleted, onFailed, null));
-                if (claimantToken.CanBeCanceled)
-                {
-                    var registration = claimantToken.Register(() => RemoveClaimant(claimantId));
-                    var index = _claimants.FindIndex(c => c.Id.Equals(claimantId));
-                    if (index >= 0)
-                    {
-                        _claimants[index] = _claimants[index] with { Registration = registration };
-                    }
-                    else
-                    {
-                        // The callback already ran synchronously (the token was
-                        // already canceled) and removed the claimant. Nothing to
-                        // keep tracking; dispose the fired registration.
-                        registration.Dispose();
-                    }
-                }
+                if (!claimantToken.CanBeCanceled) return;
+                var registration = claimantToken.Register(() => RemoveClaimant(claimantId, entry));
+                if (_claimants.Contains(entry)) entry.Registration = registration;
+                else registration.Unregister();
             }
         }
 
-        /// <summary>
-        /// Removes a claimant by ID. Returns true if found and removed.
-        /// If no claimants remain, the work token is canceled.
-        /// </summary>
-        public bool RemoveClaimant(object claimantId)
+        public bool RemoveClaimant(object claimantId) => RemoveClaimant(claimantId, null);
+
+        private bool RemoveClaimant(object claimantId, ClaimantEntry? expected)
         {
             lock (_claimantLock)
             {
-                var idx = _claimants.FindIndex(c => c.Id.Equals(claimantId));
-                if (idx < 0)
-                    return false;
+                var index = _claimants.FindIndex(entry => expected is null
+                    ? entry.Id.Equals(claimantId)
+                    : ReferenceEquals(entry, expected));
+                if (index < 0) return false;
 
-                var entry = _claimants[idx];
-                entry.Registration?.Dispose();
-                _claimants.RemoveAt(idx);
-
-                // No-flash rule (ICW-205): cancel the work token only when the
-                // key is not held by the published interest set. A visible
-                // tile's fill survives its frame-token fire; the next frame
-                // re-claims the same key through coalescing.
+                _claimants[index].Registration.Unregister();
+                _claimants.RemoveAt(index);
                 if (_claimants.Count == 0
                     && (_cancelWhenNoClaimants is null || _cancelWhenNoClaimants(CacheKey)))
                 {
@@ -1020,7 +970,7 @@ public sealed class TileWorkCoordinator : IDisposable
         public void CancelWork()
         {
             try { _workCts.Cancel(); }
-            catch (ObjectDisposedException) { }
+            catch (AggregateException error) { ReportCallbackFailure(CacheKey, error, "cancellation"); }
         }
 
         /// <summary>
@@ -1041,14 +991,14 @@ public sealed class TileWorkCoordinator : IDisposable
             foreach (var cb in callbacks)
             {
                 try { cb?.Invoke(CacheKey, pixels); }
-                catch { }
+                catch (Exception error) { ReportCallbackFailure(CacheKey, error, "claimant completion"); }
             }
         }
 
         public void DispatchWorkCompleted(byte[] pixels)
         {
             try { _onWorkCompleted?.Invoke(CacheKey, pixels); }
-            catch { }
+            catch (Exception error) { ReportCallbackFailure(CacheKey, error, "work completion"); }
         }
 
         /// <summary>
@@ -1069,20 +1019,34 @@ public sealed class TileWorkCoordinator : IDisposable
             foreach (var cb in callbacks)
             {
                 try { cb?.Invoke(CacheKey, ex); }
-                catch { }
+                catch (Exception error) { ReportCallbackFailure(CacheKey, error, "claimant failure"); }
             }
         }
 
         public void DispatchWorkFailed(Exception ex)
         {
             try { _onWorkFailed?.Invoke(CacheKey, ex); }
-            catch { }
+            catch (Exception error) { ReportCallbackFailure(CacheKey, error, "work failure"); }
         }
 
-        private sealed record ClaimantEntry(
-            object Id,
-            Action<BackgroundTileCacheKey, byte[]>? OnCompleted,
-            Action<BackgroundTileCacheKey, Exception>? OnFailed,
-            CancellationTokenRegistration? Registration);
+        public void ReleaseClaimants()
+        {
+            lock (_claimantLock)
+            {
+                foreach (var claimant in _claimants) claimant.Registration.Unregister();
+                _claimants.Clear();
+            }
+        }
+
+        private sealed class ClaimantEntry(
+            object id,
+            Action<BackgroundTileCacheKey, byte[]>? onCompleted,
+            Action<BackgroundTileCacheKey, Exception>? onFailed)
+        {
+            public object Id { get; } = id;
+            public Action<BackgroundTileCacheKey, byte[]>? OnCompleted { get; } = onCompleted;
+            public Action<BackgroundTileCacheKey, Exception>? OnFailed { get; } = onFailed;
+            public CancellationTokenRegistration Registration { get; set; }
+        }
     }
 }

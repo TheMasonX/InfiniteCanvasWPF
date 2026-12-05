@@ -69,6 +69,134 @@ public class TileWorkCoordinatorTests
         };
 
     [Test]
+    public void DisposalBeforeWorkerEntryRetiresAdmissionAndRejectsFurtherRequests()
+    {
+        var scheduler = new HeldWorkerScheduler();
+        using var coordinator = new TileWorkCoordinator(1, scheduler);
+        var reservation = new TestReservation();
+        var factoryCalls = 0;
+        var cancellations = 0;
+        Assert.That(coordinator.Request(Key1, _ =>
+        {
+            factoryCalls++;
+            return ValueTask.FromResult(new byte[1]);
+        }, ClaimantA, CancellationToken.None, tryReserve: _ => reservation,
+            onWorkFailed: (_, error) =>
+            {
+                if (error is OperationCanceledException) cancellations++;
+            }), Is.True);
+
+        Parallel.Invoke(coordinator.Dispose, coordinator.Dispose);
+        Assert.That(() => coordinator.Request(Key2, _ => ValueTask.FromResult(new byte[1]),
+            ClaimantB, CancellationToken.None), Throws.TypeOf<ObjectDisposedException>());
+        scheduler.RunNext();
+
+        Assert.That(factoryCalls, Is.Zero);
+        Assert.That(cancellations, Is.EqualTo(1));
+        Assert.That(reservation.DisposeCount, Is.EqualTo(1));
+        Assert.That(coordinator.GetCounters().PendingCount, Is.Zero);
+    }
+
+    [Test]
+    public void DisposeClosesAdmissionBeforeInvokingCancellationCallbacks()
+    {
+        var scheduler = new HeldWorkerScheduler();
+        using var coordinator = new TileWorkCoordinator(1, scheduler);
+        var release = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Exception? admissionError = null;
+        coordinator.Request(Key1, token =>
+        {
+            token.Register(() =>
+            {
+                try { coordinator.Request(Key2, _ => ValueTask.FromResult(new byte[1]), ClaimantB, CancellationToken.None); }
+                catch (Exception error) { admissionError = error; }
+            });
+            return new ValueTask<byte[]>(release.Task);
+        }, ClaimantA, CancellationToken.None);
+        scheduler.RunNext();
+        try
+        {
+            coordinator.Dispose();
+            Assert.That(admissionError, Is.TypeOf<ObjectDisposedException>());
+        }
+        finally { release.TrySetResult(new byte[1]); }
+        Assert.That(() => coordinator.GetCounters().PendingCount, Is.Zero.After(2, 100));
+    }
+
+    [Test]
+    [NonParallelizable]
+    public void ThrowingCallbacksLogTheirRoleAndLeaveOtherClaimantsRunning()
+    {
+        var scheduler = new HeldWorkerScheduler();
+        using var coordinator = new TileWorkCoordinator(1, scheduler);
+        var sink = new CallbackLogSink();
+        using var logger = new Serilog.LoggerConfiguration().WriteTo.Sink(sink).CreateLogger();
+        var previous = Serilog.Log.Logger;
+        try
+        {
+            Serilog.Log.Logger = logger;
+            var notified = false;
+            var reservation = new TestReservation();
+            coordinator.Request(Key1, _ => ValueTask.FromResult(new byte[1]),
+                ClaimantA, CancellationToken.None,
+                onCompleted: (_, _) => throw new InvalidOperationException("claimant failed"),
+                tryReserve: _ => reservation,
+                onWorkAdmitted: () => throw new InvalidOperationException("admission callback failed"),
+                onWorkCompleted: (_, _) => throw new InvalidOperationException("work failed"));
+            coordinator.Request(Key1, _ => ValueTask.FromResult(new byte[1]),
+                ClaimantB, CancellationToken.None, onCompleted: (_, _) => notified = true);
+
+            scheduler.RunNext();
+
+            Assert.That(notified, Is.True);
+            Assert.That(reservation.DisposeCount, Is.EqualTo(1));
+            Assert.That(coordinator.GetCounters().PendingCount, Is.Zero);
+            Assert.That(sink.Events.Select(entry => entry.Properties["Callback"].ToString().Trim('"')),
+                Is.EquivalentTo(new[] { "admission", "work completion", "claimant completion" }));
+            Assert.That(sink.Events.All(entry => entry.Properties.ContainsKey("TileKey")), Is.True);
+        }
+        finally { Serilog.Log.Logger = previous; }
+    }
+
+    [Test]
+    public void ReplacedClaimantIgnoresItsPriorCancellationToken()
+    {
+        var scheduler = new HeldWorkerScheduler();
+        using var coordinator = new TileWorkCoordinator(1, scheduler);
+        using var older = new CancellationTokenSource();
+        using var newer = new CancellationTokenSource();
+        var notified = false;
+        coordinator.Request(Key1, _ => ValueTask.FromResult(new byte[1]),
+            ClaimantA, older.Token, onCompleted: (_, _) => Assert.Fail("Old callback survived replacement."));
+        coordinator.Request(Key1, _ => ValueTask.FromResult(new byte[1]),
+            ClaimantA, newer.Token, onCompleted: (_, _) => notified = true);
+        older.Cancel();
+
+        scheduler.RunNext();
+
+        Assert.That(notified, Is.True);
+        Assert.That(coordinator.GetCounters().CompletedCount, Is.EqualTo(1));
+    }
+
+    private sealed class HeldWorkerScheduler : TaskScheduler
+    {
+        private readonly Queue<Task> _tasks = new();
+        protected override IEnumerable<Task> GetScheduledTasks() => _tasks;
+        protected override void QueueTask(Task task) => _tasks.Enqueue(task);
+        protected override bool TryExecuteTaskInline(Task task, bool previouslyQueued) => false;
+        public void RunNext() => TryExecuteTask(_tasks.Dequeue());
+    }
+
+    private sealed class CallbackLogSink : Serilog.Core.ILogEventSink
+    {
+        public List<Serilog.Events.LogEvent> Events { get; } = [];
+        public void Emit(Serilog.Events.LogEvent logEvent)
+        {
+            if (logEvent.Properties.ContainsKey("Callback")) Events.Add(logEvent);
+        }
+    }
+
+    [Test]
     public void Request_AdmitsNewWorkAndAdvancesCounters()
     {
         using var coordinator = new TileWorkCoordinator(maxConcurrency: 4);

@@ -3,7 +3,7 @@ id: ICW-370
 author: Copilot
 key: ICW-370
 title: Clean up coordinator work canceled before worker start
-status: Proposed
+status: Done
 type: Bug
 priority: P2
 tags:
@@ -51,3 +51,7 @@ The coordinator increments active work before scheduling its delegate. Cancellat
 ## Related Tasks
 
 - ICW-369.
+
+## Implementation evidence
+
+The scheduler always enters an admitted delegate for cleanup. A held scheduler cancels work before entry. The test verifies that the factory stays idle and releases its reservation once.

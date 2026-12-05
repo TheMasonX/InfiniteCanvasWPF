@@ -3,7 +3,7 @@ id: ICW-372
 author: Copilot
 key: ICW-372
 title: Preserve requests during coalesced worker retirement
-status: Proposed
+status: Done
 type: Bug
 priority: P2
 tags:
@@ -51,3 +51,7 @@ A request can arrive after the worker decides to exit but before its task report
 ## Related Tasks
 
 - ICW-034.
+
+## Implementation evidence
+
+The coalescer publishes worker ownership before executing the action. It retires ownership and completes waiting requests under one lock. A synchronous reentry regression verifies shared ownership and a subsequent fresh request.

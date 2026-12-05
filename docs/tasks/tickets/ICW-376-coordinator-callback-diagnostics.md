@@ -3,7 +3,7 @@ id: ICW-376
 author: Copilot
 key: ICW-376
 title: Report isolated coordinator callback failures
-status: Proposed
+status: Done
 type: Improvement
 priority: P2
 tags:
@@ -52,3 +52,7 @@ Coordinator callback exceptions are swallowed, so consumers cannot identify call
 ## Related Tasks
 
 - ICW-144.
+
+## Implementation evidence
+
+Tile callback errors record the cache key and callback role. A regression injects admission and completion failures and verifies logging, claimant notification, and reservation cleanup.

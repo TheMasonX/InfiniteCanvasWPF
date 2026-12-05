@@ -3,7 +3,7 @@ id: ICW-369
 author: Copilot
 key: ICW-369
 title: Close coordinator admission before disposal
-status: Proposed
+status: Done
 type: Bug
 priority: P2
 tags:
@@ -51,3 +51,7 @@ updated: 2026-12-02
 
 - ICW-029.
 - ICW-370.
+
+## Implementation evidence
+
+Disposal closes admission under the coordinator lock before it cancels work. Tests cover concurrent disposal and a request from a cancellation callback.
