@@ -72,7 +72,7 @@ The repository has strong agent instructions, focused tests, task schemas, CI, a
 
 ## Notes
 
-- Current main run 47476802979 passes quality gates and the Release build but failed 1/261 Core tests at `Request_CoalescesDuplicateCacheKey`; the test has no barrier to keep its worker active until the counter assertion. Keep this as a test-determinism fix, not a production failure claim.
+- Current audit evidence: run 47476802979 passes quality gates and the Release build but failed 1/261 Core tests at `Request_CoalescesDuplicateCacheKey`; a subsequent docs-only run 47477217597 passed the same tests without source/test changes. The counter assertion remains timing-dependent because there is no barrier to keep its worker active. Keep this as a test-determinism fix, not a production failure claim.
 - Do not attempt to fix ICW-369 through ICW-376 without deterministic reproductions, per the 2026-12-03 council review.
 - Prefer a small number of high-signal gates over a large analyzer/package rollout.
 
