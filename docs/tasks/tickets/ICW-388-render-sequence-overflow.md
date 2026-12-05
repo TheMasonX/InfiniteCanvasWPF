@@ -2,7 +2,7 @@
 id: ICW-388-render-sequence-overflow
 key: ICW-388
 title: Keep render sequence monotonic across long-running sessions
-status: Proposed
+status: Done
 type: Bug
 priority: P2
 tags:
@@ -61,3 +61,7 @@ Implement the counter-width correction and deterministic boundary test, then upd
 ## Implementation update 2026-12-04
 
 The tracker now uses a 64-bit sequence throughout its API. A regression test crosses the previous signed 32-bit boundary.
+
+## Implementation evidence
+
+CanvasFrame now retains the long render sequence without narrowing. A Windows regression publishes a frame past Int32.MaxValue.

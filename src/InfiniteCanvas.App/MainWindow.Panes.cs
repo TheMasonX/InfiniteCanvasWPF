@@ -14,11 +14,13 @@ public partial class MainWindow
         var edges = new WebEdgeOverlay(_materialReports);
         var layer = new Grid { IsHitTestVisible = false, ClipToBounds = true };
         layer.Children.Add(edges);
-        if (pane == CanvasSurface) layer.Children.Add(_tileGridOverlay);
+        var grid = new TileGridOverlay();
+        layer.Children.Add(grid);
         layer.Children.Add(slits);
         pane.BackgroundOverlay = layer;
-        _mapOverlays.Add(pane, (slits, edges));
-        foreach (var (visual, toggle) in new (FrameworkElement, CheckBox)[] { (edges, ShowWebEdgesCheckBox), (slits, ShowSlitsCheckBox) })
+        _mapOverlays.Add(pane, (slits, edges, grid));
+        foreach (var (visual, toggle) in new (FrameworkElement, CheckBox)[]
+                 { (edges, ShowWebEdgesCheckBox), (slits, ShowSlitsCheckBox), (grid, ShowTileGridCheckBox) })
             visual.SetBinding(VisibilityProperty, new Binding("IsChecked") { Source = toggle, Converter = new BooleanToVisibilityConverter() });
         UpdateEdgeAppearance();
         pane.FramePublished += UpdateMapOverlays;
@@ -26,7 +28,7 @@ public partial class MainWindow
 
     private void UpdateEdgeAppearance()
     {
-        foreach (var (_, edges) in _mapOverlays.Values)
+        foreach (var (_, edges, _) in _mapOverlays.Values)
         {
             edges.ShowMissing = ShowMissingCheckBox.IsChecked == true;
             edges.OffwebBrush = FillOffwebCheckBox.IsChecked == true ? WebEdgeOverlay.DefaultFill : null;
@@ -36,7 +38,7 @@ public partial class MainWindow
 
     private void UpdateMapOverlays(object? sender, CanvasFrame frame)
     {
-        var (slits, edges) = _mapOverlays[(CanvasControl)sender!];
+        var (slits, edges, _) = _mapOverlays[(CanvasControl)sender!];
         slits.SetViewport(frame.Viewport);
         edges.SetViewport(frame.Viewport);
     }

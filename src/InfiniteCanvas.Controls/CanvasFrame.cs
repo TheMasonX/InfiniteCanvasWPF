@@ -24,7 +24,7 @@ public sealed class CanvasFrame
         CanvasLayerPlan? layerPlan = null)
         : this(raster, items, viewport, items?.Count ?? throw new ArgumentNullException(nameof(items)),
             totalItemCount, raster?.PixelWidth ?? throw new ArgumentNullException(nameof(raster)),
-            raster.PixelHeight, checked((int)identity.RenderSequence), identity, layerPlan)
+            raster.PixelHeight, identity.RenderSequence, identity, layerPlan)
     {
     }
 
@@ -36,7 +36,7 @@ public sealed class CanvasFrame
         int totalItemCount,
         int width,
         int height,
-        int revision = 0,
+        long revision = 0,
         CanvasFrameIdentity? identity = null,
         CanvasLayerPlan? layerPlan = null)
     {
@@ -164,7 +164,7 @@ public sealed class CanvasFrame
     /// frames must pass an increasing value; the default of zero is accepted
     /// only as the first frame.
     /// </summary>
-    public int Revision { get; }
+    public long Revision { get; }
 
     public CanvasFrameIdentity Identity { get; }
 

@@ -3,7 +3,7 @@ id: ICW-384
 author: Copilot
 key: ICW-384
 title: Define a neutral extensible viewport layer lifecycle
-status: Proposed
+status: In Progress
 type: Story
 priority: P1
 tags:
@@ -79,3 +79,7 @@ The fixed `CanvasLayerKind` enum and one background/foreground UIElement slot ar
 ## Current-state delta, 2026-12-03
 
 The demo currently adds the single `_tileGridOverlay` only when `pane == CanvasSurface`; `OnCanvasFramePublished` and `UpdateTileGridLayer` also use only the primary camera and visible-tile snapshot. The new multi-view harness must catch this before ICW-384 is closed. This is a demo-host wiring defect, not evidence that a reusable layer provider API already exists.
+
+## Implementation evidence
+
+Every map projects its own tile grid. Secondary frames report pane layer visibility, and an omitted layer reports hidden. A two-map WPF probe verifies rendered grid pixels and visibility toggling. The extension provider contract remains open.

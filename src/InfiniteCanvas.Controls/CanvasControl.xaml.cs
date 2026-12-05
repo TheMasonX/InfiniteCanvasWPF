@@ -118,6 +118,7 @@ public partial class CanvasControl : UserControl
     /// <summary>Clears the host-composed overlays and resets the readouts.</summary>
     public void ClearFrame()
     {
+        _hitTestFrame = null;
         ClearRegisteredItemVisuals();
         _tooltipCache.Clear();
         SetOverlayVisibility(Visibility.Collapsed);
@@ -279,6 +280,7 @@ public partial class CanvasControl : UserControl
         }
 
         _lastPublishedIdentity = frame.Identity;
+        _hitTestFrame = frame;
         ClearRegisteredItemVisuals();
         _frameShell!.Width = frame.Width;
         _frameShell.Height = frame.Height;
@@ -344,6 +346,7 @@ public partial class CanvasControl : UserControl
         _frameShell?.Children.Remove(_foregroundOverlayHost);
         FramePresenter.Child = null;
         _frameShell = null;
+        _hitTestFrame = null;
         _frameImage = null;
         _annotationLayer = null;
     }
@@ -520,6 +523,15 @@ public partial class CanvasControl : UserControl
             || ViewModel.Camera.ScaleX == 0
             || ViewModel.Camera.ScaleY == 0)
         {
+            return;
+        }
+
+        if (_hitTestFrame is { } frame && FramePresenter.ActualWidth > 0 && FramePresenter.ActualHeight > 0 &&
+            frame.Viewport.Width > 0 && frame.Viewport.Height > 0)
+        {
+            var position = ViewportHost.TranslatePoint(viewportPoint, FramePresenter);
+            NotifyManualNavigation();
+            SetSelection(HitTestFrame(frame, position));
             return;
         }
 

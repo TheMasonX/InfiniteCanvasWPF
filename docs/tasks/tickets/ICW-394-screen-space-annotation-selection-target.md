@@ -2,7 +2,7 @@
 id: ICW-394-screen-space-annotation-selection-target
 key: ICW-394
 title: Select annotations through their visible box at zoomed-out scales
-status: Proposed
+status: In Progress
 type: Improvement
 priority: P2
 tags:
@@ -68,3 +68,7 @@ Selection should use the visible annotation-box target as presented in the curre
 ## Next Step
 
 Add a focused consumer-host test with a tiny projected annotation box and agree the minimum target size/overlap policy before changing hit testing.
+
+## Implementation evidence
+
+The accepted frame projects annotation hit targets with an eight DIP minimum. Hidden boxes retain exact hit bounds. Overlap resolves by box distance, center distance, and ordinal ID. A Windows test verifies subpixel selection, accepted frame projection, identical bounds, and a hidden box.

@@ -21,6 +21,41 @@ namespace InfiniteCanvas.Windows.Tests;
 public sealed class CanvasControlConsumerHostTests
 {
     [Test]
+    public void OverviewClickUsesAcceptedFrameAndRespectsHiddenBoxes()
+    {
+        var bounds = new SpatialBounds(500, 500, 0.1, 0.1);
+        var first = new HostItem("a", bounds);
+        var second = new HostItem("b", bounds);
+        var control = new CanvasControl { SceneSource = new HostSceneSource { Items = [second, first] } };
+        var window = new Window { Content = control, Width = 310, Height = 250, ShowInTaskbar = false };
+        try
+        {
+            window.Show();
+            var world = new SpatialBounds(0, 0, 1000, 1000);
+            var raster = CreateFrozenRaster(64, 48);
+            var sequence = (long)int.MaxValue + 1;
+            var visible = new CanvasFrame(raster, [second, first], world, 2, CanvasFrameIdentity.Default(sequence));
+            Assert.That(visible.Revision, Is.EqualTo(sequence));
+            control.PublishFrame(visible);
+            window.UpdateLayout();
+            var presenter = (FrameworkElement)control.FindName("FramePresenter");
+            var host = (FrameworkElement)control.FindName("ViewportHost");
+            var near = presenter.TranslatePoint(new Point(presenter.ActualWidth / 2 + 3, presenter.ActualHeight / 2), host);
+            control.ViewModel.Camera.Pan(-100, -50);
+            control.SelectAtViewportPoint(near);
+            Assert.That(control.SelectedItem, Is.SameAs(first));
+
+            var hidden = new CanvasFrame(raster, [first, second], world, 2, CanvasFrameIdentity.Default(sequence + 1),
+                new CanvasLayerPlan([new(CanvasLayerKind.Raster, true, 1)]));
+            control.PublishFrame(hidden);
+            Assert.That(hidden.LayerPlan.IsVisible(CanvasLayerKind.Annotations), Is.False);
+            control.SelectAtViewportPoint(near);
+            Assert.That(control.SelectedItem, Is.Null);
+        }
+        finally { window.Close(); }
+    }
+
+    [Test]
     public void RegionEditClickMovesNearestCornerWithoutADrag()
     {
         var control = new CanvasControl();

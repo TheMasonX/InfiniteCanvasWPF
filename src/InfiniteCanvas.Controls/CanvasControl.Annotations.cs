@@ -22,6 +22,61 @@ public partial class CanvasControl
     private const int MaxDetachedAnnotationOverlayStates = 256;
     private const int SelectedAnnotationZIndex = int.MaxValue;
 
+    private const double MinimumAnnotationHitSize = 8;
+    private CanvasFrame? _hitTestFrame;
+
+    private ICanvasItem? HitTestFrame(CanvasFrame frame, Point pointer)
+    {
+        var width = FramePresenter.ActualWidth;
+        var height = FramePresenter.ActualHeight;
+        if (pointer.X < 0 || pointer.X > width || pointer.Y < 0 || pointer.Y > height) return null;
+
+        var viewport = frame.Viewport;
+        var scaleX = width / viewport.Width;
+        var scaleY = height / viewport.Height;
+        var rasterBoxesVisible = RasterVisible && frame.LayerPlan.IsVisible(CanvasLayerKind.Annotations);
+        ICanvasItem? selected = null;
+        var bestDistance = double.PositiveInfinity;
+        var bestCenterDistance = double.PositiveInfinity;
+        foreach (var item in frame.Items)
+        {
+            var bounds = item.Bounds;
+            if (!bounds.Intersects(viewport)) continue;
+            var left = Math.Max(0, (bounds.X - viewport.X) * scaleX);
+            var top = Math.Max(0, (bounds.Y - viewport.Y) * scaleY);
+            var right = Math.Min(width, (bounds.Right - viewport.X) * scaleX);
+            var bottom = Math.Min(height, (bounds.Bottom - viewport.Y) * scaleY);
+            var centerX = (left + right) / 2;
+            var centerY = (top + bottom) / 2;
+            var hasVisibleBox = rasterBoxesVisible ||
+                (_annotationOverlayStates.TryGetValue(item.Id, out var overlay) && ReferenceEquals(overlay.Item, item));
+            var halfWidth = (right - left) / 2;
+            var halfHeight = (bottom - top) / 2;
+            if (hasVisibleBox)
+            {
+                halfWidth = Math.Max(halfWidth, MinimumAnnotationHitSize / 2);
+                halfHeight = Math.Max(halfHeight, MinimumAnnotationHitSize / 2);
+            }
+
+            var dx = Math.Abs(pointer.X - centerX);
+            var dy = Math.Abs(pointer.Y - centerY);
+            if (dx > halfWidth || dy > halfHeight) continue;
+            var boxDx = Math.Max(left - pointer.X, Math.Max(0, pointer.X - right));
+            var boxDy = Math.Max(top - pointer.Y, Math.Max(0, pointer.Y - bottom));
+            var distance = boxDx * boxDx + boxDy * boxDy;
+            var centerDistance = dx * dx + dy * dy;
+            if (selected is null || distance < bestDistance ||
+                (distance == bestDistance && (centerDistance < bestCenterDistance ||
+                 (centerDistance == bestCenterDistance && string.CompareOrdinal(item.Id, selected.Id) < 0))))
+            {
+                selected = item;
+                bestDistance = distance;
+                bestCenterDistance = centerDistance;
+            }
+        }
+        return selected;
+    }
+
     private void UpdateAnnotationLayer(CanvasFrame frame)
     {
         var viewport = frame.Viewport;

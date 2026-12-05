@@ -54,13 +54,8 @@ public partial class MainWindow : Window, ICanvasSceneSource
     private readonly record struct PaneFrameState(CameraSnapshot Camera, int Width, int Height,
         CanvasFrameIdentity Content, long ResidentVersion);
     private readonly DemoMaterialReports _materialReports = new();
-    private readonly Dictionary<CanvasControl, (SlitOverlay Slits, WebEdgeOverlay Edges)> _mapOverlays = [];
+    private readonly Dictionary<CanvasControl, (SlitOverlay Slits, WebEdgeOverlay Edges, TileGridOverlay TileGrid)> _mapOverlays = [];
 
-    private readonly Canvas _tileGridOverlay = new() { IsHitTestVisible = false };
-    private CameraSnapshot _lastPublishedCamera;
-    private IReadOnlyList<SampleImageTile> _lastPublishedVisibleTiles = [];
-    private CameraSnapshot? _lastGridCamera;
-    private string[]? _lastGridTileIds;
     private Point? _hoverPointerPosition;
     private AnnotationDisplayOptions _annotationDisplayOptions = AnnotationDisplayOptions.Default;
     private int _tileColumns = 2;
@@ -117,7 +112,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
         CanvasSurface.SizeChanged += OnViewportSizeChanged;
         // The canvas owns the frame shell and raster display (ICW-315). The
         // host keeps overlay composition and populates it per published frame.
-        CanvasSurface.FramePublished += OnCanvasFramePublished;
         CanvasSurface.ProviderSet = _sampleProviderSet;
         // The window is the concrete data-source implementation behind the
         // canvas boundary (ICW-312, ADR-0007). The control consumes content
@@ -786,16 +780,18 @@ public partial class MainWindow : Window, ICanvasSceneSource
         var currentSize = pane.GetViewportSize();
         if (pane.ViewModel.Camera.Capture() != camera || currentSize != viewportSize || source.Identity != state.Content)
             return;
+        if (_mapOverlays.TryGetValue(pane, out var overlays))
+            overlays.TileGrid.Update(viewport, _showTileGrid ? frame.VisibleTiles : []);
         if (pane != CanvasSurface)
         {
             if (pane == DefectViewport && !ReferenceEquals(pane.SelectedItem, selectedAtRequest)) return;
-            pane.PublishFrame(new CanvasFrame(frame.Bitmap, frame.VisibleItems, viewport, source.TotalItemCount, frameIdentity));
+            pane.PublishFrame(new CanvasFrame(frame.Bitmap, frame.VisibleItems, viewport, source.TotalItemCount, frameIdentity, CreateLayerPlan(pane, frameIdentity)));
             _publishedPanes[pane] = state;
             pane.SetLoadingState(null, false);
             _renderRequestTracker.Advance();
             return;
         }
-        PublishFrame(frame.Bitmap, frame.VisibleItems, frame.VisibleTiles, camera, frameIdentity);
+        PublishFrame(frame.Bitmap, frame.VisibleItems, camera, frameIdentity);
         _publishedPanes[pane] = state;
         _renderRequestTracker.Advance();
 
@@ -870,26 +866,17 @@ public partial class MainWindow : Window, ICanvasSceneSource
     private void PublishFrame(
         BitmapSource bitmap,
         IReadOnlyList<SampleAnnotation> annotations,
-        IReadOnlyList<SampleImageTile> visibleTiles,
         CameraSnapshot camera,
         CanvasFrameIdentity identity)
     {
-        _lastPublishedCamera = camera;
-        _lastPublishedVisibleTiles = visibleTiles;
         var frame = new CanvasFrame(
             raster: bitmap,
             items: annotations,
             viewport: camera.GetViewportBounds(bitmap.PixelWidth, bitmap.PixelHeight),
             totalItemCount: CanvasSurface.SceneSource?.TotalItemCount ?? 0,
             identity: identity,
-            layerPlan: CreateLayerPlan(identity));
+            layerPlan: CreateLayerPlan(CanvasSurface, identity));
         CanvasSurface.PublishFrame(frame);
-    }
-
-    private void OnCanvasFramePublished(object? sender, CanvasFrame frame)
-    {
-
-        UpdateTileGridLayer(_lastPublishedCamera, _lastPublishedVisibleTiles, frame.Width, frame.Height);
     }
 
     private CanvasFrameIdentity CaptureFrameIdentity(long renderSequence, string? sessionId = null)
@@ -908,89 +895,19 @@ public partial class MainWindow : Window, ICanvasSceneSource
             renderSequence);
     }
 
-    private CanvasLayerPlan CreateLayerPlan(CanvasFrameIdentity identity)
+    private CanvasLayerPlan CreateLayerPlan(CanvasControl pane, CanvasFrameIdentity identity)
     {
         return new CanvasLayerPlan(
         [
-            new(CanvasLayerKind.Raster, true, identity.RenderSequence),
+            new(CanvasLayerKind.Raster, pane.RasterVisible, identity.RenderSequence),
             new(CanvasLayerKind.BackgroundMaterial, _showBackgroundImages, identity.LayerRevisions.Background),
             new(CanvasLayerKind.DefectImagery, _showSparseImageTiles, identity.LayerRevisions.Defect),
-            new(CanvasLayerKind.TileGrid, _showTileGrid, identity.LayerRevisions.TileGrid),
-            new(CanvasLayerKind.Annotations, true, identity.LayerRevisions.Annotations),
+            new(CanvasLayerKind.TileGrid, _mapOverlays.ContainsKey(pane) && _showTileGrid, identity.LayerRevisions.TileGrid),
+            new(CanvasLayerKind.Annotations, _annotationDisplayOptions.ShowBoxes, identity.LayerRevisions.Annotations),
             new(CanvasLayerKind.Labels, _annotationDisplayOptions.ShowLabels, identity.LayerRevisions.Annotations),
-            new(CanvasLayerKind.Selection, CanvasSurface.SelectedItem is not null, identity.SelectionRevision),
-            new(CanvasLayerKind.Pixelometer, true, identity.LayerRevisions.Pixelometer)
+            new(CanvasLayerKind.Selection, pane.SelectedItem is not null, identity.SelectionRevision),
+            new(CanvasLayerKind.Pixelometer, pane.ReadoutVisibility == Visibility.Visible, identity.LayerRevisions.Pixelometer)
         ]);
-    }
-
-    private void UpdateTileGridLayer(CameraSnapshot camera, IReadOnlyList<SampleImageTile> visibleTiles, int frameWidth, int frameHeight)
-    {
-        var gridLayer = _tileGridOverlay;
-        if (!_showTileGrid)
-        {
-            gridLayer.Children.Clear();
-            _lastGridCamera = null;
-            _lastGridTileIds = null;
-            return;
-        }
-
-        // ICW-326: the grid is built from the camera-visible tile set, not the
-        // whole scene. Per-frame cost now scales with the visible tiles in the
-        // publish hot path instead of the total scene size.
-        var tileIds = new string[visibleTiles.Count];
-        for (var i = 0; i < visibleTiles.Count; i++)
-        {
-            tileIds[i] = visibleTiles[i].Id;
-        }
-
-        // Skip the rebuild when neither the camera nor the visible tile set
-        // changed since the last publish (for example a tile-completion
-        // re-render at an unchanged camera).
-        if (_lastGridCamera == camera
-            && _lastGridTileIds is not null
-            && _lastGridTileIds.AsSpan().SequenceEqual(tileIds))
-        {
-            return;
-        }
-
-        _lastGridCamera = camera;
-        _lastGridTileIds = tileIds;
-
-        gridLayer.Children.Clear();
-        var gridBrush = new SolidColorBrush(Color.FromArgb(180, 40, 210, 190));
-        gridBrush.Freeze();
-
-        var sceneY = _sceneBounds.Y;
-        var sceneX = _sceneBounds.X;
-        foreach (var worldX in visibleTiles.SelectMany(tile => new[] { tile.Bounds.X, tile.Bounds.Right }).Distinct())
-        {
-            var screenX = camera.WorldToScreen(worldX, sceneY).X;
-            gridLayer.Children.Add(new Line
-            {
-                X1 = screenX,
-                X2 = screenX,
-                Y1 = 0,
-                Y2 = frameHeight,
-                Stroke = gridBrush,
-                StrokeThickness = 1,
-                SnapsToDevicePixels = true
-            });
-        }
-
-        foreach (var worldY in visibleTiles.SelectMany(tile => new[] { tile.Bounds.Y, tile.Bounds.Bottom }).Distinct())
-        {
-            var screenY = camera.WorldToScreen(sceneX, worldY).Y;
-            gridLayer.Children.Add(new Line
-            {
-                X1 = 0,
-                X2 = frameWidth,
-                Y1 = screenY,
-                Y2 = screenY,
-                Stroke = gridBrush,
-                StrokeThickness = 1,
-                SnapsToDevicePixels = true
-            });
-        }
     }
 
     private void FitSceneToWidth()
@@ -1630,7 +1547,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
         await _renderAction.DisposeAsync();
         await _generationGate.WaitAsync();
         _generationGate.Release();
-        CanvasSurface.FramePublished -= OnCanvasFramePublished;
         CanvasSurface.DetachFrameShell();
         foreach (var registration in _paneInterest.Values) registration.Dispose();
         foreach (var buffer in _paneBuffers.Values) buffer.Dispose();

@@ -101,10 +101,9 @@ public sealed class CanvasLayerPlan
 
     public IReadOnlyList<CanvasLayerDescriptor> Layers => Array.AsReadOnly(_layers);
 
-    public bool IsVisible(CanvasLayerKind kind)
-    {
-        return _layers.First(layer => layer.Kind == kind).IsVisible;
-    }
+    /// <summary>Returns false for layers omitted by the host.</summary>
+    public bool IsVisible(CanvasLayerKind kind) =>
+        _layers.Any(layer => layer.Kind == kind && layer.IsVisible);
 }
 
 public sealed class CanvasSceneChangedEventArgs(CanvasFrameIdentity identity) : EventArgs
