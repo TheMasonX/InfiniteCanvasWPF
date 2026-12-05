@@ -291,3 +291,62 @@ Additional older findings not re-proven in this round are not silently promoted 
 
 ### Keep the layer-plan as the visibility authority
 
+The visibility plan currently controls only selected paths; it is not a complete publication/rendering authority. R3-F01 is a concrete symptom. Make every frame-driven control layer consume its visibility entry, or narrow the plan/documentation so it does not promise more than the renderer applies. Prefer one explicit state preparation step before mutating the WPF tree.
+
+### Extract behavior, not files
+
+The `MainWindow` partial split does not create module boundaries because its state remains shared. The best extraction candidate is the live-scene append transaction: it already has a defined input, staged-row operation, commit boundary, and scene-revision output. A separate pane-lifecycle module is another plausible seam. Replace source-text tests with behavior tests before extraction; otherwise tests will preserve implementation shape rather than the contract.
+
+### Measure shared-session costs before incremental complexity
+
+`ViewportInterestRegistry` rebuilding and O(N) accepted-frame hit testing are measurable workload questions, not reasons to introduce speculative generic abstractions. Establish representative tile/item/pane counts, measure UI-thread time and allocations, then optimize only the demonstrated bottleneck.
+
+---
+
+## 6. Task reconciliation and recommended order
+
+1. **ICW-384:** add the labels-only / boxes-only visibility regression and make the WPF overlay obey the frame plan. No new ticket.
+2. **ICW-340:** update the stale agent guidance. Current source invokes `FrameLayersPublishing` before freshness/hit-test commit; the post-commit `UpdateAnnotationLayer` provider callbacks are the separate exception boundary. Test preservation of previously accepted tooltip registrations.
+3. **ICW-391:** reopened to In Progress in this audit update; add the historical nested v1 migration test. The ticket already requires nested v1 coverage.
+4. **ICW-321 / renderer quality owner:** keep the pixel-center sampling mismatch separate from the dead LockBits removal; add an exact pixel regression.
+5. **ICW-372:** add a deterministic coalescer retirement-boundary test.
+6. **ICW-382 / ICW-386:** add the deterministic stale-render barrier test and specify item immutability across frame lifetime.
+7. **ICW-368 / ADR-0003:** decide live-history retention and/or segmented index architecture; bound catch-up work per UI turn without breaking its transaction.
+8. **ICW-394 / ICW-347:** measure accepted-frame hit-test costs at high visible item counts.
+9. **ICW-381:** measure registry allocation and fairness with 2, 8, and 16 panes.
+10. **ICW-384 / ICW-054:** bound or document annotation colour-cache cardinality.
+
+No duplicate task key is recommended. This report does not claim the above changes are implemented.
+
+---
+
+## 7. CI and validation evidence
+
+- Documentation publication commit `37b52f2d0b1adbca05ac7f38c5a41129bf511ea2` initially failed only `quality-gates` because the newly published own audit contained trailing Markdown spaces. Its `build-and-test` job passed.
+- The trailing whitespace was removed without changing report substance in commit `54d0491ceaf21ba725023d613999db5b56a6f3b4`. The follow-up task-reconciliation commit is `93352be91344c2b4a7a464baed14e9fa3987c5ef`; it only changes ICW-340/384/391 and the two trackers.
+- CI run [47474959830](https://github.com/TheMasonX/InfiniteCanvasWPF/actions/runs/47474959830) for the correction commit passed both jobs: task-tracker validation, whitespace check, solution restore/build, Core tests, Windows tests, FastNoise native provisioning, and benchmark build.
+- The earlier source commit `6ffec78` also has a green CI run `47470562442`.
+- No local build, WPF runtime reproduction, performance benchmark, dependency vulnerability scan, or byte-preserving invalid-UTF-8 check was performed as part of this pass.
+
+---
+
+## 8. Assumptions and open questions
+
+1. `6ffec78` is the current application/source fixed point. `54d0491` adds audit documents only; no source files changed between them.
+2. Live-mode retention is intentionally unbounded in the current sample implementation. Product intent (demo-only versus production inspection) is not stated by source and must be decided.
+3. The 16-pane settings ceiling is representative of the intended multi-viewport load; actual target tile counts and item counts are unknown.
+4. The new labels-only finding follows directly from provider output and WPF stroke assignment. It was not visually reproduced in a live WPF window during this pass.
+5. The publication-failure finding establishes source ordering, not how often external providers throw. The public provider methods are host code and have no non-throwing guarantee in the interface.
+6. Performance priorities for hit testing, registry aggregation, brush caches, and live indexing require representative measurements.
+7. It is unknown whether 16-bit, floating-point, colour, or multi-frame source imagery is a product requirement. The current tile payload contract is byte-based Gray8.
+8. The alleged invalid UTF-8 byte in `MainWindow.xaml.cs` was not verified with a byte-preserving checkout; only the mojibake comment text was observed.
+
+---
+
+## 9. Coverage and limitations
+
+**Read in detail:** `MainWindow.RenderFrameAsync`, `MainWindow.LiveSimulation`, `CanvasControl.PublishFrame`, annotation overlay composition and hit testing, `SampleAnnotationVisualProvider`, `CanvasFrame`, `CanvasLayerPlan`, `CanvasUserSettingsStore`, `LiveSpatialIndexService`, `BackgroundTileMaterializer` retry and eviction, `ViewportInterestRegistry`, `EncodedImageTileSource`, focused consumer-host and settings tests, owning task records, CI workflow results, and relevant prior audit reports.
+
+**Not exhaustively re-read:** every source file, every historical audit, all test bodies, the complete XAML visual tree, benchmark implementations, or all external adapter hosts. No complete security audit or static analyzer run was performed.
+
+**No repository application code was changed.** The publication and reconciliation changes are documentation/task-record changes only. This report was prepared against the pre-audit documentation HEAD above; the publication commit also updates the canonical ICW-340, ICW-384, and ICW-391 task records and both trackers.
