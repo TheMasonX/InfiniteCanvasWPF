@@ -19,7 +19,7 @@ The current source has a more important issue than the remaining report-volume o
 
 The previous audit's main correctness findings remain open: annotation-provider callbacks can fail after frame identity/hit-test state is advanced but before raster and view-model commit; defect patches use a pixel-top-left sampling coordinate while background tiles use pixel centers; and repeated input changes can cause each completed render to be discarded. The nested version-1 settings migration finding is also confirmed. Live-mode growth is confirmed and is more concerning than a simple memory leak: the live spatial index periodically rebuilds an index over all retained history, so cumulative build work grows quadratically with stream length if full history is never bounded or segmented.
 
-No P0 finding was identified. The top actions are to fix and behavior-test layer visibility, make frame publication robust against provider failure, correct pixel-center sampling, decide the live-history retention/index strategy, and make the coordinator test deterministic. Several external Round 2 statements are narrowed below rather than copied forward unchanged.
+No P0 finding was identified. The top actions are to fix and behavior-test layer visibility, make frame publication robust against provider failure, correct pixel-center sampling, decide the live-history retention/index strategy, and make the coordinator tests deterministic. A second CI run also timed out waiting for a materializer callback; the current source exposes a separate same-key completion-handoff window that can suppress the original request's callback. That mechanism is source-backed, but the CI failure's exact interleaving was not captured. Several external Round 2 statements are narrowed below rather than copied forward unchanged.
 
 ### Finding register
 
@@ -37,6 +37,7 @@ No P0 finding was identified. The top actions are to fix and behavior-test layer
 | R3-F10 | Viewport-interest aggregation rebuilds combined sets and priority maps on every pane update | P3 / measure | 100% mechanism; impact unmeasured | Corroboration |
 | R3-F11 | Coalescer can strand a request in the gap between worker exit and task completion | P2 | 95% mechanism; rare timing window | Revalidated prior finding; corrects a historical “confirmed clean” audit |
 | R3-F12 | Duplicate-key coordinator test assumes an immediate factory is still active when counters are read | P3 (test reliability) | 99% | CI failure / test-design issue; existing owner ICW-386 |
+| R3-F13 | Same-key materializer request can replace attempt identity after coordinator retirement but before completion dispatch, suppressing the earlier caller callback | P2 | 99% mechanism; 70% attribution of CI timeout | Source-level race; existing owner ICW-076 + ICW-386 |
 
 ---
 
@@ -265,6 +266,35 @@ Sources:
 - [Coordinator schedules work through Task.Run](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/6ffec788c20d078d2ae398caf54f1ed70104425e/src/InfiniteCanvas.Rendering/TileWorkCoordinator.cs#L480-L545)
 
 
+### R3-F13 — Same-key materializer request can replace attempt identity during coordinator completion handoff
+
+**Priority:** P2
+**Confidence:** 99% for the source-order race; approximately 70% that this exact interleaving caused the CI timeout described below.
+**Provenance:** New source-level correctness finding; extends ICW-076's existing same-epoch completion acceptance criteria.
+
+The materializer and coordinator do not share one atomic terminal-state transition:
+
+1. BackgroundTileMaterializer.Request records the current _inFlightEpochs and _inFlightAttemptIds for a key. If it sees an existing in-flight materialization, it allocates a replacementAttemptId and then asks the coordinator to coalesce the request.
+2. A completed coordinator worker enters HandleWorkStopped, decrements _activeCount, and removes the completed TileWorkItem from the coordinator's _items dictionary.
+3. Only after HandleWorkStopped returns does StartWorkItem invoke DispatchWorkCompleted, which calls the materializer's Complete callback. The materializer therefore still reports the old attempt as in-flight during this gap.
+4. A new same-key BackgroundTileMaterializer.Request entering the gap observes the old materializer attempt, but the coordinator no longer has the old worker in _items. It admits a new worker rather than coalescing with the completed one. Its onWorkAdmitted callback changes _inFlightAttemptIds[key] to the replacement attempt.
+5. When the old worker's delayed materializer completion callback finally runs, Complete sees the attempt-ID mismatch and rejects it as stale. The old claimant's NotifyCompleted then also fails the completed-attempt check. The first caller's completion callback can be suppressed even though its source operation succeeded. The replacement work may subsequently complete for the newer caller, but the first caller has no remaining completion path.
+
+This violates the declared equal-key coalescing/callback contract and can leave a render or host operation waiting for a callback that will never arrive. It can also perform duplicate source work in a narrow terminal-handoff interval. The code ordering establishes the race; the CI run does not prove it was the precise cause of the observed timeout.
+
+**CI correlation, not proof:** run [47477496991](https://github.com/TheMasonX/InfiniteCanvasWPF/actions/runs/47477496991) for commit 87f1150 failed one Core test, BackgroundTileMaterializerTests.Request_CoalescesEqualVariantAndCachesValidatedPayload, at line 156 while waiting for the first caller's completed event. Core reported 260/261; Windows tests and benchmark build were skipped. The test submits two equal-key requests against an immediately completing CountingSource, which makes the terminal-handoff window reachable but does not control it. Earlier and subsequent documentation-only runs passed; no trace captured the exact interleaving.
+
+**Recommendation:** keep ICW-076 as the canonical implementation owner and use ICW-386 for the deterministic barrier seam. Add a barrier after HandleWorkStopped removes the terminal item but before DispatchWorkCompleted invokes the materializer. Submit another same-key request while the barrier is held, then release it. Assert the original and new claimant callbacks are both delivered exactly once, the coalescing contract does not silently lose a waiter, the resident payload is correct, and reservation accounting releases exactly once. Prefer an atomic terminal handoff or a coordinator/materializer state protocol that keeps terminal completion discoverable until all callback ownership has transferred. Do not fix the test by increasing its timeout.
+
+**Existing owners:** ICW-076 (In Progress, P0) and ICW-386 (Proposed, deterministic test seams). Do not create a new task key.
+
+Sources:
+- [Materializer request and attempt replacement](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/6ffec788c20d078d2ae398caf54f1ed70104425e/src/InfiniteCanvas.Rendering/BackgroundTileMaterializer.cs#L179-L260)
+- [Materializer complete/notify attempt checks](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/6ffec788c20d078d2ae398caf54f1ed70104425e/src/InfiniteCanvas.Rendering/BackgroundTileMaterializer.cs#L329-L394)
+- [Coordinator completion order](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/6ffec788c20d078d2ae398caf54f1ed70104425e/src/InfiniteCanvas.Rendering/TileWorkCoordinator.cs#L490-L539)
+- [Coordinator removes the work item before callback dispatch](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/6ffec788c20d078d2ae398caf54f1ed70104425e/src/InfiniteCanvas.Rendering/TileWorkCoordinator.cs#L572-L608)
+- [Current equal-variant materializer test](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/6ffec788c20d078d2ae398caf54f1ed70104425e/tests/InfiniteCanvas.Tests/BackgroundTileMaterializerTests.cs#L144-L167)
+
 ---
 
 ## 3. External Round 2 audit — independent reconciliation
@@ -337,6 +367,7 @@ The `MainWindow` partial split does not create module boundaries because its sta
 9. **ICW-381:** measure registry allocation and fairness with 2, 8, and 16 panes.
 10. **ICW-384 / ICW-054:** bound or document annotation colour-cache cardinality.
 11. **ICW-386:** replace the duplicate-key active-count timing assumption with a blocked-factory barrier; rerun the full CI suite to confirm stability.
+12. **ICW-076 / ICW-386:** reproduce the same-key materializer terminal-handoff window with a barrier between coordinator item removal and materializer completion dispatch; preserve every registered callback and reservation invariant.
 
 No duplicate task key is recommended. This report does not claim the above changes are implemented.
 
@@ -349,7 +380,9 @@ No duplicate task key is recommended. This report does not claim the above chang
 - CI run [47474959830](https://github.com/TheMasonX/InfiniteCanvasWPF/actions/runs/47474959830) for the correction commit passed both jobs: task-tracker validation, whitespace check, solution restore/build, Core tests, Windows tests, FastNoise native provisioning, and benchmark build.
 - The task-reconciliation commit `93352be` passed both CI jobs in run [47476353441](https://github.com/TheMasonX/InfiniteCanvasWPF/actions/runs/47476353441).
 - The final audit publication commit `9d7b354` passed `quality-gates` and the Release solution build in run [47476802979](https://github.com/TheMasonX/InfiniteCanvasWPF/actions/runs/47476802979), but Core tests failed 1/261 at `TileWorkCoordinatorTests.Request_CoalescesDuplicateCacheKey` (`ActiveCount` expected 1, observed 0). The Windows test and benchmark steps were skipped after that failure. R3-F12 explains why the test has no deterministic guarantee that the worker remains active until its counter assertion.
-- A subsequent documentation-only commit `05015a4` made no source or test changes; its run [47477217597](https://github.com/TheMasonX/InfiniteCanvasWPF/actions/runs/47477217597) passed both CI jobs, all Core and Windows tests, and benchmark build. Together with the earlier green source run `47470562442`, this supports a timing-sensitive test rather than a repeatable production failure. The missing barrier remains a test reliability defect; a green rerun does not establish that the assertion is deterministic.
+- A subsequent documentation-only commit `05015a4` made no source or test changes; run [47477217597](https://github.com/TheMasonX/InfiniteCanvasWPF/actions/runs/47477217597) passed both CI jobs, all Core and Windows tests, and benchmark build. Run [47477347749](https://github.com/TheMasonX/InfiniteCanvasWPF/actions/runs/47477347749) for 05d92e9 also passed the same test and benchmark jobs after the ICW-386 documentation update.
+- Run [47477496991](https://github.com/TheMasonX/InfiniteCanvasWPF/actions/runs/47477496991) for 87f1150 passed quality-gates, restore, and Release build, then failed 1/261 Core tests: BackgroundTileMaterializerTests.Request_CoalescesEqualVariantAndCachesValidatedPayload timed out waiting for its first completion callback at line 156. Windows tests and benchmark build were skipped. R3-F13 describes a source-level completion-handoff race consistent with that timeout; the exact interleaving was not captured, so this remains a strong hypothesis requiring deterministic reproduction, not a proven attribution.
+- The repeated documentation-only runs change no application or test code. The intermittent coordinator counter failure (R3-F12) and this callback timeout (R3-F13) should be treated as two separate test/concurrency signals, not collapsed into one flaky-test explanation.
 - No local build, WPF runtime reproduction, performance benchmark, dependency vulnerability scan, or byte-preserving invalid-UTF-8 check was performed as part of this pass.
 
 ---
@@ -364,12 +397,13 @@ No duplicate task key is recommended. This report does not claim the above chang
 6. Performance priorities for hit testing, registry aggregation, brush caches, and live indexing require representative measurements.
 7. It is unknown whether 16-bit, floating-point, colour, or multi-frame source imagery is a product requirement. The current tile payload contract is byte-based Gray8.
 8. The alleged invalid UTF-8 byte in `MainWindow.xaml.cs` was not verified with a byte-preserving checkout; only the mojibake comment text was observed.
+9. R3-F13's race is established by source ordering, but the CI timeout's precise cause is not proven without a deterministic interleaving trace.
 
 ---
 
 ## 9. Coverage and limitations
 
-**Read in detail:** `MainWindow.RenderFrameAsync`, `MainWindow.LiveSimulation`, `CanvasControl.PublishFrame`, annotation overlay composition and hit testing, `SampleAnnotationVisualProvider`, `CanvasFrame`, `CanvasLayerPlan`, `CanvasUserSettingsStore`, `LiveSpatialIndexService`, `BackgroundTileMaterializer` retry and eviction, `ViewportInterestRegistry`, `EncodedImageTileSource`, focused consumer-host and settings tests, owning task records, CI workflow results, and relevant prior audit reports.
+**Read in detail:** `MainWindow.RenderFrameAsync`, `MainWindow.LiveSimulation`, `CanvasControl.PublishFrame`, annotation overlay composition and hit testing, `SampleAnnotationVisualProvider`, `CanvasFrame`, `CanvasLayerPlan`, `CanvasUserSettingsStore`, `LiveSpatialIndexService`, `BackgroundTileMaterializer` request/attempt/completion paths, `TileWorkCoordinator` work-item retirement and callback dispatch, retry and eviction, `ViewportInterestRegistry`, `EncodedImageTileSource`, focused consumer-host/materializer/coordinator/settings tests, owning task records, CI workflow results, and relevant prior audit reports.
 
 **Not exhaustively re-read:** every source file, every historical audit, all test bodies, the complete XAML visual tree, benchmark implementations, or all external adapter hosts. No complete security audit or static analyzer run was performed.
 
