@@ -69,8 +69,8 @@ This review uses Matt Pocock's architecture vocabulary: module, interface, depth
 
 ### A-01 — Make accepted-frame publication one coherent operation
 
-**Strength:** Strong  
-**Priority:** P2  
+**Strength:** Strong
+**Priority:** P2
 **Confidence:** 98%
 
 The new work increases the number of representations that must agree for one viewport:
@@ -92,8 +92,8 @@ The architectural opportunity is not another generic layer interface. It is a de
 
 ### A-02 — Keep pixel sampling phase in one place
 
-**Strength:** Strong  
-**Priority:** P2  
+**Strength:** Strong
+**Priority:** P2
 **Confidence:** 98%
 
 The tile renderer has an explicit pixel-center rule. The defect renderer independently calculates world coordinates using pixel top-left positions. These are two implementations of one coordinate convention, and their behavior diverges at fractional boundaries.
@@ -102,8 +102,8 @@ The right improvement is a shared sampling rule or pure mapping function used by
 
 ### A-03 — Preserve the accepted-frame hit-test semantics, but measure the linear scan
 
-**Strength:** Worth exploring  
-**Priority:** P3  
+**Strength:** Worth exploring
+**Priority:** P3
 **Confidence:** 100% for the linear scan, 80% for the user-visible impact
 
 Using the accepted frame is correct: the hit test uses the same camera and item list as the raster the user sees. The new test deliberately changes the live camera after publication and confirms that selection still follows the accepted frame. It also verifies hidden annotation boxes and deterministic tie-breaking.
@@ -114,8 +114,8 @@ Do not discard accepted-frame correctness to recover the old source-query path. 
 
 ### A-04 — Continue deepening the scene/render host rather than adding forwarding wrappers
 
-**Strength:** Strong  
-**Priority:** P2  
+**Strength:** Strong
+**Priority:** P2
 **Confidence:** 96%
 
 `MainWindow.xaml.cs` still owns scene generation, tile geometry, per-pane render orchestration, source identity, cache interests, buffer ownership, viewport policy, and application UI. The latest changes add more frame-dependent work to this file. This is an existing ICW-349/ICW-385 concern, not a new ticket.
@@ -126,8 +126,8 @@ Continue toward a scene/session module that owns coherent scene state and a pane
 
 ### F-01 — Defect patches sample pixel top-left instead of pixel center
 
-**Priority:** P2  
-**Confidence:** 99%  
+**Priority:** P2
+**Confidence:** 99%
 **Type:** Confirmed coordinate-phase inconsistency
 
 `DrawResidentTile` decides which tile owns a destination pixel by its center. Its source-coordinate calculation includes `+0.5` in screen space and `-0.5` in source space. That is an explicit convention in the current compositor.
@@ -159,8 +159,8 @@ Evidence:
 
 ### F-02 — A provider failure can leave the hit-test frame and tile grid ahead of the raster
 
-**Priority:** P2  
-**Confidence:** 99% for the state-ordering mechanism  
+**Priority:** P2
+**Confidence:** 99% for the state-ordering mechanism
 **Type:** Confirmed partial-publication path
 
 The host updates `TileGridOverlay` before it calls `pane.PublishFrame`. Inside `PublishFrame`, the control assigns `_lastPublishedIdentity` and `_hitTestFrame`, clears registered visuals, updates shell and region state, and calls `UpdateAnnotationLayer(frame)`. Only after that method returns does it assign `_frameImage.Source` and apply the frame to `ViewModel`.
@@ -197,8 +197,8 @@ Evidence:
 
 ### F-03 — Camera changes during rendering can suppress every completed frame while input continues
 
-**Priority:** P2  
-**Confidence:** 99% mechanism, 80% user impact under the timing condition  
+**Priority:** P2
+**Confidence:** 99% mechanism, 80% user impact under the timing condition
 **Type:** Confirmed conditional interactivity regression, round-5 S-01
 
 After the worker finishes, `RenderFrameAsync` returns without publication whenever the current camera differs from the captured camera, viewport size differs, or source identity changed. The prior raster remains in the frame shell. The control does not reproject or transform that raster while waiting for the replacement frame.
@@ -223,8 +223,8 @@ Evidence:
 
 ### F-04 — Accepted-frame hit testing changes click cost from indexed lookup to a full visible-item scan
 
-**Priority:** P3  
-**Confidence:** 100% mechanism, 80% scaling concern  
+**Priority:** P3
+**Confidence:** 100% mechanism, 80% scaling concern
 **Type:** Scalability risk, not a demonstrated latency regression
 
 The new hit test correctly uses `CanvasFrame.Viewport`, the presenter's current dimensions, and `frame.Items`. This avoids mixing the accepted raster with the live camera or a changed scene source.
@@ -244,8 +244,8 @@ Evidence:
 
 ### F-05 — Nested version-1 settings skip the legacy 96-pixel migration
 
-**Priority:** P3  
-**Confidence:** 100%  
+**Priority:** P3
+**Confidence:** 100%
 **Type:** Confirmed compatibility regression, round-5 S-02
 
 The previous version-1 settings store wrote the nested shape `{ Version, Display, DemoSimulation }`. Its load path applied the 96-to-zero migration after both nested and flat deserialization.
@@ -271,8 +271,8 @@ Evidence:
 
 ### F-06 — Live catch-up has no row or time budget
 
-**Priority:** P3  
-**Confidence:** 100% unbounded loop, 80% impact after a long stall  
+**Priority:** P3
+**Confidence:** 100% unbounded loop, 80% impact after a long stall
 **Type:** Responsiveness risk, round-5 S-03
 
 `AppendLiveRowsAsync` computes a target scene bottom from accumulated travel, then stages rows in a `while` loop until generated rows reach that bottom. There is no maximum row count or elapsed-time budget. Once generation finishes, the method publishes every staged row synchronously: it mutates tile collections, the background source, bounds lookup, defect queue, and material reports before updating scene bounds and revisions.
