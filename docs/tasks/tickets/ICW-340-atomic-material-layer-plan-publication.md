@@ -75,7 +75,7 @@ The external layer list and dirty-layer rules require product confirmation. Keep
 
 ### Agent Guidance
 
-Start with a failure-injection consumer-host test. The current control updates freshness identity, clears registered visuals, and sizes the persistent shell before it invokes `FrameLayersPublishing`. A callback exception therefore already leaves control-visible partial state. Do not catch and ignore the exception.
+Start with deterministic failure-injection consumer-host tests at both publication boundaries. Current `PublishFrame` calls `EnsureFrameShell`, then invokes `FrameLayersPublishing` before committing `_lastPublishedIdentity` and `_hitTestFrame`. Its catch calls `ClearRegisteredItemVisuals`, which clears registrations from the previously accepted frame too. After the preparation callback succeeds, the control commits identity/hit-test state and calls `UpdateAnnotationLayer` before assigning the new raster and applying the ViewModel frame. `UpdateAnnotationLayer` invokes host-owned `ICanvasItemVisualProvider` methods; if one throws, the accepted identity/hit-test/overlay state can diverge from the old raster/ViewModel. Do not catch and ignore either failure.
 
 Choose and document one contract before moving production code:
 
@@ -127,3 +127,10 @@ Add a regression that publishes a tooltip-bearing annotation frame, injects a ne
 - the callback exception is still surfaced.
 
 This is distinct from the existing test, which verifies only ViewModel item preservation and removal of the temporary registered visual. The prep-only callback policy remains correct; the cleanup scope needs to be narrowed or restored transactionally.
+
+
+### Current-source audit delta — 2026-12-04
+
+The earlier Agent Guidance described the preparation callback as running after freshness identity and hit-test state were committed. That ordering is stale: the callback currently runs first, after shell creation but before identity/hit-test mutation. Its catch still clears all registered item visuals, including prior accepted tooltip registrations.
+
+A separate atomicity gap follows a successful preparation callback: `PublishFrame` commits `_lastPublishedIdentity` and `_hitTestFrame`, then invokes `UpdateAnnotationLayer`. That method calls host-provided `CanProvide`, `GetSeverity`, `GetPriority`, and `GetVisual` methods before the raster and ViewModel are advanced. A throwing provider can therefore leave a mixed frame. Add failure-injection coverage for both boundaries.
