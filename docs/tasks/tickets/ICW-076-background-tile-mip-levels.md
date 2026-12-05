@@ -13,6 +13,7 @@ related:
   - ICW-337
   - ICW-339
   - ICW-343
+  - ICW-386
 links:
   - docs/tasks/README.md
   - src/InfiniteCanvas.Rendering/BackgroundTileMaterializer.cs
@@ -21,7 +22,7 @@ links:
   - docs/audits/external-material-inspection-readiness-audit-26-08-08-12-35-58.md
   - docs/audits/external-material-source-annotation-readiness-audit-26-08-08.md
 created: 2026-07-25
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # ICW-076 - Add background tile mip-level fetching for zoomed-out views
@@ -60,6 +61,7 @@ Add zoom-dependent mip selection to the background tile path so zoomed-out views
 - The active resident payload map and raster lookup preserve source identity, tile identity, content revision, and mip level. Equal tile IDs cannot collide across those fields.
 - The materializer coalesces concurrent equal requests. Cancellation or scene replacement cannot leave a reservation behind, cancel another frame's shared fill, or publish a completion into a replacement scene.
 - A deterministic same-epoch cancel-and-re-request test proves completion ordering, one resident result, one reservation release, and the correct callback.
+- A deterministic same-key request at the coordinator terminal-handoff boundary proves that every accepted claimant receives exactly one completion callback even when the prior work item has been removed from coordinator tracking but its materializer completion callback has not yet run.
 - Synthetic mip generation is deterministic and low-pass filtered; regression coverage distinguishes it from floor-coordinate point sampling.
 - Pixelometer sampling remains mip-zero and non-blocking until a separately designed point-sampling source capability exists.
 - The behavior is documented in the tracker and linked from the requirements registry.
@@ -185,6 +187,8 @@ ICW-343 owns the adapter boundary and sample-data extraction.
 
 ## Related Tasks
 
+- ICW-386
+
 ## Audit Synthesis Update, 2026-08-22
 
 Require canonical source identity equality across requests, cache keys, payloads, and callbacks.
@@ -205,3 +209,13 @@ External adapter evidence and broader host stress remain open.
 - ICW-047
 - ICW-066
 - ICW-074
+
+## Same-epoch completion handoff audit extension, 2026-12-04
+
+A source-level race exists between coordinator worker retirement and materializer completion publication. TileWorkCoordinator.StartWorkItem calls HandleWorkStopped before DispatchWorkCompleted. HandleWorkStopped removes the terminal worker from coordinator _items, while the materializer still records its _inFlightEpochs and _inFlightAttemptIds until Complete later acquires the materializer gate.
+
+A same-key request in that interval sees the old materializer attempt but no corresponding coordinator item. The coordinator admits new work, and onWorkAdmitted replaces the materializer's attempt ID. The old completion callback then fails the attempt-ID check; the original claimant's NotifyCompleted also fails the completed-attempt check. The original caller can therefore miss its completion notification even though its source operation succeeded. The source ordering establishes the race mechanism; it is not yet proven that this was the exact interleaving behind CI run 47477496991's callback timeout.
+
+Add a deterministic barrier after coordinator item removal and before DispatchWorkCompleted. Submit a same-key request while the barrier is held, then release it. Assert both the original and new claimant callbacks are delivered exactly once, the intended equal-key coalescing contract is preserved without silently losing a waiter, the correct payload becomes resident, and reservation bytes are released exactly once. Do not increase the existing two-second test timeout as a substitute for testing this interleaving.
+
+**Existing owners:** ICW-076 owns the materializer and completion semantics; ICW-386 owns deterministic scheduler/barrier seams. No duplicate task is required.
