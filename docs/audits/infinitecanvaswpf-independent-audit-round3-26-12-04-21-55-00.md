@@ -19,7 +19,7 @@ The current source has a more important issue than the remaining report-volume o
 
 The previous audit's main correctness findings remain open: annotation-provider callbacks can fail after frame identity/hit-test state is advanced but before raster and view-model commit; defect patches use a pixel-top-left sampling coordinate while background tiles use pixel centers; and repeated input changes can cause each completed render to be discarded. The nested version-1 settings migration finding is also confirmed. Live-mode growth is confirmed and is more concerning than a simple memory leak: the live spatial index periodically rebuilds an index over all retained history, so cumulative build work grows quadratically with stream length if full history is never bounded or segmented.
 
-No P0 finding was identified. The top actions are to fix and behavior-test layer visibility, make frame publication robust against provider failure, correct pixel-center sampling, and decide the live-history retention/index strategy. Several external Round 2 statements are narrowed below rather than copied forward unchanged.
+No P0 finding was identified. The top actions are to fix and behavior-test layer visibility, make frame publication robust against provider failure, correct pixel-center sampling, decide the live-history retention/index strategy, and make the coordinator test deterministic. Several external Round 2 statements are narrowed below rather than copied forward unchanged.
 
 ### Finding register
 
@@ -36,6 +36,7 @@ No P0 finding was identified. The top actions are to fix and behavior-test layer
 | R3-F09 | Live catch-up stages rows in an unbounded loop before publication | P3 | 100% mechanism; 80% conditional impact | Corroboration |
 | R3-F10 | Viewport-interest aggregation rebuilds combined sets and priority maps on every pane update | P3 / measure | 100% mechanism; impact unmeasured | Corroboration |
 | R3-F11 | Coalescer can strand a request in the gap between worker exit and task completion | P2 | 95% mechanism; rare timing window | Revalidated prior finding; corrects a historical “confirmed clean” audit |
+| R3-F12 | Duplicate-key coordinator test assumes an immediate factory is still active when counters are read | P3 (test reliability) | 99% | CI failure / test-design issue; existing owner ICW-386 |
 
 ---
 
@@ -244,6 +245,26 @@ Sources:
 - [Current coalescer tests](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/6ffec788c20d078d2ae398caf54f1ed70104425e/tests/InfiniteCanvas.Tests/CoalescingAsyncActionTests.cs#L1-L90)
 - [Existing owner task](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/54d0491ceaf21ba725023d613999db5b56a6f3b4/docs/tasks/tickets/ICW-372-coalesced-worker-retirement.md)
 
+### R3-F12 — Duplicate-key coordinator test has a timing-dependent active-count assertion
+
+**Priority:** P3 (test reliability)
+**Confidence:** 99% for the test race; not evidence of a production coordinator defect
+**Provenance:** New finding from the final audit-commit CI run.
+
+`TileWorkCoordinatorTests.Request_CoalescesDuplicateCacheKey` submits a factory that returns a completed `ValueTask<byte[]>` immediately, submits the same key again, then expects `ActiveCount == 1`. The coordinator starts the factory through `Task.Run`; there is no barrier holding that operation open until after the counter snapshot. The duplicate can be correctly coalesced while the first item is running, then the worker can complete and decrement `_activeCount` before `GetCounters()` is called. This matches the observed failure: `CoalescedCount == 1` was not reported as failing, but `ActiveCount` was 0 rather than the timing-dependent expected value of 1.
+
+The test does not establish that active work remains active after an unconstrained scheduling interval. It should hold the factory with a `ManualResetEventSlim` or `TaskCompletionSource`, assert the coalescing counters while the first work item is deterministically blocked, then release it and await completion. This is the same barrier-oriented approach already used by neighboring coordinator tests.
+
+**Existing owner:** ICW-386, which already owns deterministic coordinator race/test seams. Do not create a new ticket.
+
+**CI evidence:** run [47476802979](https://github.com/TheMasonX/InfiniteCanvasWPF/actions/runs/47476802979) for audit commit `9d7b354` built successfully and passed `quality-gates`; Core tests failed 1 of 261 at `TileWorkCoordinatorTests.cs:102` (`ActiveCount` expected 1, actual 0). Windows tests and benchmark build were skipped because the Core test step failed. The same unchanged source fixed point `6ffec78` passed its prior run [47470562442](https://github.com/TheMasonX/InfiniteCanvasWPF/actions/runs/47470562442), including both test projects and benchmark build. This supports a timing-sensitive test, but only a barrier-based correction and rerun can establish stability.
+
+Sources:
+- [Duplicate-key test](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/6ffec788c20d078d2ae398caf54f1ed70104425e/tests/InfiniteCanvas.Tests/TileWorkCoordinatorTests.cs#L87-L105)
+- [Synchronous test factory](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/6ffec788c20d078d2ae398caf54f1ed70104425e/tests/InfiniteCanvas.Tests/TileWorkCoordinatorTests.cs#L16-L23)
+- [Coordinator schedules work through Task.Run](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/6ffec788c20d078d2ae398caf54f1ed70104425e/src/InfiniteCanvas.Rendering/TileWorkCoordinator.cs#L480-L545)
+
+
 ---
 
 ## 3. External Round 2 audit — independent reconciliation
@@ -315,6 +336,7 @@ The `MainWindow` partial split does not create module boundaries because its sta
 8. **ICW-394 / ICW-347:** measure accepted-frame hit-test costs at high visible item counts.
 9. **ICW-381:** measure registry allocation and fairness with 2, 8, and 16 panes.
 10. **ICW-384 / ICW-054:** bound or document annotation colour-cache cardinality.
+11. **ICW-386:** replace the duplicate-key active-count timing assumption with a blocked-factory barrier; rerun the full CI suite to confirm stability.
 
 No duplicate task key is recommended. This report does not claim the above changes are implemented.
 
@@ -325,7 +347,9 @@ No duplicate task key is recommended. This report does not claim the above chang
 - Documentation publication commit `37b52f2d0b1adbca05ac7f38c5a41129bf511ea2` initially failed only `quality-gates` because the newly published own audit contained trailing Markdown spaces. Its `build-and-test` job passed.
 - The trailing whitespace was removed without changing report substance in commit `54d0491ceaf21ba725023d613999db5b56a6f3b4`. The follow-up task-reconciliation commit is `93352be91344c2b4a7a464baed14e9fa3987c5ef`; it only changes ICW-340/384/391 and the two trackers.
 - CI run [47474959830](https://github.com/TheMasonX/InfiniteCanvasWPF/actions/runs/47474959830) for the correction commit passed both jobs: task-tracker validation, whitespace check, solution restore/build, Core tests, Windows tests, FastNoise native provisioning, and benchmark build.
-- The earlier source commit `6ffec78` also has a green CI run `47470562442`.
+- The task-reconciliation commit `93352be` passed both CI jobs in run [47476353441](https://github.com/TheMasonX/InfiniteCanvasWPF/actions/runs/47476353441).
+- The final audit publication commit `9d7b354` passed `quality-gates` and the Release solution build in run [47476802979](https://github.com/TheMasonX/InfiniteCanvasWPF/actions/runs/47476802979), but Core tests failed 1/261 at `TileWorkCoordinatorTests.Request_CoalescesDuplicateCacheKey` (`ActiveCount` expected 1, observed 0). The Windows test and benchmark steps were skipped after that failure. R3-F12 explains why the test has no deterministic guarantee that the worker remains active until its counter assertion.
+- The same unchanged source fixed point `6ffec78` passed both test projects and the benchmark build in run `47470562442`.
 - No local build, WPF runtime reproduction, performance benchmark, dependency vulnerability scan, or byte-preserving invalid-UTF-8 check was performed as part of this pass.
 
 ---
