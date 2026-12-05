@@ -225,3 +225,69 @@ Source:
 - [ViewportInterestRegistry aggregation](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/6ffec788c20d078d2ae398caf54f1ed70104425e/src/InfiniteCanvas.Rendering/ViewportInterestRegistry.cs#L25-L69)
 - [Per-pane interest publication](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/6ffec788c20d078d2ae398caf54f1ed70104425e/src/InfiniteCanvas.App/MainWindow.xaml.cs#L696-L706)
 
+### R3-F11 — Coalescer worker retirement can strand a pending request
+
+**Priority:** P2
+**Confidence:** 95% for the race mechanism; occurrence probability is low and not measured
+**Provenance:** Revalidation of an older finding; corrects a historical audit's “confirmed clean” verdict.
+
+`RequestAsync` sets `_requested` under `_gate` and starts a worker only if `_processingTask` is null or already completed. `ProcessAsync` checks `_requested` under the same gate and returns when it is false. However, the async method's returned `Task` does not transition to completed until after `ProcessAsync` has exited its final critical section and its async state machine completes. A concurrent `RequestAsync` can acquire `_gate` in that interval: it sets `_requested = true`, observes the retiring `_processingTask` as not yet completed, and returns that old task without starting a successor. The old worker then completes, leaving `_requested` set with no worker scheduled to consume it.
+
+The older Pass 7 audit reasoned that the shared lock makes this impossible. That reasoning does not cover the async method's task-completion transition, which occurs after the method leaves the lock. The current tests cover requests during execution and a follow-up after a handled fault, but do not force the final worker-exit/task-completion boundary.
+
+**Recommendation:** keep ICW-372 as the canonical owner. Add a deterministic completion-boundary seam and test that a request arriving after the exit decision but before task completion is either consumed by the retiring worker or starts/joins a successor. The task returned to that request must not complete before its requested work is serviced. Avoid a probabilistic stress-only test.
+
+**Existing owner:** ICW-372 (Proposed, P2).
+
+Sources:
+- [CoalescingAsyncAction.RequestAsync and ProcessAsync](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/6ffec788c20d078d2ae398caf54f1ed70104425e/src/InfiniteCanvas.Core/CoalescingAsyncAction.cs#L22-L95)
+- [Current coalescer tests](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/6ffec788c20d078d2ae398caf54f1ed70104425e/tests/InfiniteCanvas.Tests/CoalescingAsyncActionTests.cs#L1-L90)
+- [Existing owner task](https://github.com/TheMasonX/InfiniteCanvasWPF/blob/54d0491ceaf21ba725023d613999db5b56a6f3b4/docs/tasks/tickets/ICW-372-coalesced-worker-retirement.md)
+
+---
+
+## 3. External Round 2 audit — independent reconciliation
+
+| External Round 2 claim | Round 3 verdict | Rationale |
+|---|---|---|
+| N-1 `MainWindow` growth / shared state across partials | **Confirmed architectural pressure** | The partial files share one stateful window module. Keep extraction tied to a concrete responsibility such as live append or pane lifecycle; do not split files again and call that modularization. |
+| N-2 live scene grows without bound | **Confirmed and extended** | Append path has no retention. Full-history spatial-index rebuild each 4,096 items adds quadratic cumulative builder work if the session is unbounded (R3-F06). |
+| N-3 visible-tile lookup assumes a uniform row-major grid | **Partly accepted; scope narrower** | This is the sample app's `GetVisibleTiles`/`TileGridIndexLookup` optimization. It is not a requirement imposed by `ICanvasSceneSource` on all external hosts. Keep the assumption explicit at that sample-host boundary. |
+| N-4 three failures stop retry until scene advance | **Mechanism confirmed; impact wording corrected** | Three attempts are bounded and explicitly tested. The render path uses a placeholder when a resident payload is absent, and the coordinator logs materialization failure; “blank” is too strong. Terminal user-visible status and explicit retry remain in ICW-392. |
+| N-5 registry cross-thread `Dispose` throws | **Not a defect** | Registry documentation explicitly requires register/update/dispose on the owning host thread. The per-update aggregation allocation concern is real and retained as R3-F10. |
+| N-6 encoded image path is Gray8 and reads first frame | **Contract limitation, not a demonstrated bug** | `BackgroundTilePayload` and resident pixel read contracts are Gray8. `EncodedImageTileSource` performs conversion explicitly. Multi-frame or 16-bit preservation requires a product-level payload/data-contract decision. |
+| N-7 no dependency vulnerability scan / actions use tags | **CI hardening opportunity, not an identified vulnerability** | Absence of a scan does not demonstrate a vulnerable package. Add a vulnerability gate if desired, but select its policy and severity thresholds separately. SHA pinning is a supply-chain hardening decision. |
+| N-8 mojibake comment | **Confirmed as text-quality issue** | A visible `â€”` sequence exists in source comments. The separate assertion in ICW-386 about an invalid UTF-8 byte was not independently verified from byte-preserving repository data in this pass; do not treat the byte offset as established evidence. |
+| N-9 docs volume exceeds code volume | **Not promoted to defect** | High documentation volume is not itself evidence of code quality loss. Task/report governance should prevent duplication and keep active recommendations mapped to canonical owners. |
+
+The registry's explicit thread-affinity contract and Gray8 payload contract should be retained; changing either based only on the external report would introduce unnecessary complexity.
+
+---
+
+## 4. Previous compositor/hit-testing audit — status
+
+| Previous finding | Round 3 status |
+|---|---|
+| Defect patch pixel-center mismatch | **Still open** — R3-F03. ICW-321 only removed the unused bitmap read. |
+| Provider exception can split publication state | **Still open** — R3-F02. Extend ICW-340 to include `ICanvasItemVisualProvider` callbacks and preserve prior tooltip registrations. |
+| Stale render completion discarded after camera/viewport changes | **Still open** — R3-F04. Mechanism confirmed; timing/impact needs deterministic reproduction. |
+| O(N visible items) accepted-frame hit test | **Still open** — R3-F07. Measure before indexing. |
+| Nested v1 settings migration | **Still open** — R3-F05. Reopen ICW-391; nested fixture is absent. |
+| Unbounded live catch-up | **Still open** — R3-F09. Preserve staging and add per-turn budget. |
+| CoalescingAsyncAction lost-wakeup window | **Reconfirmed** — R3-F11. Historical Pass 7 “confirmed clean” reasoning misses the async Task-completion interval after lock exit; ICW-372 owns the deterministic test. |
+| Per-render tile-grid row/column HashSet allocation | **Still present** | Cache unique boundaries on tile-set change if profiling shows it matters. |
+
+Additional older findings not re-proven in this round are not silently promoted to “confirmed current” status. Non-LRU cache eviction, settings-save/shutdown ordering, and DPI behavior remain in earlier audit records and should be revalidated when their owning tasks are next addressed.
+
+---
+
+## 5. Architecture review
+
+### Deepen the accepted-frame boundary
+
+`CanvasFrame` copies the `IReadOnlyList<ICanvasItem>` container, but it is a shallow copy. `ICanvasItem` only requires `Id` and `Bounds` getters; it does not state that implementations must be immutable for the lifetime of the frame. The control later reads item bounds during hit testing and annotation layout, while the raster was composed earlier. A host that mutates an item object after publication can therefore change interaction geometry without changing the accepted raster. The built-in `SampleAnnotation` is getter-only, so this is a reusable-host contract gap rather than a demonstrated default-app fault.
+
+**Recommendation:** ICW-382 should either require frame-lifetime immutability for each item object (documented and tested at the consumer boundary) or snapshot the properties the control needs into immutable frame item records. Do not create another wrapper interface unless the existing contract cannot state the rule cleanly.
+
+### Keep the layer-plan as the visibility authority
+
