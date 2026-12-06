@@ -140,3 +140,9 @@ A separate atomicity gap follows a successful preparation callback: `PublishFram
 ## External Round 6 reconciliation, 2026-12-06
 
 The pane tile-grid viewport is currently updated before `PublishFrame`, while edge/slit overlays update from `FramePublished`. Include the grid in the accepted-frame publication transaction: stage its next viewport and commit only after the control accepts the frame. Add a reject/throw test asserting grid and raster retain the same accepted identity. Treat 1px grid snapping as a separate visual regression. This is an extension of ICW-340, not a new publication owner.
+
+## December 6 implementation
+
+Stage the grid until frame acceptance. Provider callbacks and tooltip changes leave the prior accepted frame intact on failure.
+
+See [batch review](../../handoffs/2026-12-06-viewport-audit-batch.md) for verification and remaining scope.

@@ -21,6 +21,77 @@ namespace InfiniteCanvas.Windows.Tests;
 public sealed class CanvasControlConsumerHostTests
 {
     [Test]
+    public void AnnotationRankingIsReusedUntilProviderRevisionChanges()
+    {
+        var providers = new NeutralProviderSet();
+        var control = new CanvasControl { ProviderSet = providers };
+        ICanvasItem[] items = [new HostItem("mark", new SpatialBounds(10, 10, 2, 2))];
+        control.PublishFrame(CreateFrame(items, 1));
+        var reads = providers.VisualProvider.PriorityReads;
+        Assert.That(reads, Is.Positive);
+
+        control.PublishFrame(CreateFrame(items, 2));
+        Assert.That(providers.VisualProvider.PriorityReads, Is.EqualTo(reads));
+
+        providers.VisualProvider.ApplyOptions("updated", null, true);
+        control.PublishFrame(CreateFrame(items, 3));
+        Assert.That(providers.VisualProvider.PriorityReads, Is.GreaterThan(reads));
+    }
+
+    [Test]
+    public void ClickPrefersSmallerConcentricBoxAndClearsSelectionWhenAnnotationsAreHidden()
+    {
+        var large = new HostItem("a-large", new SpatialBounds(20, 20, 60, 60));
+        var small = new HostItem("z-small", new SpatialBounds(40, 40, 20, 20));
+        var control = new CanvasControl { SceneSource = new HostSceneSource() };
+        var host = new Window { Content = control, Width = 310, Height = 250, ShowInTaskbar = false };
+        try
+        {
+            host.Show();
+            control.PublishFrame(CreateFrame([large, small], 1));
+            host.UpdateLayout();
+            var presenter = (FrameworkElement)control.FindName("FramePresenter");
+            var viewport = (FrameworkElement)control.FindName("ViewportHost");
+            var click = presenter.TranslatePoint(new Point(presenter.ActualWidth / 2, presenter.ActualHeight / 2), viewport);
+            control.SelectAtViewportPoint(click);
+            Assert.That(control.SelectedItem, Is.SameAs(small));
+
+            var hidden = new CanvasFrame(CreateFrozenRaster(64, 48), [large, small], new SpatialBounds(0, 0, 100, 100),
+                2, CanvasFrameIdentity.Default(2), new CanvasLayerPlan([new(CanvasLayerKind.Raster, true, 2)]));
+            control.PublishFrame(hidden);
+            control.SelectAtViewportPoint(click);
+            Assert.That(control.SelectedItem, Is.Null);
+        }
+        finally { host.Close(); }
+    }
+
+    [Test]
+    public void FrameLayerChangesIndependentlyToggleRetainedBoxesAndLabels()
+    {
+        var item = new HostItem("item", new SpatialBounds(25, 30, 40, 40));
+        var control = new CanvasControl { ProviderSet = new NeutralProviderSet() };
+        CanvasFrame Frame(int revision, bool showBoxes, bool showLabels) => new(
+            CreateFrozenRaster(64, 48), [item], new SpatialBounds(0, 0, 100, 100), 1,
+            CanvasFrameIdentity.Default(revision), new CanvasLayerPlan([
+                new(CanvasLayerKind.Annotations, showBoxes, revision),
+                new(CanvasLayerKind.Labels, showLabels, revision)
+            ]));
+
+        control.PublishFrame(Frame(1, true, false));
+        Assert.That(control.AnnotationLayer!.Children.OfType<Border>().Select(element => element.Child),
+            Has.Exactly(1).TypeOf<Rectangle>());
+        Assert.That(control.AnnotationLayer.Children.OfType<Border>().Select(element => element.Child),
+            Has.None.TypeOf<TextBlock>());
+        control.PublishFrame(Frame(2, false, true));
+        Assert.That(control.AnnotationLayer.Children.OfType<Border>().Select(element => element.Child),
+            Has.None.TypeOf<Rectangle>());
+        Assert.That(control.AnnotationLayer.Children.OfType<Border>().Select(element => element.Child),
+            Has.Exactly(1).TypeOf<TextBlock>());
+        control.PublishFrame(Frame(3, false, false));
+        Assert.That(control.AnnotationLayer.Children, Is.Empty);
+    }
+
+    [Test]
     public void OverviewClickUsesAcceptedFrameAndRespectsHiddenBoxes()
     {
         var bounds = new SpatialBounds(500, 500, 0.1, 0.1);
@@ -313,17 +384,24 @@ public sealed class CanvasControlConsumerHostTests
     [Test]
     public void ConsumerHost_LayerPreparationFailurePreservesAcceptedFrameAndCleansRegistrations()
     {
+        var provider = new NeutralProviderSet();
         var control = new CanvasControl
         {
-            SceneSource = new HostSceneSource()
+            SceneSource = new HostSceneSource(),
+            ProviderSet = provider
         };
-        var acceptedFrame = CreateFrame(new HostItem("accepted", new SpatialBounds(0, 0, 10, 10)), 1);
+        var acceptedItem = new HostItem("accepted", new SpatialBounds(0, 0, 10, 10));
+        var acceptedFrame = CreateFrame(acceptedItem, 1);
         control.PublishFrame(acceptedFrame);
+        var acceptedVisual = FindAnnotationVisual(control, acceptedItem);
+        var acceptedTooltip = acceptedVisual.ToolTip;
+        Assert.That(acceptedTooltip, Is.Not.Null);
         var temporaryVisual = new Border();
         var failedFrame = CreateFrame(new HostItem("failed", new SpatialBounds(20, 20, 10, 10)), 2);
         control.FrameLayersPublishing += (_, _) =>
         {
             control.RegisterItemVisual(temporaryVisual, "temporary");
+            control.UnregisterItemVisual(acceptedVisual);
             throw new InvalidOperationException("layer preparation failed");
         };
 
@@ -334,9 +412,30 @@ public sealed class CanvasControlConsumerHostTests
             Assert.That(control.ViewModel.VisibleItems.Single().Id, Is.EqualTo("accepted"));
             Assert.That(control.ViewModel.VisibleItemCount, Is.EqualTo(1));
             Assert.That(temporaryVisual.ToolTip, Is.Null);
+            Assert.That(acceptedVisual.ToolTip, Is.SameAs(acceptedTooltip));
             Assert.That(control.AnnotationLayer!.Children.OfType<Border>(),
                 Has.None.SameAs(temporaryVisual));
         });
+    }
+
+    [Test]
+    public void ThrowingOverlayProviderLeavesPreviouslyAcceptedFrameAndItsIdentityIntact()
+    {
+        var provider = new NeutralProviderSet();
+        var control = new CanvasControl { ProviderSet = provider };
+        var accepted = new HostItem("accepted", new SpatialBounds(10, 20, 30, 10));
+        control.PublishFrame(CreateFrame(accepted, 1));
+        var oldVisual = FindAnnotationVisual(control, accepted);
+        var tooltip = oldVisual.ToolTip;
+        provider.VisualProvider.ThrowOnVisual = true;
+        var rejected = new HostItem("candidate", new SpatialBounds(20, 30, 10, 10));
+        Assert.Throws<InvalidOperationException>(() => control.PublishFrame(CreateFrame(rejected, 3)));
+        Assert.That(control.ViewModel.VisibleItems.Single(), Is.SameAs(accepted));
+        Assert.That(oldVisual.ToolTip, Is.SameAs(tooltip));
+
+        provider.VisualProvider.ThrowOnVisual = false;
+        control.PublishFrame(CreateFrame(rejected, 2));
+        Assert.That(control.ViewModel.VisibleItems.Single(), Is.SameAs(rejected));
     }
 
     [Test]
@@ -1062,9 +1161,18 @@ public sealed class CanvasControlConsumerHostTests
 
         public bool CanProvide(ICanvasItem item) => item is HostItem;
 
-        public double GetPriority(ICanvasItem item) => 1;
+        public int PriorityReads { get; private set; }
 
-        public CanvasItemVisual GetVisual(ICanvasItem item) => new(
+        public double GetPriority(ICanvasItem item)
+        {
+            PriorityReads++;
+            return 1;
+        }
+
+        public bool ThrowOnVisual { get; set; }
+
+        public CanvasItemVisual GetVisual(ICanvasItem item) => ThrowOnVisual
+            ? throw new InvalidOperationException("Visual provider failed.") : new(
             Blue: 32,
             Green: 160,
             Red: 220,

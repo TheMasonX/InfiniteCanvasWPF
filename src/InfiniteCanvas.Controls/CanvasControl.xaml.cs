@@ -133,6 +133,7 @@ public partial class CanvasControl : UserControl
     public void RegisterItemVisual(FrameworkElement visual, string? tooltipContent)
     {
         ArgumentNullException.ThrowIfNull(visual);
+        RecordTooltipChange(visual);
         DeferredCanvasToolTip? tooltip = null;
         if (tooltipContent is null)
         {
@@ -157,6 +158,7 @@ public partial class CanvasControl : UserControl
     public void UnregisterItemVisual(FrameworkElement visual)
     {
         ArgumentNullException.ThrowIfNull(visual);
+        RecordTooltipChange(visual);
         visual.ToolTip = null;
         _registeredItemVisuals.Remove(visual);
         _tooltipCache.Remove(visual);
@@ -170,6 +172,26 @@ public partial class CanvasControl : UserControl
         }
 
         _registeredItemVisuals.Clear();
+    }
+
+    private void RecordTooltipChange(FrameworkElement visual)
+    {
+        if (_pendingTooltips is not { } changes || changes.ContainsKey(visual)) return;
+        _tooltipCache.TryGetValue(visual, out var cached);
+        changes.Add(visual, new TooltipRegistration(visual.ToolTip, cached, _registeredItemVisuals.Contains(visual)));
+    }
+
+    private void RestoreTooltipChanges()
+    {
+        if (_pendingTooltips is not { } changes) return;
+        foreach (var (visual, original) in changes)
+        {
+            visual.ToolTip = original.ToolTip;
+            if (original.Cached is not null) _tooltipCache[visual] = original.Cached;
+            else _tooltipCache.Remove(visual);
+            if (original.Registered) _registeredItemVisuals.Add(visual);
+            else _registeredItemVisuals.Remove(visual);
+        }
     }
 
     /// <summary>Applies a viewport size to the camera view model.</summary>
@@ -195,6 +217,8 @@ public partial class CanvasControl : UserControl
     private Canvas? _annotationLayer;
     private readonly HashSet<FrameworkElement> _registeredItemVisuals = [];
     private readonly Dictionary<FrameworkElement, DeferredCanvasToolTip> _tooltipCache = [];
+    private Dictionary<FrameworkElement, TooltipRegistration>? _pendingTooltips;
+    private readonly record struct TooltipRegistration(object? ToolTip, DeferredCanvasToolTip? Cached, bool Registered);
     private bool _rasterVisible = true;
     private bool _loadingVisible;
 
@@ -262,15 +286,18 @@ public partial class CanvasControl : UserControl
 
         var hadFrameShell = _frameShell is not null;
         EnsureFrameShell();
+        AnnotationPreparation? annotations;
+        if (FrameLayersPublishing is not null) _pendingTooltips = [];
         try
         {
             // The callback is a preparation step. It must not mutate host
             // visuals that the control cannot clean up after a failure.
             FrameLayersPublishing?.Invoke(this, frame);
+            annotations = PrepareAnnotationLayer(frame);
         }
         catch
         {
-            ClearRegisteredItemVisuals();
+            RestoreTooltipChanges();
             if (!hadFrameShell)
             {
                 DetachFrameShell();
@@ -278,6 +305,7 @@ public partial class CanvasControl : UserControl
 
             throw;
         }
+        finally { _pendingTooltips = null; }
 
         _lastPublishedIdentity = frame.Identity;
         _hitTestFrame = frame;
@@ -287,7 +315,7 @@ public partial class CanvasControl : UserControl
         _regionViewport = frame.Viewport;
         UpdateSelectionOutline();
         ShowRegion(_regionPreview ?? SelectedRegion);
-        UpdateAnnotationLayer(frame);
+        UpdateAnnotationLayer(frame, annotations);
         if (_frameImage is not null)
         {
             _frameImage.Visibility = _rasterVisible ? Visibility.Visible : Visibility.Collapsed;

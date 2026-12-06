@@ -28,18 +28,15 @@ public partial class MainWindow
             ? saved.Split(',').Select(value => int.TryParse(value, out var view) && view >= 1 && view <= _viewNumbers.Count ? view : 1).ToArray()
             : [1];
         _selectors[CanvasSurface].SelectedIndex = _startupMaps[0] - 1;
+        CanvasSurface.SetFollowLiveEnd(_startupFollowStates.Length > 0 && _startupFollowStates[0]);
         UpdateViewCount();
     }
 
     private void RestoreMaps()
     {
         if (_startupMaps == null) return;
-        foreach (var view in _startupMaps.Skip(1)) AddMap(view - 1);
-        for (int i = 0; i < MapGrid.Children.Count; i++)
-        {
-            var pane = ((DockPanel)MapGrid.Children[i]).Children.OfType<CanvasControl>().Single();
-            pane.SetFollowLiveEnd(i < _startupFollowStates.Length && _startupFollowStates[i]);
-        }
+        for (var i = 1; i < _startupMaps.Length; i++)
+            AddMap(_startupMaps[i] - 1, i < _startupFollowStates.Length && _startupFollowStates[i]);
         _startupMaps = null;
     }
 
@@ -81,6 +78,8 @@ public partial class MainWindow
                 source = feed;
             }
             if (ReferenceEquals(pane.SceneSource, source)) return;
+            if (_paneInterest.TryGetValue(pane, out var interest))
+                interest.Publish(ViewportInterestSet.Empty);
             pane.SetSelection(null);
             pane.SceneSource = source;
             _publishedPanes.Remove(pane);
@@ -131,7 +130,14 @@ public partial class MainWindow
         public bool TryReadResidentPixel(double x, double y, int mip, out CanvasPixelSample sample) =>
             owner.TryReadPixel(this, Tiles, x, y, mip, out sample);
 
-        public async Task EnsureRowsAsync(CancellationToken token)
+        private Task? _preparation;
+
+        public Task EnsureRowsAsync() =>
+            _preparation is { IsCompleted: false }
+                ? _preparation
+                : _preparation = PrepareRowsAsync(owner._lifetime.Token);
+
+        private async Task PrepareRowsAsync(CancellationToken token)
         {
             if (owner._liveOptions is not { } layout || owner._tiles.Count == 0) return;
             var index = Index;
@@ -141,7 +147,7 @@ public partial class MainWindow
             {
                 var template = owner._tiles[0];
                 var options = layout with { Seed = unchecked(layout.Seed + number * 7919), TileIdPrefix = $"V{number}-TILE-" };
-                var batch = await Task.Run(() =>
+                var prepared = await Task.Run(() =>
                 {
                     var rows = new List<SampleImageTile>();
                     for (int row = first; row < end; row++)
@@ -149,13 +155,13 @@ public partial class MainWindow
                         token.ThrowIfCancellationRequested();
                         rows.AddRange(SampleImageGenerator.GenerateNextRow(options, row, template));
                     }
-                    return rows;
+                    return (Tiles: rows, Defects: rows.SelectMany(tile => tile.Annotations).OrderBy(item => item.Bounds.Y).ToArray());
                 }, token);
                 if (index != Index) return;
-                Tiles.AddRange(batch);
-                owner._backgroundTileSource.AppendTiles(batch);
-                foreach (var tile in batch) owner._tileBoundsById[tile.Id] = tile.Bounds;
-                foreach (var defect in batch.SelectMany(tile => tile.Annotations).OrderBy(a => a.Bounds.Y))
+                Tiles.AddRange(prepared.Tiles);
+                owner._backgroundTileSource.AppendTiles(prepared.Tiles);
+                foreach (var tile in prepared.Tiles) owner._tileBoundsById[tile.Id] = tile.Bounds;
+                foreach (var defect in prepared.Defects)
                     _pending.Enqueue(defect);
             }
             var arrived = new List<SampleAnnotation>();
@@ -179,6 +185,7 @@ public partial class MainWindow
             _pending.Clear();
             _unindexed = 0;
             Index = NewIndex();
+            _preparation = null;
         }
     }
 }

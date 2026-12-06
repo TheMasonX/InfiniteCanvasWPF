@@ -3,7 +3,7 @@ id: ICW-386
 author: Copilot
 key: ICW-386
 title: Add deterministic viewport test seams and agentic engineering gates
-status: Proposed
+status: In Progress
 type: Improvement
 priority: P1
 tags:
@@ -94,3 +94,9 @@ The render/failure tests in this ticket should also cover stale camera-frame rej
 ## External audit reconciliation, 2026-12-06
 
 Add deterministic behavior tests for: (1) nested hit-target tie-break and the explicit hidden-box policy (ICW-394); (2) tile-grid state remaining aligned with the prior accepted frame when publication is rejected or throws (ICW-340); and (3) supported format/mip/readout/accounting combinations (ICW-395..405). Replace source-text tests only in modules touched by these features; avoid an unrelated wholesale rewrite.
+
+## December 6 implementation
+
+Replace the timing-dependent duplicate-key assertion with a held worker and verify callback bytes for both claimants.
+
+See [batch review](../../handoffs/2026-12-06-viewport-audit-batch.md) for verification and remaining scope.

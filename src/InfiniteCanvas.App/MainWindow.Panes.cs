@@ -38,9 +38,10 @@ public partial class MainWindow
 
     private void UpdateMapOverlays(object? sender, CanvasFrame frame)
     {
-        var (slits, edges, _) = _mapOverlays[(CanvasControl)sender!];
+        var (slits, edges, grid) = _mapOverlays[(CanvasControl)sender!];
         slits.SetViewport(frame.Viewport);
         edges.SetViewport(frame.Viewport);
+        grid.Commit(frame);
     }
 
     private void RegisterPane(CanvasControl pane)
@@ -51,6 +52,7 @@ public partial class MainWindow
         pane.ViewportChanged += OnCanvasViewportChanged;
         pane.SizeChanged += OnPaneResized;
         _paneInterest.Add(pane, _interestRegistry.Register());
+        RegisterPaneRenderer(pane);
     }
 
     private void OnPaneResized(object sender, SizeChangedEventArgs e)
@@ -83,7 +85,7 @@ public partial class MainWindow
 
     private void OnAddViewport(object sender, RoutedEventArgs e) => AddMap();
 
-    private void AddMap(int? viewIndex = null)
+    private void AddMap(int? viewIndex = null, bool follow = false)
     {
         if (MapGrid.Children.Count >= CanvasUserSettings.MaxViewports) return;
         var pane = new CanvasControl { Margin = new Thickness(2, 0, 0, 0), ReadoutVisibility = Visibility.Collapsed };
@@ -98,6 +100,7 @@ public partial class MainWindow
         var host = new DockPanel();
         host.Children.Add(pane);
         AddSelector(host, pane, viewIndex ?? MapGrid.Children.Count % _viewNumbers.Count);
+        pane.SetFollowLiveEnd(follow);
         MapGrid.Children.Add(host);
         MapGrid.Columns = Math.Min(2, MapGrid.Children.Count);
         MapGrid.UpdateLayout();
@@ -124,6 +127,7 @@ public partial class MainWindow
         registration!.Dispose();
         _publishedPanes.Remove(pane);
         _paneTileRevisions.Remove(pane);
+        SafeAsyncEventHandler.Handle(() => RetirePaneRendererAsync(pane), ReportAsyncEventFailure, "viewport retirement");
         pane.DetachFrameShell();
         MapGrid.Children.Remove(host);
         AddViewportButton.IsEnabled = true;

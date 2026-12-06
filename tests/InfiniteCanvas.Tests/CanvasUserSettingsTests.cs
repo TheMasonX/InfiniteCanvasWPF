@@ -252,6 +252,43 @@ public class CanvasUserSettingsTests
     }
 
     [Test]
+    public void Load_MigratesHistoricalNestedVersionOneWithoutLosingOtherSettings()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, """
+                {
+                  "Version": 1,
+                  "Display": {
+                    "MinimumSparseTilePixelSize": 96,
+                    "LiveIntervalMilliseconds": 320,
+                    "ViewportAssignments": "2,1"
+                  },
+                  "DemoSimulation": { "TileColumns": 4, "MaterialWidth": 2560 }
+                }
+                """);
+
+            var loaded = CanvasUserSettingsStore.LoadForEditing(path, out var canSave);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(canSave, Is.True);
+                Assert.That(loaded.Version, Is.EqualTo(CanvasUserSettings.CurrentVersion));
+                Assert.That(loaded.MinimumSparseTilePixelSize, Is.EqualTo(CanvasUserSettings.DefaultMinimumSparseTilePixelSize));
+                Assert.That(loaded.LiveIntervalMilliseconds, Is.EqualTo(320));
+                Assert.That(loaded.ViewportAssignments, Is.EqualTo("2,1"));
+                Assert.That(loaded.TilePixelWidth, Is.EqualTo(640));
+            }
+            CanvasUserSettingsStore.Save(path, loaded);
+            Assert.That(CanvasUserSettingsStore.Load(path), Is.EqualTo(loaded));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
     public void Load_MigratesPreviousBackgroundTileDefaultToUnlimited()
     {
         var path = Path.GetTempFileName();

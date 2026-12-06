@@ -187,6 +187,115 @@ public class TileWorkCoordinatorTests
         public void RunNext() => TryExecuteTask(_tasks.Dequeue());
     }
 
+    [Test]
+    public void SharedViewportPrioritiesSurviveSourceChangesAndDetach()
+    {
+        var scheduler = new HeldWorkerScheduler();
+        using var coordinator = new TileWorkCoordinator(1, scheduler);
+        using var cache = new BackgroundTileMaterializer(new RegistryTestTileSource(), coordinator, 64);
+        var registry = new ViewportInterestRegistry(coordinator, cache);
+        using var overview = registry.Register();
+        using var detail = registry.Register();
+        using var reference = registry.Register();
+        var blocker = new BackgroundTileCacheKey("blocker", "tile", 1, 0);
+        var overviewOnly = new BackgroundTileCacheKey("overview", "tile", 1, 0);
+        var replacement = overviewOnly with { SourceId = "replacement", ContentRevision = 2 };
+        var finished = new List<BackgroundTileCacheKey>();
+        var canceled = new List<BackgroundTileCacheKey>();
+
+        Assert.That(coordinator.Request(blocker, Factory(0), ClaimantA, CancellationToken.None), Is.True);
+        overview.Publish(new ViewportInterestSet(
+            new HashSet<BackgroundTileCacheKey> { Key1 },
+            new HashSet<BackgroundTileCacheKey> { overviewOnly }));
+        detail.Publish(new ViewportInterestSet(
+            new HashSet<BackgroundTileCacheKey> { Key1, Key2 },
+            new HashSet<BackgroundTileCacheKey>(), null, null, 0, key => key == Key2 ? 1 : 100));
+        reference.Publish(new ViewportInterestSet(
+            new HashSet<BackgroundTileCacheKey>(),
+            new HashSet<BackgroundTileCacheKey> { Key3 }));
+
+        Request(Key1, overview);
+        Request(Key1, detail);
+        Request(Key2, detail);
+        Request(Key3, reference);
+        Request(overviewOnly, overview);
+        overview.Publish(new ViewportInterestSet(
+            new HashSet<BackgroundTileCacheKey> { replacement },
+            new HashSet<BackgroundTileCacheKey>(), null, null, 0, _ => 5));
+        Request(replacement, overview);
+        reference.Dispose();
+        reference.Dispose();
+
+        Assert.That(canceled, Is.EquivalentTo(new[] { overviewOnly, Key3 }));
+        Assert.That(detail.Contains(Key1), Is.True);
+        Assert.That(overview.Contains(Key1), Is.False);
+        Assert.That(reference.Contains(Key3), Is.False);
+        Assert.That(coordinator.GetCounters().QueuedCount, Is.EqualTo(3));
+        scheduler.RunNext();
+        scheduler.RunNext();
+        scheduler.RunNext();
+        scheduler.RunNext();
+        Assert.That(finished, Is.EqualTo(new[] { Key2, replacement, Key1 }));
+        Assert.That(coordinator.GetCounters().PendingCount, Is.Zero);
+
+        void Request(BackgroundTileCacheKey key, ViewportInterestRegistry.View view)
+        {
+            Assert.That(coordinator.Request(key, Factory(42), view, CancellationToken.None,
+                onCompleted: (completed, _) => finished.Add(completed),
+                onFailed: (failed, _) => canceled.Add(failed)), Is.True);
+        }
+    }
+
+    [Test]
+    public void SourceReplacementUnpinsOnlyItsPriorMipVariant()
+    {
+        var scheduler = new HeldWorkerScheduler();
+        using var coordinator = new TileWorkCoordinator(1, scheduler);
+        using var cache = new BackgroundTileMaterializer(new RegistryTestTileSource(), coordinator, maxBytes: 17);
+        var registry = new ViewportInterestRegistry(coordinator, cache);
+        using var overview = registry.Register();
+        using var detail = registry.Register();
+        var bounds = new SpatialBounds(0, 0, 4, 4);
+        var source = new BackgroundTileDescriptor("original", "tile", 1, bounds, 4, 4);
+        var otherSource = new BackgroundTileDescriptor("replacement", "tile", 1, bounds, 4, 4);
+        var overviewMip = new BackgroundTileRequest(source, 2);
+        var detailMip = new BackgroundTileRequest(source, 0);
+        var replacementMip = new BackgroundTileRequest(otherSource, 2);
+
+        overview.Publish(Visible(overviewMip));
+        detail.Publish(Visible(detailMip));
+        Load(overviewMip, overview);
+        Load(detailMip, detail);
+        Assert.That(cache.UsedBytes, Is.EqualTo(17));
+        Assert.That(cache.Request(replacementMip, overview, CancellationToken.None), Is.False);
+
+        overview.Publish(Visible(replacementMip));
+        Load(replacementMip, overview);
+        Assert.That(cache.TryGetResident(overviewMip, out _), Is.False);
+        Assert.That(cache.TryGetResident(detailMip, out _), Is.True);
+        Assert.That(cache.TryGetResident(replacementMip, out _), Is.True);
+        Assert.That(cache.UsedBytes, Is.EqualTo(17));
+
+        static ViewportInterestSet Visible(BackgroundTileRequest request) => new(
+            new HashSet<BackgroundTileCacheKey> { request.CacheKey }, new HashSet<BackgroundTileCacheKey>());
+
+        void Load(BackgroundTileRequest request, ViewportInterestRegistry.View view)
+        {
+            Assert.That(cache.Request(request, view, CancellationToken.None), Is.True);
+            scheduler.RunNext();
+            Assert.That(cache.TryGetResident(request, out _), Is.True);
+        }
+    }
+
+    private sealed class RegistryTestTileSource : IBackgroundTileSource
+    {
+        public ValueTask<BackgroundTilePayload> ResolveAsync(BackgroundTileRequest request, CancellationToken cancellationToken = default)
+        {
+            var (width, height) = request.CanonicalDimensions;
+            return ValueTask.FromResult(new BackgroundTilePayload(request, new byte[width * height]));
+        }
+    }
+
     private sealed class CallbackLogSink : Serilog.Core.ILogEventSink
     {
         public List<Serilog.Events.LogEvent> Events { get; } = [];
@@ -216,9 +325,13 @@ public class TileWorkCoordinatorTests
     [Test]
     public void Request_CoalescesDuplicateCacheKey()
     {
-        using var coordinator = new TileWorkCoordinator(maxConcurrency: 4);
-        coordinator.Request(Key1, Factory(10), ClaimantA, CancellationToken.None);
-        var admitted = coordinator.Request(Key1, Factory(20), ClaimantB, CancellationToken.None);
+        var scheduler = new HeldWorkerScheduler();
+        using var coordinator = new TileWorkCoordinator(4, scheduler);
+        var deliveredValues = new List<byte>();
+        coordinator.Request(Key1, Factory(10), ClaimantA, CancellationToken.None,
+            onCompleted: (_, pixels) => deliveredValues.Add(pixels[0]));
+        var admitted = coordinator.Request(Key1, Factory(20), ClaimantB, CancellationToken.None,
+            onCompleted: (_, pixels) => deliveredValues.Add(pixels[0]));
 
         Assert.That(admitted, Is.True);
         var counters = coordinator.GetCounters();
@@ -228,6 +341,10 @@ public class TileWorkCoordinatorTests
             Assert.That(counters.CoalescedCount, Is.EqualTo(1));
             Assert.That(counters.ActiveCount, Is.EqualTo(1));
         }
+
+        scheduler.RunNext();
+        Assert.That(deliveredValues, Is.EqualTo(new byte[] { 10, 10 }));
+        Assert.That(coordinator.GetCounters().CompletedCount, Is.EqualTo(1));
     }
 
     [Test]

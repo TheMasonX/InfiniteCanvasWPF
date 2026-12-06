@@ -190,9 +190,10 @@ public static class CanvasUserSettingsStore
             {
                 if (version != 1) return new();
                 settings = root.Deserialize<CanvasUserSettings>();
-                if (settings?.MinimumSparseTilePixelSize == CanvasUserSettings.LegacyDefaultMinimumSparseTilePixelSize)
-                    settings = settings with { MinimumSparseTilePixelSize = CanvasUserSettings.DefaultMinimumSparseTilePixelSize };
             }
+
+            if (version == 1 && settings?.MinimumSparseTilePixelSize == CanvasUserSettings.LegacyDefaultMinimumSparseTilePixelSize)
+                settings = settings with { MinimumSparseTilePixelSize = CanvasUserSettings.DefaultMinimumSparseTilePixelSize };
             settings = settings is null ? null : settings with { Version = CanvasUserSettings.CurrentVersion };
             if (settings is not { IsValid: true })
             {

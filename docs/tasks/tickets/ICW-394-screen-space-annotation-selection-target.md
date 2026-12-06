@@ -80,3 +80,9 @@ The accepted frame projects annotation hit targets with an eight DIP minimum. Hi
 The implementation notes currently say hidden boxes retain exact hit bounds, but the ticket's intended contract says expanded targets apply only when the box is intended visible. Make the policy explicit: specify behavior when both annotation boxes and labels are hidden, and when only one is visible. Do not automatically classify exact-bound hidden selection as a defect.
 
 Add nested/concentric and partial-overlap cases. Current tie-break uses box distance, then center distance, then ordinal ID; concentric equal-center boxes therefore select by ID, not smallest area. Decide whether smallest containing area should precede center/ID and test the chosen stable policy.
+
+## December 6 implementation
+
+Rank equal-distance hits by area and reject fully hidden item targets. Keep labels-only exact hit behavior.
+
+See [batch review](../../handoffs/2026-12-06-viewport-audit-batch.md) for verification and remaining scope.

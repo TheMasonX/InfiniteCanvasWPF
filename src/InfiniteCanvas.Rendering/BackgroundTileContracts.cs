@@ -3,6 +3,14 @@ using InfiniteCanvas.Core;
 
 namespace InfiniteCanvas.Rendering;
 
+/// <summary>Unsigned eight-bit samples in tightly packed, top-down rows, with no alpha.</summary>
+public enum BackgroundTilePixelFormat
+{
+    Gray8,
+    /// <summary>Opaque sRGB channel bytes in red, green, blue order. The source normalizes color profiles.</summary>
+    Rgb24
+}
+
 /// <summary>
 /// Describes source-neutral tile identity and native dimensions for ICW-076.
 /// </summary>
@@ -17,9 +25,26 @@ public sealed record BackgroundTileDescriptor
         int nativePixelHeight,
         byte placeholderValue = 128,
         double priority = 0)
+        : this(sourceId, tileId, contentRevision, BackgroundTilePixelFormat.Gray8, bounds,
+            nativePixelWidth, nativePixelHeight, placeholderValue, priority)
+    {
+    }
+
+    public BackgroundTileDescriptor(
+        string sourceId,
+        string tileId,
+        long contentRevision,
+        BackgroundTilePixelFormat pixelFormat,
+        SpatialBounds bounds,
+        int nativePixelWidth,
+        int nativePixelHeight,
+        byte placeholderValue = 128,
+        double priority = 0)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceId);
         ArgumentException.ThrowIfNullOrWhiteSpace(tileId);
+        if (pixelFormat is not (BackgroundTilePixelFormat.Gray8 or BackgroundTilePixelFormat.Rgb24))
+            throw new ArgumentOutOfRangeException(nameof(pixelFormat));
         if (nativePixelWidth <= 0)
         {
             throw new ArgumentOutOfRangeException(nameof(nativePixelWidth));
@@ -43,6 +68,7 @@ public sealed record BackgroundTileDescriptor
         NativePixelHeight = nativePixelHeight;
         PlaceholderValue = placeholderValue;
         Priority = priority;
+        PixelFormat = pixelFormat;
     }
 
     public string SourceId { get; }
@@ -57,9 +83,12 @@ public sealed record BackgroundTileDescriptor
 
     public int NativePixelHeight { get; }
 
+    /// <summary>Neutral intensity, repeated for each channel in an RGB placeholder.</summary>
     public byte PlaceholderValue { get; }
 
     public double Priority { get; }
+
+    public BackgroundTilePixelFormat PixelFormat { get; }
 }
 
 /// <summary>
@@ -87,7 +116,10 @@ public readonly record struct BackgroundTileCacheKey(
     string SourceId,
     string TileId,
     long ContentRevision,
-    int MipLevel);
+    int MipLevel)
+{
+    public BackgroundTilePixelFormat PixelFormat { get; init; }
+}
 
 public interface ICacheReservation : IDisposable
 {
@@ -118,13 +150,38 @@ public readonly record struct BackgroundTileRequest
         Descriptor.SourceId,
         Descriptor.TileId,
         Descriptor.ContentRevision,
-        MipLevel);
+        MipLevel)
+    {
+        PixelFormat = Descriptor.PixelFormat
+    };
 
     public (int Width, int Height) CanonicalDimensions =>
         BackgroundTileMipPolicy.GetDimensions(
             Descriptor.NativePixelWidth,
             Descriptor.NativePixelHeight,
             MipLevel);
+
+    public int RowStride => checked(CanonicalDimensions.Width * BytesPerPixel);
+
+    public int BytesPerPixel => Descriptor.PixelFormat switch
+    {
+        BackgroundTilePixelFormat.Gray8 => 1,
+        BackgroundTilePixelFormat.Rgb24 => 3,
+        _ => throw new NotSupportedException("Unsupported material pixel format.")
+    };
+
+    /// <summary>Validates that this packed variant fits in one managed byte array.</summary>
+    public int ByteLength
+    {
+        get
+        {
+            var (width, height) = CanonicalDimensions;
+            var stride = (long)width * BytesPerPixel;
+            if (stride > Array.MaxLength / (long)height)
+                throw new ArgumentOutOfRangeException(nameof(Descriptor), "The tile mip exceeds the managed array limit.");
+            return (int)(stride * height);
+        }
+    }
 }
 
 public sealed record BackgroundTileReadoutInfo(string TileId, int MipLevel, int CanonicalWidth, int CanonicalHeight)
@@ -137,7 +194,7 @@ public sealed record BackgroundTileReadoutInfo(string TileId, int MipLevel, int 
 }
 
 /// <summary>
-/// Carries validated Gray8 pixels for one source-neutral tile request.
+/// Carries validated packed pixels for one source-neutral tile request.
 /// </summary>
 public sealed class BackgroundTilePayload
 {
@@ -150,10 +207,10 @@ public sealed class BackgroundTilePayload
     {
         ArgumentNullException.ThrowIfNull(pixels);
         var (width, height) = request.CanonicalDimensions;
-        var expectedLength = checked(width * height);
+        var expectedLength = request.ByteLength;
         if (pixels.Length != expectedLength)
         {
-            throw new ArgumentException("Payload length does not match the requested mip dimensions.", nameof(pixels));
+            throw new ArgumentException("Payload length does not match the requested mip dimensions and pixel format.", nameof(pixels));
         }
 
         Request = request;
@@ -171,6 +228,8 @@ public sealed class BackgroundTilePayload
     public int Width { get; }
 
     public int Height { get; }
+
+    public BackgroundTilePixelFormat PixelFormat => Request.Descriptor.PixelFormat;
 
     public IReadOnlyList<byte> Pixels { get; }
 
@@ -212,7 +271,7 @@ public static class BackgroundTileMipPolicy
         }
 
         var divisor = 1 << mipLevel;
-        return ((nativeWidth + divisor - 1) / divisor, (nativeHeight + divisor - 1) / divisor);
+        return (1 + (nativeWidth - 1) / divisor, 1 + (nativeHeight - 1) / divisor);
     }
 
     /// <summary>Select a level using projected display pixels per native source pixel.</summary>

@@ -100,3 +100,7 @@ See docs/handoffs/2026-12-04-per-viewport-follow-controls.md for initial publica
 ## External Round 6 reconciliation, 2026-12-06
 
 Add a two-source fixture with distinct pane report/overlay data and verify no cross-source contamination. Measure edge-overlay invalidation on a paused pane whose viewport does not intersect newly appended rows; the external audit confirmed the revision-driven invalidation mechanism but did not benchmark its cost. Extend this harness rather than adding a general overlay plugin framework.
+
+## December 6 measured pane isolation
+
+See the [matched WPF probe](../../handoffs/2026-12-06-multi-viewport-render-latency.md) for pan latency during cold feed preparation. Sustained presentation and live ingestion evidence remain open.

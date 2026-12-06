@@ -3,7 +3,7 @@ id: ICW-387
 author: Copilot
 key: ICW-387
 title: Give each viewport an independent Follow Live latch and pane-local control
-status: Proposed
+status: In Progress
 type: Bug
 priority: P1
 tags:
@@ -95,3 +95,9 @@ When a viewport's Follow Live End latch is enabled, starting or loading a new in
 - Do not make one viewport's follow state or camera move another viewport.
 - A paused viewport must not be forced to the new end by another viewport's follow state.
 - Test initial load and explicit regeneration with follow enabled, follow disabled, primary and secondary viewports, and no subsequent live-row append. Assert the first accepted frame already represents the end position.
+
+## December 6 implementation
+
+Apply saved follow flags before rendering. Align every following pane against current bounds before camera capture.
+
+See [batch review](../../handoffs/2026-12-06-viewport-audit-batch.md) for verification and remaining scope.

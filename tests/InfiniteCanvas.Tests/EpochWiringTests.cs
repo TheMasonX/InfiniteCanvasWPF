@@ -27,13 +27,13 @@ public class EpochWiringTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(renderFrameBody, Does.Contain("_renderRequestTracker.BeginRequest()"),
+            Assert.That(renderFrameBody, Does.Contain("sequence.BeginRequest()"),
                 "RenderFrameAsync must begin a request epoch (ICW-078).");
-            Assert.That(renderFrameBody, Does.Contain("_renderRequestTracker.IsCurrent(requestVersion)"),
+            Assert.That(renderFrameBody, Does.Contain("sequence.IsCurrent(requestVersion)"),
                 "RenderFrameAsync must reject stale frames via IsCurrent (ICW-078).");
-            Assert.That(renderFrameBody, Does.Contain("_renderRequestTracker.Advance()"),
+            Assert.That(renderFrameBody, Does.Contain("sequence.Advance()"),
                 "RenderFrameAsync must advance the epoch after a successful publish (ICW-078).");
-            Assert.That(renderFrameBody, Does.Contain("if (!_renderRequestTracker.IsCurrent(requestVersion))"),
+            Assert.That(renderFrameBody, Does.Contain("if (!sequence.IsCurrent(requestVersion))"),
                 "The stale-frame rejection must precede publication.");
         }
     }

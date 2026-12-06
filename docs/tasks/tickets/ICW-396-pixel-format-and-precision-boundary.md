@@ -3,7 +3,7 @@ id: icw-396-pixel-format-and-precision-boundary
 key: ICW-396
 title: Define pixel-format and precision boundary for shared material
 author: External Agent Draft (reviewed 2026-12-06)
-status: Proposed
+status: Done
 type: Task
 priority: P1
 tags:
@@ -58,3 +58,9 @@ Run focused Core/Windows tests, Release build, relevant benchmarks, and task-tra
 ## Related Tasks
 
 ICW-395, ICW-396, ICW-397, ICW-398, ICW-399, ICW-400, ICW-401, ICW-402, ICW-403, ICW-404, ICW-405, ICW-337, ICW-343
+
+## December 6 implementation
+
+Define packed opaque Gray8 and sRGB RGB24 with explicit channel order, no row padding, and format-qualified keys.
+
+See [batch review](../../handoffs/2026-12-06-viewport-audit-batch.md) for verification and remaining scope.

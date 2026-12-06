@@ -11,16 +11,12 @@ public sealed class BackgroundTileMaterializer : IDisposable
     private Guid _activeCacheId = Guid.NewGuid();
     private readonly Lock _gate = new();
     private readonly Dictionary<BackgroundTileCacheKey, CacheEntry> _resident = new();
-    private readonly Dictionary<BackgroundTileCacheKey, int> _inFlightEpochs = new();
-    private readonly Dictionary<BackgroundTileCacheKey, long> _inFlightAttemptIds = new();
-    private readonly Dictionary<BackgroundTileCacheKey, long> _completedAttemptIds = new();
-    private readonly Dictionary<BackgroundTileCacheKey, long> _inFlightCosts = new();
+    private readonly Dictionary<BackgroundTileCacheKey, TileAttempt> _inFlight = new();
     private readonly Dictionary<BackgroundTileCacheKey, (int Count, long Timestamp)> _failures = new();
     private readonly TimeProvider _clock;
     private const int MaxAttempts = 3;
     private readonly HashSet<BackgroundTileCacheKey> _pinnedKeys = new();
     private long _usedBytes;
-    private long _nextAttemptId;
     private long _admissionRejectionCount;
     private long _staleCompletionCount;
     private long _cancellationCount;
@@ -85,7 +81,7 @@ public sealed class BackgroundTileMaterializer : IDisposable
         {
             lock (_gate)
             {
-                return _resident.Count + _inFlightEpochs.Count;
+                return _resident.Count + _inFlight.Count;
             }
         }
     }
@@ -170,103 +166,94 @@ public sealed class BackgroundTileMaterializer : IDisposable
     {
         ArgumentNullException.ThrowIfNull(claimantId);
 
-        var dimensions = request.CanonicalDimensions;
-        var byteCost = checked((long)dimensions.Width * dimensions.Height);
-        int requestEpoch;
-        long attemptId = 0;
-        long replacementAttemptId = 0;
-        var ownsReservation = false;
-        BackgroundTilePayload? residentPayload = null;
+        var byteCost = request.ByteLength;
+        BackgroundTilePayload residentPayload;
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_resident.TryGetValue(request.CacheKey, out var resident))
             {
                 residentPayload = resident.Payload;
-                requestEpoch = _sceneEpoch;
-            }
-            else if (_inFlightEpochs.TryGetValue(request.CacheKey, out var existingEpoch))
-            {
-                requestEpoch = existingEpoch;
-                attemptId = _inFlightAttemptIds[request.CacheKey];
-                replacementAttemptId = ++_nextAttemptId;
             }
             else
             {
-                if (_failures.TryGetValue(request.CacheKey, out var failure) &&
-                    (failure.Count >= MaxAttempts || RetryDelay(failure) > TimeSpan.Zero))
-                    return false;
-
-                EvictForAdmission(byteCost, request.CacheKey);
-                if (_usedBytes + byteCost > _maxBytes)
-                {
-                    _admissionRejectionCount++;
-                    return false;
-                }
-
-                _usedBytes += byteCost;
-                requestEpoch = _sceneEpoch;
-                attemptId = ++_nextAttemptId;
-                _inFlightEpochs.Add(request.CacheKey, requestEpoch);
-                _inFlightAttemptIds.Add(request.CacheKey, attemptId);
-                _inFlightCosts.Add(request.CacheKey, byteCost);
-                ownsReservation = true;
+                // Keep the resident check and coordinator admission in one transaction.
+                // A completion cannot publish between those steps and strand a new waiter.
+                return RequestMissingTile(request, byteCost, claimantId, claimantToken, onCompleted, onFailed);
             }
         }
 
-        if (residentPayload is not null)
+        onCompleted?.Invoke(residentPayload);
+        return true;
+    }
+
+    private bool RequestMissingTile(BackgroundTileRequest request, int byteCost, object claimantId,
+        CancellationToken claimantToken, Action<BackgroundTilePayload>? onCompleted, Action<Exception>? onFailed)
+    {
+        var key = request.CacheKey;
+        var ownsReservation = !_inFlight.TryGetValue(key, out var attempt);
+        if (ownsReservation)
         {
-            onCompleted?.Invoke(residentPayload);
-            return true;
+            if (_failures.TryGetValue(key, out var failure) &&
+                (failure.Count >= MaxAttempts || RetryDelay(failure) > TimeSpan.Zero))
+                return false;
+
+            if (byteCost <= _maxBytes) EvictForAdmission(byteCost, key);
+            if (byteCost > _maxBytes - _usedBytes)
+            {
+                _admissionRejectionCount++;
+                return false;
+            }
+
+            _usedBytes += byteCost;
+            attempt = new TileAttempt(_sceneEpoch, byteCost);
+            _inFlight.Add(key, attempt);
         }
 
-        var callbackAttemptId = attemptId;
-        bool accepted;
-        lock (_gate)
+        var registeredAttempt = attempt!;
+        try
         {
-            accepted = _coordinator.Request(
-                request.CacheKey,
+            var accepted = _coordinator.Request(
+                key,
                 async token =>
                 {
                     var sourcePayload = await _source.ResolveAsync(request, token).ConfigureAwait(false);
-                    if (sourcePayload.Request.CacheKey != request.CacheKey)
+                    if (sourcePayload.Request.CacheKey != key ||
+                        (sourcePayload.Width, sourcePayload.Height) != request.CanonicalDimensions)
                     {
-                        throw new InvalidOperationException("The source returned a payload for a different cache key.");
+                        throw new InvalidOperationException("The source returned a payload for a different tile request.");
                     }
                     return sourcePayload.OwnedPixels.ToArray();
                 },
                 claimantId,
                 claimantToken,
-                onCompleted: (_, _) => NotifyCompleted(request, requestEpoch, callbackAttemptId, onCompleted),
-                onFailed: (_, error) => onFailed?.Invoke(error),
+                onCompleted: (_, pixels) => NotifyCompleted(request, registeredAttempt, pixels, onCompleted),
+                onFailed: (_, error) =>
+                {
+                    // A claimant may join after the prior work-level failure removed its reservation.
+                    // Release any replacement reservation that joined that same terminal work item.
+                    RecordWorkFailure(key, registeredAttempt, error, countCancellation: false);
+                    onFailed?.Invoke(error);
+                },
                 onWorkAdmitted: () =>
                 {
-                    if (ownsReservation)
+                    if (!ownsReservation && _inFlight.TryGetValue(key, out var current) && current == registeredAttempt)
                     {
-                        return;
-                    }
-
-                    if (!_disposed
-                        && _inFlightEpochs.TryGetValue(request.CacheKey, out var currentEpoch)
-                        && currentEpoch == requestEpoch)
-                    {
-                        _inFlightAttemptIds[request.CacheKey] = replacementAttemptId;
-                        callbackAttemptId = replacementAttemptId;
+                        registeredAttempt = new TileAttempt(current.Epoch, current.ByteCost);
+                        _inFlight[key] = registeredAttempt;
                     }
                 },
-                onWorkCompleted: (_, pixels) => Complete(request, requestEpoch, callbackAttemptId, pixels),
-                onWorkFailed: (_, error) => RecordWorkFailure(request.CacheKey, requestEpoch, callbackAttemptId, error));
-        }
+                onWorkCompleted: (_, pixels) => Complete(request, registeredAttempt, pixels),
+                onWorkFailed: (_, error) => RecordWorkFailure(key, registeredAttempt, error));
 
-        if (!accepted)
+            if (!accepted && ownsReservation) ReleaseInFlight(key, registeredAttempt);
+            return accepted;
+        }
+        catch
         {
-            if (ownsReservation)
-            {
-                ReleaseInFlight(request.CacheKey, requestEpoch, attemptId);
-            }
+            if (ownsReservation) ReleaseInFlight(key, registeredAttempt);
+            throw;
         }
-
-        return accepted;
     }
 
     public void AdvanceScene()
@@ -277,10 +264,7 @@ public sealed class BackgroundTileMaterializer : IDisposable
             _sceneEpoch++;
             _resident.Clear();
             _failures.Clear();
-            _inFlightEpochs.Clear();
-            _inFlightAttemptIds.Clear();
-            _completedAttemptIds.Clear();
-            _inFlightCosts.Clear();
+            _inFlight.Clear();
             _usedBytes = 0;
             _activeCacheId = Guid.NewGuid();
             _evictionCount = 0;
@@ -307,10 +291,7 @@ public sealed class BackgroundTileMaterializer : IDisposable
             _disposed = true;
             _resident.Clear();
             _failures.Clear();
-            _inFlightEpochs.Clear();
-            _inFlightAttemptIds.Clear();
-            _completedAttemptIds.Clear();
-            _inFlightCosts.Clear();
+            _inFlight.Clear();
             _usedBytes = 0;
             _activeCacheId = Guid.NewGuid();
             _evictionCount = 0;
@@ -320,70 +301,45 @@ public sealed class BackgroundTileMaterializer : IDisposable
         _coordinator.CancelAll();
     }
 
-    private void Complete(
-        BackgroundTileRequest request,
-        int requestEpoch,
-        long attemptId,
-        byte[] pixels)
+    private BackgroundTilePayload? Complete(
+        BackgroundTileRequest request, TileAttempt attempt, byte[] pixels, bool countStale = true)
     {
+        var key = request.CacheKey;
         try
         {
-            var payload = new BackgroundTilePayload(request, pixels, ownsPixels: true);
             lock (_gate)
             {
-                if (_disposed
-                    || requestEpoch != _sceneEpoch
-                    || !_inFlightAttemptIds.TryGetValue(request.CacheKey, out var currentAttemptId)
-                    || currentAttemptId != attemptId)
+                if (!_disposed && attempt.Epoch == _sceneEpoch)
                 {
-                    _staleCompletionCount++;
-                    ReleaseInFlight(request.CacheKey, requestEpoch, attemptId);
-                    return;
+                    if (attempt.AcceptedPayload is { } published) return published;
+                    if (_inFlight.TryGetValue(key, out var current) && current == attempt)
+                    {
+                        var payload = new BackgroundTilePayload(request, pixels, ownsPixels: true);
+                        _inFlight.Remove(key);
+                        _failures.Remove(key);
+                        _resident[key] = new CacheEntry(payload);
+                        attempt.AcceptedPayload = payload;
+                        return payload;
+                    }
                 }
 
-                _inFlightEpochs.Remove(request.CacheKey);
-                _inFlightAttemptIds.Remove(request.CacheKey);
-                _inFlightCosts.Remove(request.CacheKey);
-                _failures.Remove(request.CacheKey);
-                _resident[request.CacheKey] = new CacheEntry(payload);
-                _completedAttemptIds[request.CacheKey] = attemptId;
+                if (countStale) _staleCompletionCount++;
+                return null;
             }
-
         }
         catch (Exception error)
         {
-            RecordWorkFailure(request.CacheKey, requestEpoch, attemptId, error);
+            RecordWorkFailure(key, attempt, error);
+            return null;
         }
     }
 
-    private void NotifyCompleted(
-        BackgroundTileRequest request,
-        int requestEpoch,
-        long attemptId,
+    private void NotifyCompleted(BackgroundTileRequest request, TileAttempt attempt, byte[] pixels,
         Action<BackgroundTilePayload>? onCompleted)
     {
-        if (onCompleted is null)
-        {
-            return;
-        }
-
-        BackgroundTilePayload? payload = null;
-        lock (_gate)
-        {
-            if (!_disposed
-                && requestEpoch == _sceneEpoch
-                && _completedAttemptIds.TryGetValue(request.CacheKey, out var completedAttemptId)
-                && completedAttemptId == attemptId
-                && _resident.TryGetValue(request.CacheKey, out var entry))
-            {
-                payload = entry.Payload;
-            }
-        }
-
-        if (payload is not null)
-        {
-            onCompleted(payload);
-        }
+        // Retain the accepted result for each waiter even if the resident cache evicts it.
+        // If eviction raced coordinator retirement, a new reservation may join this result.
+        if (Complete(request, attempt, pixels, countStale: false) is { } payload) onCompleted?.Invoke(payload);
     }
 
     public TimeSpan? GetRetryDelay(BackgroundTileCacheKey key)
@@ -399,48 +355,42 @@ public sealed class BackgroundTileMaterializer : IDisposable
     private TimeSpan RetryDelay((int Count, long Timestamp) failure) =>
         TimeSpan.FromMilliseconds(250 * failure.Count) - _clock.GetElapsedTime(failure.Timestamp);
 
-    private void RecordWorkFailure(
-        BackgroundTileCacheKey key,
-        int requestEpoch,
-        long attemptId,
-        Exception error)
+    private void RecordWorkFailure(BackgroundTileCacheKey key, TileAttempt attempt, Exception error,
+        bool countCancellation = true)
     {
         lock (_gate)
         {
-            if (error is OperationCanceledException) _cancellationCount++;
-            if (!_inFlightEpochs.TryGetValue(key, out var epoch) || epoch != requestEpoch ||
-                !_inFlightAttemptIds.TryGetValue(key, out var current) || current != attemptId)
-                return;
-
+            if (countCancellation && error is OperationCanceledException) _cancellationCount++;
+            if (!_inFlight.TryGetValue(key, out var current) || current != attempt) return;
             if (error is not OperationCanceledException)
             {
                 _failures.TryGetValue(key, out var previous);
                 _failures[key] = (previous.Count + 1, _clock.GetTimestamp());
             }
-            ReleaseInFlight(key, requestEpoch, attemptId);
+            ReleaseInFlight(key, attempt);
         }
     }
 
-    private void ReleaseInFlight(BackgroundTileCacheKey key, int requestEpoch, long attemptId)
+    // Call only while holding the cache gate.
+    private void ReleaseInFlight(BackgroundTileCacheKey key, TileAttempt attempt)
     {
-        lock (_gate)
+        if (_inFlight.TryGetValue(key, out var current) && current == attempt)
         {
-            if (_inFlightEpochs.TryGetValue(key, out var currentEpoch)
-                && currentEpoch == requestEpoch
-                && _inFlightAttemptIds.TryGetValue(key, out var currentAttemptId)
-                && currentAttemptId == attemptId
-                && _inFlightEpochs.Remove(key))
-            {
-                _inFlightAttemptIds.Remove(key);
-                _usedBytes -= _inFlightCosts[key];
-                _inFlightCosts.Remove(key);
-            }
+            _inFlight.Remove(key);
+            _usedBytes -= attempt.ByteCost;
         }
+    }
+
+    private sealed class TileAttempt(int epoch, int byteCost)
+    {
+        public int Epoch { get; } = epoch;
+        public int ByteCost { get; } = byteCost;
+        public BackgroundTilePayload? AcceptedPayload { get; set; }
     }
 
     private void EvictForAdmission(long byteCost, BackgroundTileCacheKey requestedKey)
     {
-        while (_usedBytes + byteCost > _maxBytes)
+        while (byteCost > _maxBytes - _usedBytes)
         {
             var candidate = _resident.FirstOrDefault(pair =>
                 !pair.Key.Equals(requestedKey) && !_pinnedKeys.Contains(pair.Key));
@@ -450,7 +400,6 @@ public sealed class BackgroundTileMaterializer : IDisposable
             }
 
             _resident.Remove(candidate.Key);
-            _completedAttemptIds.Remove(candidate.Key);
             _usedBytes -= candidate.Value.Payload.ByteCost;
             _evictionCount++;
         }
@@ -466,7 +415,7 @@ public sealed class BackgroundTileMaterializer : IDisposable
                     entry.Payload.ByteCost,
                     true))
                 .ToArray();
-            var reservationCount = _resident.Count + _inFlightEpochs.Count;
+            var reservationCount = _resident.Count + _inFlight.Count;
 
             return new TileCacheDiagnosticsSnapshot(
                 _activeCacheId,
@@ -478,7 +427,7 @@ public sealed class BackgroundTileMaterializer : IDisposable
                 _lastResetAtUtc,
                 _usedBytes,
                 _maxBytes,
-                _inFlightEpochs.Count,
+                _inFlight.Count,
                 _admissionRejectionCount,
                 _staleCompletionCount,
                 _cancellationCount);
@@ -490,7 +439,7 @@ public sealed class BackgroundTileMaterializer : IDisposable
         const long gibibyte = 1024L * 1024 * 1024;
         lock (_gate)
         {
-            var reservationCount = _resident.Count + _inFlightEpochs.Count;
+            var reservationCount = _resident.Count + _inFlight.Count;
             return $"Cache {_usedBytes / (double)gibibyte:F2} GiB/{_maxBytes / (double)gibibyte:F2} GiB  |  "
                 + $"{_resident.Count:N0} tiles  |  {reservationCount:N0} variants  |  {_evictionCount:N0} evictions";
         }

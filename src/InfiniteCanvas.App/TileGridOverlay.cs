@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Media;
+using InfiniteCanvas.Controls;
 using InfiniteCanvas.Core;
 using InfiniteCanvas.Rendering;
 
@@ -10,8 +11,23 @@ internal sealed class TileGridOverlay : FrameworkElement
     private static readonly Pen GridPen = CreatePen();
     private SpatialBounds _viewport;
     private IReadOnlyList<SampleImageTile> _tiles = [];
+    private (CanvasFrame Frame, IReadOnlyList<SampleImageTile> Tiles)? _prepared;
 
-    public void Update(SpatialBounds viewport, IReadOnlyList<SampleImageTile> tiles)
+    public void Stage(CanvasFrame frame, IReadOnlyList<SampleImageTile> tiles) => _prepared = (frame, tiles);
+
+    public void Discard(CanvasFrame frame)
+    {
+        if (ReferenceEquals(_prepared?.Frame, frame)) _prepared = null;
+    }
+
+    public void Commit(CanvasFrame frame)
+    {
+        if (_prepared is not { } pending || !ReferenceEquals(pending.Frame, frame)) return;
+        _prepared = null;
+        Update(frame.Viewport, pending.Tiles);
+    }
+
+    private void Update(SpatialBounds viewport, IReadOnlyList<SampleImageTile> tiles)
     {
         if (_viewport == viewport && _tiles.SequenceEqual(tiles)) return;
         _viewport = viewport;

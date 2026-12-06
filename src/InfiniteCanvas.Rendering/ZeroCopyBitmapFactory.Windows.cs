@@ -284,6 +284,11 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
         bool interpolateMinifiedNativePixels)
     {
         var tiles = BackgroundTileCompositionOrder.Order(descriptors);
+        foreach (var tile in tiles)
+        {
+            if (tile.PixelFormat != BackgroundTilePixelFormat.Gray8)
+                throw new NotSupportedException("The material compositor supports Gray8 tiles.");
+        }
         var grid = ResidentGrid.TryCreate(tiles, residentPayloads, camera);
         foreach (var tile in tiles)
             DrawResidentTile(pixels, tile, tiles, camera, residentPayloads, grid, interpolateMinifiedNativePixels);

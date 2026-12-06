@@ -134,15 +134,18 @@ public sealed class TileWorkCoordinator : IDisposable
     /// Creates a new coordinator with the given maximum concurrency.
     /// </summary>
     private readonly TaskScheduler _workerScheduler;
+    private readonly Action<BackgroundTileCacheKey>? _beforeWorkPublication;
 
     public TileWorkCoordinator(int maxConcurrency = DefaultMaxConcurrency)
         : this(maxConcurrency, TaskScheduler.Default)
     {
     }
 
-    internal TileWorkCoordinator(int maxConcurrency, TaskScheduler workerScheduler)
+    internal TileWorkCoordinator(int maxConcurrency, TaskScheduler workerScheduler,
+        Action<BackgroundTileCacheKey>? beforeWorkPublication = null)
     {
         _workerScheduler = workerScheduler;
+        _beforeWorkPublication = beforeWorkPublication;
         if (maxConcurrency < 1)
             throw new ArgumentOutOfRangeException(nameof(maxConcurrency), maxConcurrency,
                 "Max concurrency must be at least 1.");
@@ -508,41 +511,31 @@ public sealed class TileWorkCoordinator : IDisposable
                 item.WorkToken.ThrowIfCancellationRequested();
                 var pixels = await item.Factory(item.WorkToken).ConfigureAwait(false);
 
-                var wasCanceled = false;
-                var disposed = false;
+                _beforeWorkPublication?.Invoke(item.CacheKey);
+                bool wasCanceled;
+                bool disposed;
                 lock (_lock)
                 {
                     wasCanceled = item.State == TileWorkItemState.Canceled;
                     disposed = _disposed;
-                    if (!disposed && !wasCanceled)
-                    {
-                        item.State = TileWorkItemState.Completed;
-                        Interlocked.Increment(ref _completedCount);
-                    }
                 }
 
-                HandleWorkStopped(item, wasCanceled ? TileWorkItemState.Canceled : TileWorkItemState.Completed);
-
-                if (disposed)
+                if (disposed || wasCanceled)
                 {
-                    item.DispatchWorkFailed(new OperationCanceledException("Tile coordinator disposed."));
-                    return;
-                }
-
-                // Release work-level ownership before claimant callbacks. The
-                // claimant callbacks can then observe the completed payload,
-                // while work-level cleanup still runs when no claimant remains.
-                if (wasCanceled)
-                {
+                    HandleWorkStopped(item, TileWorkItemState.Canceled);
                     var cancellation = new OperationCanceledException(
                         "Tile work was canceled during generation");
                     item.DispatchWorkFailed(cancellation);
-                    item.DispatchFailed(cancellation);
+                    if (!disposed) item.DispatchFailed(cancellation);
                 }
                 else
                 {
+                    // Keep this request coalescible until work-level publication completes.
+                    // The materializer can now publish ownership before any replacement work
+                    // is admitted. After removal, the claimant list cannot receive additions.
                     item.DispatchWorkCompleted(pixels);
-                    item.DispatchCompleted(pixels);
+                    HandleWorkStopped(item, TileWorkItemState.Completed);
+                    if (!IsDisposed()) item.DispatchCompleted(pixels);
                 }
                 DrainQueue();
             }
@@ -562,10 +555,11 @@ public sealed class TileWorkCoordinator : IDisposable
                 Log.Error(ex, "Coord FAILED {SourceId}/{TileId} mip{MipLevel} rev{Rev}",
                     item.CacheKey.SourceId, item.CacheKey.TileId, item.CacheKey.MipLevel,
                     item.CacheKey.ContentRevision);
-                HandleWorkStopped(item, TileWorkItemState.Failed);
+                _beforeWorkPublication?.Invoke(item.CacheKey);
                 var disposed = IsDisposed();
                 item.DispatchWorkFailed(disposed ? new OperationCanceledException("Tile coordinator disposed.", ex) : ex);
-                if (!disposed) item.DispatchFailed(ex);
+                HandleWorkStopped(item, TileWorkItemState.Failed);
+                if (!IsDisposed()) item.DispatchFailed(ex);
                 DrainQueue();
             }
             finally
@@ -595,6 +589,8 @@ public sealed class TileWorkCoordinator : IDisposable
                     Interlocked.Increment(ref _canceledCount);
                 else if (finalState == TileWorkItemState.Failed)
                     Interlocked.Increment(ref _failedCount);
+                else if (finalState == TileWorkItemState.Completed)
+                    Interlocked.Increment(ref _completedCount);
             }
 
             _activeCount = Math.Max(0, _activeCount - 1);

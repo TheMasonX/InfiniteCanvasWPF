@@ -161,9 +161,7 @@ public partial class CanvasControl
 
             ViewModel.SetSceneBounds(bounds);
             ViewModel.ApplyZoomFloor(size.Width, size.Height);
-            var delta = ViewportScrollbarPolicy.ComputePanDelta(ViewModel.Camera.Capture(), bounds,
-                size.Width, size.Height, ViewportScrollbarAxis.Vertical, 1);
-            ViewModel.Camera.Pan(0, delta);
+            ViewModel.AlignToSceneEnd(size.Width, size.Height);
             SetViewportSize(size.Width, size.Height);
             ViewportChanged?.Invoke(this, EventArgs.Empty);
         }, DispatcherPriority.Render);
