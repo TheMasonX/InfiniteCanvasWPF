@@ -103,3 +103,11 @@ It does not yet prove material or annotation adapter isolation.
 The encoded TIFF/PNG adapter currently normalizes decoded imagery to Gray8 before creating `BackgroundTilePayload`; the payload contract and `CanvasPixelSample` are byte/Gray8-specific. The new TIFF compositor fixture validates that narrow contract only.
 
 Before expanding adapters, approve the first consumer's required formats and pixel-probe semantics. If Gray8 is the accepted v1 limit, reject unsupported input explicitly and document that limit. If Gray16, RGB/BGRA, multiple channels, or floating-point imagery are required, define format, channel count, stride, orientation, color space, numeric range, and raw/display sample semantics while preserving source precision in the shared cache. Per-view display mapping must not rewrite or duplicate shared raw material.
+
+
+
+## External audit reconciliation, 2026-12-06
+
+The uploaded Round 6 audit confirms the demo host constructs each pane's slit/edge overlays from the same `_materialReports`. This is expected for the current shared sample source, but does not prove source-specific overlay behavior. Add a provider/report binding associated with the pane's scene-source/session seam only if heterogeneous-source consumers require it; add a two-source fixture that proves no overlay/report cross-contamination. Do not introduce a generic plugin registry.
+
+Link the RGB/colormap proposal ICW-395/396/397/401/404. The high-level feature direction is recorded, but supported formats, precision, alpha, color profile and RGB colormap semantics remain unresolved. ICW-396 is the decision gate; shared raw payloads must remain independent of per-view display mapping.
