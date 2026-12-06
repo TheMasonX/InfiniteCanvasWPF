@@ -27,7 +27,6 @@ public sealed class AnnotationOverlayPoolingWiringTests
             Assert.That(controlCode, Does.Contain("new FontFamily(\"Consolas\")"));
             Assert.That(providerCode, Does.Contain("AnnotationLabelProvider"));
             Assert.That(providerCode, Does.Contain("AnnotationFeaturePresenter.BuildTooltipContent(annotation)"));
-            Assert.That(appCode, Does.Contain("showAnnotationBoxes: _annotationDisplayOptions.ShowBoxes,"));
             Assert.That(appCode, Does.Contain("|| _annotationDisplayOptions.ShowBoxes;"));
             Assert.That(appCode, Does.Not.Contain("UpdateAnnotationLayer(frame.Items"));
         }

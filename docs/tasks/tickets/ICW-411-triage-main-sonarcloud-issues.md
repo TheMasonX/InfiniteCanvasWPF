@@ -42,6 +42,7 @@ The existing SonarCloud main branch issue list contains 209 open or confirmed fi
 
 - Classify findings as valid defects, maintainability work, intentional behavior, stale results, or upstream-owned issues.
 - Prioritize reliability and security defects before style findings.
+- Mark only verified false positives and include a code-based reason.
 - Group related findings into tracked tasks and retain their cloud rule identifiers.
 - Do not change upstream submodule code without an explicit project ownership decision.
 
@@ -55,6 +56,10 @@ The existing SonarCloud main branch issue list contains 209 open or confirmed fi
 - The list includes source, test, script, and submodule findings.
 - Several recommendations are not confirmed defects. Examples include exact equality against a migration sentinel and snapshots required during collection mutation.
 - The list query reads existing issues. It does not submit source code or start an analysis.
+- Marked four main-branch findings as false positive with comments. These cover the migration sentinel, region-corner selection, and camera-offset change detection.
+- Marked two pull request 2 findings as false positive with comments. These cover the migration sentinel and the shutdown key snapshot.
+- Re-queried SonarCloud after the updates. Main has 205 open or confirmed findings, and pull request 2 has 9.
+- Kept the viewport-bounds equality findings open because their tolerance behavior needs separate review.
 
 ## Related Tasks
 

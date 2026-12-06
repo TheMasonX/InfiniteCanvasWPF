@@ -1,12 +1,14 @@
 using System.Windows;
 using InfiniteCanvas.Core;
 using InfiniteCanvas.Rendering;
+using InfiniteCanvas.Spatial;
 
 namespace InfiniteCanvas.App;
 
 public partial class MainWindow
 {
     private long _liveRunVersion;
+    private Task? _liveIndexRefresh;
 
     private void AccumulateTravel()
     {
@@ -65,7 +67,6 @@ public partial class MainWindow
                 var batch = stagedRows[i];
                 _tiles.AddRange(batch);
                 _backgroundTileSource.AppendTiles(batch);
-                foreach (var tile in batch) _tileBoundsById[tile.Id] = tile.Bounds;
                 foreach (var defect in batch.SelectMany(tile => tile.Annotations).OrderBy(item => item.Bounds.Y))
                     _arrivingDefects.Enqueue(defect);
                 _materialReports.AppendRow(firstRow + i, batch[0].Bounds.Y, batch[^1].Bounds.Bottom);
@@ -92,15 +93,24 @@ public partial class MainWindow
             // Follow mode requests its frame after moving the camera in response to SceneChanged.
             SafeAsyncEventHandler.Handle(RequestRenderAsync, ReportAsyncEventFailure, "live frame refresh");
             _unindexedDefects += arrived.Count;
-            if (_unindexedDefects >= 4096)
-            {
-                await _spatialIndex.PublishSnapshotAsync(_lifetime.Token);
-                _unindexedDefects = 0;
-            }
+            _liveIndexRefresh = ScheduleIndexRefresh(_spatialIndex, _liveIndexRefresh, ref _unindexedDefects, _lifetime.Token);
         }
         finally
         {
             _generationGate.Release();
         }
+    }
+
+    private static Task? ScheduleIndexRefresh(LiveSpatialIndexService<SampleAnnotation> index,
+        Task? previous, ref int arrivals, CancellationToken token)
+    {
+        if (arrivals < 4096 || previous is { IsCompleted: false }) return previous;
+        arrivals = 0;
+        return Task.Run(async () =>
+        {
+            try { await index.PublishSnapshotAsync(token).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception error) { Serilog.Log.Error(error, "Live index snapshot failed"); }
+        }, token);
     }
 }

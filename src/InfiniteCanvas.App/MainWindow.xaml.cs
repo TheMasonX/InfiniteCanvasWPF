@@ -21,8 +21,11 @@ public partial class MainWindow : Window, ICanvasSceneSource
 {
     private LiveSpatialIndexService<SampleAnnotation> _spatialIndex = null!;
     private CameraTransform _camera = null!;
-    private readonly Dictionary<CanvasControl, CoalescingAsyncAction> _paneRenderActions = new();
+    private readonly Dictionary<CanvasControl, PaneRenderer> _paneRenderActions = new();
+    private readonly HashSet<Task> _retiringPaneRenderers = new();
     private readonly SemaphoreSlim _rasterSlots = new(2);
+    private readonly SemaphoreSlim _coldFeedSlots = new(1);
+    private sealed record PaneRenderer(CoalescingAsyncAction Action, RenderRequestTracker Sequence);
     private readonly DispatcherTimer _resizeTimer;
     private readonly SampleAnnotationLabelProviderSet _sampleProviderSet = new();
     private MainViewModel _mainViewModel = new();
@@ -42,7 +45,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
     private double _rowsPerSecond = 0.25;
     private GeneratorOptions? _liveOptions;
     private int _unindexedDefects;
-    private System.Collections.Concurrent.ConcurrentDictionary<string, SpatialBounds> _tileBoundsById = new();
     private SpatialBounds _sceneBounds;
     private readonly Dictionary<CanvasControl, ViewportInterestRegistry.View> _paneInterest = new();
     private readonly Dictionary<CanvasControl, ZeroCopyBitmapFactory> _paneBuffers = new();
@@ -403,21 +405,29 @@ public partial class MainWindow : Window, ICanvasSceneSource
                     NoiseGain: backgroundSettings.NoiseGain,
                     NoiseAmplitude: backgroundSettings.NoiseAmplitude,
                     ShowTileLabels: backgroundSettings.ShowTileLabels);
-            var replacement = (await Task.Run(() => SampleImageGenerator.GenerateSet(options), _lifetime.Token)).ToList();
-            LiveSpatialIndexService<SampleAnnotation> replacementIndex;
-            SpatialBounds replacementBounds;
-            try
+            var token = _lifetime.Token;
+            var prepared = await Task.Run(async () =>
             {
-                replacementBounds = GetSceneBounds(replacement);
-                replacementIndex = new(new StrTreeSpatialIndexBuilder<SampleAnnotation>());
-                replacementIndex.AddRange(replacement.SelectMany(tile => tile.Annotations));
-                await replacementIndex.PublishSnapshotAsync(_lifetime.Token);
-                _lifetime.Token.ThrowIfCancellationRequested();
-            }
-            catch
+                var replacement = SampleImageGenerator.GenerateSet(options).ToList();
+                try
+                {
+                    var bounds = GetSceneBounds(replacement);
+                    var index = new LiveSpatialIndexService<SampleAnnotation>(new StrTreeSpatialIndexBuilder<SampleAnnotation>());
+                    index.AddRange(replacement.SelectMany(tile => tile.Annotations));
+                    await index.PublishSnapshotAsync(token).ConfigureAwait(false);
+                    token.ThrowIfCancellationRequested();
+                    return (Tiles: replacement, Bounds: bounds, Index: index);
+                }
+                catch
+                {
+                    SampleImageTile.DisposeDefectTemplatePools(replacement);
+                    throw;
+                }
+            }, token);
+            if (token.IsCancellationRequested)
             {
-                SampleImageTile.DisposeDefectTemplatePools(replacement);
-                throw;
+                SampleImageTile.DisposeDefectTemplatePools(prepared.Tiles);
+                token.ThrowIfCancellationRequested();
             }
             var retiredTiles = _tiles;
             foreach (var pane in _paneInterest.Keys.ToArray()) pane.ClearFrame();
@@ -439,8 +449,8 @@ public partial class MainWindow : Window, ICanvasSceneSource
             _tileCoordinator.CancelAll();
 
             committed = true;
-            _tiles = replacement;
-            _spatialIndex = replacementIndex;
+            _tiles = prepared.Tiles;
+            _spatialIndex = prepared.Index;
             foreach (var feed in _otherViews.Values) feed.Reset();
             _liveOptions = options;
             _arrivingDefects.Clear();
@@ -448,19 +458,10 @@ public partial class MainWindow : Window, ICanvasSceneSource
             _materialClock.Reset();
             if (_liveTimer.IsEnabled) _materialClock.Start();
             _unindexedDefects = 0;
+            _liveIndexRefresh = null;
             _backgroundTileSource.SetTiles(_tiles);
 
-            // Cache tile bounds by id for center-distance scheduling (ICW-205).
-            // The map is rebuilt once per scene, not per frame.
-            var tileBoundsById = new System.Collections.Concurrent.ConcurrentDictionary<string, SpatialBounds>(StringComparer.Ordinal);
-            for (var i = 0; i < _tiles.Count; i++)
-            {
-                tileBoundsById[_tiles[i].Id] = _tiles[i].Bounds;
-            }
-
-            _tileBoundsById = tileBoundsById;
-
-            _sceneBounds = replacementBounds;
+            _sceneBounds = prepared.Bounds;
             _materialReports.Reset(_sceneBounds, options, ReadReportSettings());
             CanvasSurface.SetSceneBounds(_sceneBounds);
 
@@ -577,8 +578,8 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
     private async Task RequestPaneRenderAsync(CanvasControl pane)
     {
-        if (!_paneRenderActions.TryGetValue(pane, out var action)) return;
-        try { await action.RequestAsync(); }
+        if (!pane.IsLoaded || !pane.IsVisible || !_paneRenderActions.TryGetValue(pane, out var renderer)) return;
+        try { await renderer.Action.RequestAsync(); }
         catch (OperationCanceledException exception) when (_lifetime.IsCancellationRequested || !_paneRenderActions.ContainsKey(pane))
         {
             Log.Debug(exception, "Ignoring pane render cancellation during pane retirement");
@@ -591,38 +592,80 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
     private void RegisterPaneRenderer(CanvasControl pane)
     {
+        pane.IsVisibleChanged += OnPaneVisibilityChanged;
+        pane.Loaded += OnPaneAttached;
+        pane.Unloaded += OnPaneDetached;
         var sequence = new RenderRequestTracker();
-        _paneRenderActions.Add(pane, new CoalescingAsyncAction(token =>
+        var action = new CoalescingAsyncAction(token =>
             Dispatcher.InvokeAsync(() => RenderPaneAsync(pane, sequence, token),
                 DispatcherPriority.Background, token).Task.Unwrap(),
-            exception => Log.Error(exception, "Viewport render action failed")));
+            exception => Log.Error(exception, "Viewport render action failed"));
+        _paneRenderActions.Add(pane, new PaneRenderer(action, sequence));
     }
 
     private async Task RetirePaneRendererAsync(CanvasControl pane)
     {
-        if (_paneRenderActions.Remove(pane, out var action)) await action.DisposeAsync();
+        if (_paneRenderActions.Remove(pane, out var renderer)) await renderer.Action.DisposeAsync();
         if (_paneBuffers.Remove(pane, out var buffer)) buffer.Dispose();
     }
 
-    private SampleImageTile[] GetVisibleTiles(SpatialBounds viewport, IReadOnlyList<SampleImageTile> tiles)
+    private async Task RetireRemovedPaneAsync(CanvasControl pane)
+    {
+        var retirement = RetirePaneRendererAsync(pane);
+        _retiringPaneRenderers.Add(retirement);
+        try { await retirement; }
+        finally { _retiringPaneRenderers.Remove(retirement); }
+    }
+
+    private SampleImageTile[] CaptureViewportRows(SpatialBounds viewport, List<SampleImageTile> tiles)
     {
         if (tiles.Count == 0 || _liveOptions is not { } layout) return [];
         var rows = tiles.Count / layout.Columns;
-        // Include a touching row at an exact boundary to match SpatialBounds.Intersects.
+        // Include touching rows, which SpatialBounds.Intersects also includes.
         var first = (int)Math.Clamp(Math.Ceiling((viewport.Y - _sceneBounds.Y) / layout.PixelHeight) - 1, 0, rows);
         var end = (int)Math.Clamp(Math.Floor((viewport.Bottom - _sceneBounds.Y) / layout.PixelHeight) + 1, first, rows);
+        return System.Runtime.InteropServices.CollectionsMarshal.AsSpan(tiles)
+            .Slice(first * layout.Columns, (end - first) * layout.Columns).ToArray();
+    }
+
+    private sealed record PreparedViewportTiles(SampleImageTile[] Visible, SampleImageTile[] Raster,
+        BackgroundTileRequest[] Requests, ViewportInterestSet Interest);
+
+    private static PreparedViewportTiles PrepareViewportTiles(SampleImageTile[] rows, SpatialBounds viewport,
+        CameraSnapshot camera, int width, int height, bool showBackgroundImages)
+    {
         var visible = new List<SampleImageTile>();
-        for (var index = first * layout.Columns; index < end * layout.Columns; index++)
+        var raster = new List<SampleImageTile>();
+        var requests = new List<BackgroundTileRequest>();
+        var distances = new Dictionary<BackgroundTileCacheKey, double>();
+        var mipLevel = BackgroundTileMipPolicy.SelectMipLevel(camera);
+        var centerX = viewport.X + viewport.Width / 2;
+        var centerY = viewport.Y + viewport.Height / 2;
+        foreach (var tile in rows)
         {
-            var tile = tiles[index];
-            if (tile.Bounds.Intersects(viewport)) visible.Add(tile);
+            if (!tile.Bounds.Intersects(viewport)) continue;
+            visible.Add(tile);
+            var start = camera.WorldToScreen(tile.Bounds.X, tile.Bounds.Y);
+            var end = camera.WorldToScreen(tile.Bounds.Right, tile.Bounds.Bottom);
+            if (Math.Max(0, Math.Ceiling(start.X - 0.5)) >= Math.Min(width, Math.Ceiling(end.X - 0.5)) ||
+                Math.Max(0, Math.Ceiling(start.Y - 0.5)) >= Math.Min(height, Math.Ceiling(end.Y - 0.5))) continue;
+            raster.Add(tile);
+            if (!showBackgroundImages) continue;
+            var request = tile.CreateBackgroundTileRequest(mipLevel);
+            requests.Add(request);
+            var dx = tile.Bounds.X + tile.Bounds.Width / 2 - centerX;
+            var dy = tile.Bounds.Y + tile.Bounds.Height / 2 - centerY;
+            distances.Add(request.CacheKey, dx * dx + dy * dy);
         }
-        return visible.ToArray();
+
+        return new(visible.ToArray(), raster.ToArray(), requests.ToArray(),
+            new ViewportInterestSet(distances.Keys.ToHashSet(), ViewportInterestSet.Empty.PrefetchKeys, centerX, centerY, mipLevel,
+                key => distances.GetValueOrDefault(key)));
     }
 
     private async Task RenderPaneAsync(CanvasControl pane, RenderRequestTracker sequence, CancellationToken token)
     {
-        if (!_paneInterest.ContainsKey(pane) || !pane.IsVisible) return;
+        if (!_paneInterest.ContainsKey(pane) || !pane.IsLoaded || !pane.IsVisible) return;
         try { await RenderFrameAsync(pane, sequence, token); }
         catch (OperationCanceledException) when (token.IsCancellationRequested || _lifetime.IsCancellationRequested) { throw; }
         catch (Exception exception)
@@ -670,8 +713,10 @@ public partial class MainWindow : Window, ICanvasSceneSource
         if (_publishedPanes.TryGetValue(pane, out var previous) && state == previous) return;
         var stopwatch = Stopwatch.StartNew();
         var requestVersion = sequence.BeginRequest();
-        var frameIdentity = CaptureFrameIdentity(requestVersion, feed?.SessionId);
         var selectedAtRequest = pane.SelectedItem;
+        var capturedScene = _liveOptions;
+        var capturedBounds = _sceneBounds;
+        var cacheId = _backgroundTileMaterializer.ActiveCacheId;
         var interpolateMinifiedNativePixels = _interpolateMinifiedNativePixels;
         var index = feed?.Index ?? _spatialIndex;
         var displayOptions = _annotationDisplayOptions;
@@ -680,65 +725,47 @@ public partial class MainWindow : Window, ICanvasSceneSource
         var showBackgroundImages = _showBackgroundImages;
         var showSparseImageTiles = _showSparseImageTiles;
 
-        // Compute the viewport interest set for tile work culling (ICW-143)
-        // and center-distance scheduling (ICW-205). Visible tiles are those
-        // intersecting the current viewport. Prefetch is empty for now â€” a
-        // configurable margin can be added later.
-        var mipLevel = BackgroundTileMipPolicy.SelectMipLevel(camera);
-        var centerX = viewport.X + (viewport.Width / 2.0);
-        var centerY = viewport.Y + (viewport.Height / 2.0);
-        var visibleTiles = GetVisibleTiles(viewport, feed?.Tiles ?? _tiles);
-        var rasterTiles = visibleTiles.Where(tile =>
+        bool IsCurrentPaneFrame()
         {
-            var start = camera.WorldToScreen(tile.Bounds.X, tile.Bounds.Y);
-            var end = camera.WorldToScreen(tile.Bounds.Right, tile.Bounds.Bottom);
-            return Math.Max(0, Math.Ceiling(start.X - 0.5)) < Math.Min(width, Math.Ceiling(end.X - 0.5))
-                && Math.Max(0, Math.Ceiling(start.Y - 0.5)) < Math.Min(height, Math.Ceiling(end.Y - 0.5));
-        }).ToArray();
-        var visibleTileKeys = _showBackgroundImages
-            ? rasterTiles
-                .Select(tile => tile.CreateBackgroundTileRequest(mipLevel).CacheKey)
-                .ToHashSet()
-            : new HashSet<BackgroundTileCacheKey>();
+            if (!ReferenceEquals(source, pane.SceneSource) || !_paneInterest.ContainsKey(pane) ||
+                !pane.IsLoaded || !pane.IsVisible || pane.GetViewportSize() != viewportSize ||
+                pane.ViewModel.Camera.Capture() != camera || cacheId != _backgroundTileMaterializer.ActiveCacheId)
+                return false;
 
-        // Squared distance from the camera center to each tile center, so the
-        // coordinator drains closest visible tiles first. Returns 0 for keys
-        // with no known bounds (stale revisions) to keep ordering stable.
-        Func<BackgroundTileCacheKey, double>? squaredDistanceFromCenter = key =>
-        {
-            if (!_tileBoundsById.TryGetValue(key.TileId, out var bounds))
-            {
-                return 0d;
-            }
+            var current = source.Identity;
+            if (current == state.Content) return true;
 
-            var dx = (bounds.X + (bounds.Width / 2.0)) - centerX;
-            var dy = (bounds.Y + (bounds.Height / 2.0)) - centerY;
-            return (dx * dx) + (dy * dy);
-        };
+            // An append beyond a paused pane's captured viewport cannot change its pixels.
+            // Keep rejecting camera, display, selection and replacement-scene changes.
+            return !pane.FollowLiveEnd && ReferenceEquals(capturedScene, _liveOptions) &&
+                _sceneBounds.Bottom > capturedBounds.Bottom && viewport.Bottom < capturedBounds.Bottom &&
+                current.SourceSessionId == state.Content.SourceSessionId &&
+                current.DisplayRevision == state.Content.DisplayRevision &&
+                current.SelectionRevision == state.Content.SelectionRevision;
+        }
 
-        // Publish the interest set to the coordinator. This cancels any
-        // queued generation for tiles outside the viewport and orders the
-        // remaining queue by visibility, center distance, and mip suitability.
+        var rows = CaptureViewportRows(viewport, feed?.Tiles ?? _tiles);
+        // A narrow view is cheaper to prepare here than to schedule another task.
+        var tiles = rows.Length <= 128
+            ? PrepareViewportTiles(rows, viewport, camera, width, height, showBackgroundImages)
+            : await RenderRasterAsync(() => PrepareViewportTiles(rows, viewport, camera, width, height, showBackgroundImages),
+                cancellationToken);
+        if (!sequence.IsCurrent(requestVersion) || !IsCurrentPaneFrame()) return;
+
         var interest = _paneInterest[pane];
-        _paneInterest[pane].Publish(new ViewportInterestSet(
-            visibleTileKeys,
-            new HashSet<BackgroundTileCacheKey>(),
-            centerX,
-            centerY,
-            mipLevel,
-            squaredDistanceFromCenter));
-
-        if (_showBackgroundImages)
+        _paneInterest[pane].Publish(tiles.Interest);
+        if (showBackgroundImages)
         {
-            var cacheId = _backgroundTileMaterializer.ActiveCacheId;
-            foreach (var tile in rasterTiles)
+            for (var i = 0; i < tiles.Requests.Length; i++)
             {
-                var request = tile.CreateBackgroundTileRequest(mipLevel);
-                if (_backgroundTileMaterializer.TryGetResident(request, out _)
-                    || !tile.ShouldGenerateForPixelSize(camera, _minimumSparseTilePixelSize))
+                if (i != 0 && i % 64 == 0)
                 {
-                    continue;
+                    await Dispatcher.Yield(DispatcherPriority.Background);
+                    if (!sequence.IsCurrent(requestVersion) || !IsCurrentPaneFrame()) return;
                 }
+                var request = tiles.Requests[i];
+                if (_backgroundTileMaterializer.TryGetResident(request, out _)
+                    || !tiles.Raster[i].ShouldGenerateForPixelSize(camera, sparsePixelFloor)) continue;
 
                 _backgroundTileMaterializer.Request(
                     request,
@@ -760,10 +787,9 @@ public partial class MainWindow : Window, ICanvasSceneSource
         var frame = await RenderRasterAsync(() =>
         {
             var visibleItems = index.Query(viewport);
-            var residentCandidates = new List<BackgroundTilePayload>(rasterTiles.Length);
-            foreach (var tile in rasterTiles)
+            var residentCandidates = new List<BackgroundTilePayload>(tiles.Requests.Length);
+            foreach (var request in tiles.Requests)
             {
-                var request = tile.CreateBackgroundTileRequest(mipLevel);
                 if (_backgroundTileMaterializer.TryGetBestResident(request, out var payload))
                 {
                     residentCandidates.Add(payload);
@@ -774,7 +800,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
                 .ToDictionary(payload => payload.Request.CacheKey);
 
             var bitmap = factory.GenerateFrozenBitmap(
-                rasterTiles,
+                tiles.Raster,
                 visibleItems,
                 camera,
                 residentPayloads,
@@ -790,7 +816,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
             // WPF owns the pixels it presents, including while the UI thread is busy.
             var snapshot = new WriteableBitmap(bitmap);
             snapshot.Freeze();
-            return (Bitmap: snapshot, VisibleItems: visibleItems, VisibleTiles: visibleTiles, ResidentPayloads: residentPayloads);
+            return (Bitmap: snapshot, VisibleItems: visibleItems, VisibleTiles: tiles.Visible, ResidentPayloads: residentPayloads);
         }, cancellationToken);
 
         // If a newer render request has started since we began, discard
@@ -798,12 +824,10 @@ public partial class MainWindow : Window, ICanvasSceneSource
         if (!sequence.IsCurrent(requestVersion))
             return;
 
-        if (!ReferenceEquals(source, pane.SceneSource) || !_paneInterest.ContainsKey(pane) || !pane.IsVisible) return;
-        // Input can change while the serialized worker is running.
-        var currentSize = pane.GetViewportSize();
-        if (pane.ViewModel.Camera.Capture() != camera || currentSize != viewportSize || source.Identity != state.Content)
-            return;
+        if (!IsCurrentPaneFrame()) return;
         if (pane == DefectViewport && !ReferenceEquals(pane.SelectedItem, selectedAtRequest)) return;
+        var frameIdentity = CaptureFrameIdentity(requestVersion, feed?.SessionId);
+        state = state with { Content = source.Identity };
         PublishFrame(pane, frame.Bitmap, frame.VisibleItems, frame.VisibleTiles, viewport, source.TotalItemCount, frameIdentity);
         if (pane != CanvasSurface)
         {
@@ -821,7 +845,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         UpdateCacheStatus(visibleBackgroundTileCount);
         var coordinatorCounters = _tileCoordinator.GetCounters();
         var queuedTileCount = coordinatorCounters.QueuedCount;
-        var completedTiles = visibleTiles.Where(tile => tile.GenerationDuration.HasValue).ToArray();
+        var completedTiles = tiles.Visible.Where(tile => tile.GenerationDuration.HasValue).ToArray();
         var averageGenerationMilliseconds = completedTiles.Length == 0
             ? 0
             : completedTiles.Average(tile => tile.GenerationDuration!.Value.TotalMilliseconds);
@@ -1577,7 +1601,8 @@ public partial class MainWindow : Window, ICanvasSceneSource
         _resizeTimer.Stop();
         _lifetime.Cancel();
 
-        await Task.WhenAll(_paneRenderActions.Keys.ToArray().Select(RetirePaneRendererAsync));
+        await Task.WhenAll(_paneRenderActions.Keys.ToArray().Select(RetirePaneRendererAsync)
+            .Concat(_retiringPaneRenderers.ToArray()));
         await _generationGate.WaitAsync(CancellationToken.None);
         _generationGate.Release();
         CanvasSurface.DetachFrameShell();

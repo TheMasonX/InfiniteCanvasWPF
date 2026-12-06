@@ -4,7 +4,7 @@
 | ICW-394 | In Progress | Improvement | Select annotations through their visible box at zoomed-out scales | Rank equal-distance hits by area and reject fully hidden item targets. Keep labels-only exact hit behavior. See the [batch review](../handoffs/2026-12-06-viewport-audit-batch.md). |
 | --- | --- | --- | --- | --- |
 | ICW-410 | Done | Bug | Dispose tile work cancellation sources after terminal cleanup | Work sources dispose after worker completion or queued cancellation. The focused rendering and coordinator tests pass 73/73. |
-| ICW-411 | In Progress | Improvement | Triage open SonarCloud findings on main | Classify 209 open or confirmed findings by validity and ownership. Resolve defects before style findings. |
+| ICW-411 | In Progress | Improvement | Triage open SonarCloud findings on main | Main now has 205 open or confirmed findings, and PR 2 has 9. Four main findings and two PR findings were marked false positive with reasons. |
 | ICW-409 | Blocked | Task | Run a SonarQube Cloud analysis within the free tier | Scanner 1.13.1 authenticates to SonarCloud. The requested cloud analysis would transmit repository source. |
 | ICW-406 | Done | Improvement | Resolve low-risk SonarCloud findings without changing behavior | Assign task state explicitly, clarify cancellation exits, and remove only the safe render-fanout snapshot. Preserve the exact migration sentinel and shutdown snapshot. Build and Windows tests pass. One unrelated annotation source-text assertion fails in the full suite. |
 | ICW-407 | Proposed | Improvement | Reduce complexity in SonarCloud findings on main | Refactor 17 C# methods and 2 PowerShell functions to a score of 15 or less where this repository owns the code. |

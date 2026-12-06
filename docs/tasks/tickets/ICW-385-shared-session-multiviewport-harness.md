@@ -104,3 +104,7 @@ Add a two-source fixture with distinct pane report/overlay data and verify no cr
 ## December 6 measured pane isolation
 
 See the [matched WPF probe](../../handoffs/2026-12-06-multi-viewport-render-latency.md) for pan latency during cold feed preparation. Sustained presentation and live ingestion evidence remain open.
+
+## Dev branch container evidence
+
+A WPF probe hid and detached the secondary map. The map released tile interest and stopped publishing while hidden. It resumed after attachment to a separate WPF window. The primary map rendered independently. See the [dispatcher review](../../handoffs/2026-12-06-multi-viewport-render-latency.md).

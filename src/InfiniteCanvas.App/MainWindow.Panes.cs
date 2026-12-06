@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using InfiniteCanvas.Controls;
 using InfiniteCanvas.Core;
+using InfiniteCanvas.Rendering;
 
 namespace InfiniteCanvas.App;
 
@@ -80,7 +81,38 @@ public partial class MainWindow
         DefectViewport.SceneSource = this;
         DefectCaption.Text = string.Empty;
         DefectPrompt.Visibility = Visibility.Visible;
-        _paneInterest[DefectViewport].Publish(InfiniteCanvas.Rendering.ViewportInterestSet.Empty);
+    }
+
+    private void OnPaneVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (sender is not CanvasControl pane || !_paneInterest.TryGetValue(pane, out var interest) ||
+            _lifetime.IsCancellationRequested) return;
+
+        if (pane.IsVisible)
+        {
+            OnCanvasViewportChanged(pane, EventArgs.Empty);
+            return;
+        }
+
+        SuspendPane(pane, interest);
+    }
+
+    private void OnPaneAttached(object sender, RoutedEventArgs e) =>
+        OnCanvasViewportChanged(sender, EventArgs.Empty);
+
+    private void OnPaneDetached(object sender, RoutedEventArgs e)
+    {
+        if (sender is not CanvasControl pane || !_paneInterest.TryGetValue(pane, out var interest) ||
+            _lifetime.IsCancellationRequested) return;
+
+        SuspendPane(pane, interest);
+    }
+
+    private void SuspendPane(CanvasControl pane, ViewportInterestRegistry.View interest)
+    {
+        if (_paneRenderActions.TryGetValue(pane, out var renderer)) renderer.Sequence.Advance();
+        _publishedPanes.Remove(pane);
+        interest.Publish(ViewportInterestSet.Empty);
     }
 
     private void OnAddViewport(object sender, RoutedEventArgs e) => AddMap();
@@ -103,9 +135,12 @@ public partial class MainWindow
         pane.SetFollowLiveEnd(follow);
         MapGrid.Children.Add(host);
         MapGrid.Columns = Math.Min(2, MapGrid.Children.Count);
-        MapGrid.UpdateLayout();
         pane.SetSceneBounds(_sceneBounds);
-        pane.ShowWorldRegion(initial, false);
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            if (_paneInterest.ContainsKey(pane) && pane.IsLoaded)
+                pane.ShowWorldRegion(initial, false);
+        }, System.Windows.Threading.DispatcherPriority.Loaded);
         RemoveViewportButton.IsEnabled = true;
         AddViewportButton.IsEnabled = MapGrid.Children.Count < CanvasUserSettings.MaxViewports;
         OnCanvasViewportChanged(pane, EventArgs.Empty);
@@ -123,11 +158,14 @@ public partial class MainWindow
         pane.SelectionChanged -= OnCanvasSelectionChanged;
         pane.ViewportChanged -= OnCanvasViewportChanged;
         pane.SizeChanged -= OnPaneResized;
+        pane.IsVisibleChanged -= OnPaneVisibilityChanged;
+        pane.Loaded -= OnPaneAttached;
+        pane.Unloaded -= OnPaneDetached;
         _paneInterest.Remove(pane, out var registration);
         registration!.Dispose();
         _publishedPanes.Remove(pane);
         _paneTileRevisions.Remove(pane);
-        SafeAsyncEventHandler.Handle(() => RetirePaneRendererAsync(pane), ReportAsyncEventFailure, "viewport retirement");
+        SafeAsyncEventHandler.Handle(() => RetireRemovedPaneAsync(pane), ReportAsyncEventFailure, "viewport retirement");
         pane.DetachFrameShell();
         MapGrid.Children.Remove(host);
         AddViewportButton.IsEnabled = true;

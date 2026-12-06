@@ -79,7 +79,7 @@ public partial class MainWindow
             }
             if (ReferenceEquals(pane.SceneSource, source)) return;
             if (_paneInterest.TryGetValue(pane, out var interest))
-                interest.Publish(ViewportInterestSet.Empty);
+                SuspendPane(pane, interest);
             pane.SetSelection(null);
             pane.SceneSource = source;
             _publishedPanes.Remove(pane);
@@ -120,6 +120,7 @@ public partial class MainWindow
         private static LiveSpatialIndexService<SampleAnnotation> NewIndex() => new(new StrTreeSpatialIndexBuilder<SampleAnnotation>());
         private readonly Queue<SampleAnnotation> _pending = new();
         private int _unindexed;
+        private Task? _indexRefresh;
         public SpatialBounds SceneBounds => owner.SceneBounds;
         public CanvasFrameIdentity Identity => owner.CaptureFrameIdentity(0, SessionId);
         public int TotalItemCount => Index.Count;
@@ -149,44 +150,64 @@ public partial class MainWindow
             if (first < end)
             {
                 var template = owner._tiles[0];
+                var initialBottom = SceneBounds.Bottom;
                 var options = layout with { Seed = unchecked(layout.Seed + number * 7919), TileIdPrefix = $"V{number}-TILE-" };
-                var prepared = await Task.Run(() =>
+                if (first == 0) await owner._coldFeedSlots.WaitAsync(token);
+                try
                 {
-                    var rows = new List<SampleImageTile>();
-                    for (int row = first; row < end; row++)
+                    if (index != Index) return;
+                    var prepared = await Task.Run(async () =>
                     {
-                        token.ThrowIfCancellationRequested();
-                        rows.AddRange(SampleImageGenerator.GenerateNextRow(options, row, template));
-                    }
-                    return (Tiles: rows, Defects: rows.SelectMany(tile => tile.Annotations).OrderBy(item => item.Bounds.Y).ToArray());
-                }, token);
-                if (index != Index) return;
-                Tiles.AddRange(prepared.Tiles);
-                owner._backgroundTileSource.AppendTiles(prepared.Tiles);
-                foreach (var tile in prepared.Tiles) owner._tileBoundsById[tile.Id] = tile.Bounds;
-                foreach (var defect in prepared.Defects)
-                    _pending.Enqueue(defect);
+                        var rows = new List<SampleImageTile>();
+                        for (int row = first; row < end; row++)
+                        {
+                            token.ThrowIfCancellationRequested();
+                            rows.AddRange(SampleImageGenerator.GenerateNextRow(options, row, template));
+                        }
+                        var defects = rows.SelectMany(tile => tile.Annotations);
+                        LiveSpatialIndexService<SampleAnnotation>? initialIndex = null;
+                        if (first == 0)
+                        {
+                            var indexed = new List<SampleAnnotation>();
+                            var pending = new List<SampleAnnotation>();
+                            foreach (var defect in defects)
+                            {
+                                if (defect.Bounds.Y <= initialBottom) indexed.Add(defect);
+                                else pending.Add(defect);
+                            }
+                            initialIndex = NewIndex();
+                            initialIndex.AddRange(indexed);
+                            await initialIndex.PublishSnapshotAsync(token).ConfigureAwait(false);
+                            defects = pending;
+                        }
+                        return (Tiles: rows, Pending: defects.OrderBy(item => item.Bounds.Y).ToArray(), InitialIndex: initialIndex);
+                    }, token);
+                    if (index != Index) return;
+                    owner._backgroundTileSource.AppendTiles(prepared.Tiles);
+                    Tiles.AddRange(prepared.Tiles);
+                    if (prepared.InitialIndex is { } initialized) Index = index = initialized;
+                    foreach (var defect in prepared.Pending) _pending.Enqueue(defect);
+                }
+                finally
+                {
+                    if (first == 0) owner._coldFeedSlots.Release();
+                }
             }
             var arrived = new List<SampleAnnotation>();
             while (_pending.TryPeek(out var mark) && mark.Bounds.Y <= SceneBounds.Bottom)
                 arrived.Add(_pending.Dequeue());
-            if (arrived.Count == 0) return;
             index.AddRange(arrived);
             _unindexed += arrived.Count;
-            if (first == 0 || _unindexed >= 4096)
-            {
-                _unindexed = 0;
-                await index.PublishSnapshotAsync(token);
-            }
+            _indexRefresh = ScheduleIndexRefresh(index, _indexRefresh, ref _unindexed, token);
         }
 
         public void Reset()
         {
             owner._backgroundTileSource.RemoveTiles(Tiles);
-            foreach (var tile in Tiles) owner._tileBoundsById.TryRemove(tile.Id, out _);
             Tiles.Clear();
             _pending.Clear();
             _unindexed = 0;
+            _indexRefresh = null;
             Index = NewIndex();
             _preparation = null;
         }
