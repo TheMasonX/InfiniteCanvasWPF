@@ -10,6 +10,23 @@ Review the task [README](README.md) for further guidance on how to write and tra
 
 ## Transcribed Requests
 
+**RGB, colormaps, and multi-mode pixel readout (transcribed from the external agent's Round 3 source note; attribution retained as source provenance):** We need to support RGB material as well as mono, arbitrary colormaps for either mono or RGB material, and pixel readout for mono/RGB with HSV eventually.
+
+* [ICW-395] Support RGB material, arbitrary colormaps, and multi-mode pixel readout. See [ICW-395](tickets/ICW-395-rgb-colormaps-and-multi-mode-readout.md).
+* [ICW-396] Define pixel-format and precision boundary for shared material. See [ICW-396](tickets/ICW-396-pixel-format-and-precision-boundary.md).
+* [ICW-397] Add pane-local display mapping and colormaps. See [ICW-397](tickets/ICW-397-per-view-display-mapping-colormaps.md).
+* [ICW-398] Implement RGB and mapped-mono compositor paths. See [ICW-398](tickets/ICW-398-compositor-rgb-and-mapped-mono-paths.md).
+* [ICW-399] Generalize pixel readout for mono and RGB. See [ICW-399](tickets/ICW-399-generalize-pixel-readout-contract.md).
+* [ICW-400] Add eventual HSV pixel readout mode. See [ICW-400](tickets/ICW-400-hsv-pixel-readout-mode.md).
+* [ICW-401] Preserve RGB and precision in encoded-image adapter. See [ICW-401](tickets/ICW-401-encoded-image-adapter-rgb-and-precision.md).
+* [ICW-402] Define and validate colormap definitions/import. See [ICW-402](tickets/ICW-402-colormap-definitions-import-and-licensing.md).
+* [ICW-403] Define defect and overlay semantics for RGB and colormaps. See [ICW-403](tickets/ICW-403-overlay-defect-semantics-rgb-colormap.md).
+* [ICW-404] Make cache budget and allocation format-aware. See [ICW-404](tickets/ICW-404-multi-byte-format-cache-budget-and-allocation.md).
+* [ICW-405] Add format matrix tests and replace touched source-text tests. See [ICW-405](tickets/ICW-405-format-matrix-tests-and-wiring-test-replacement.md).
+
+**Audit note:** This is high-level direction, not a resolved pixel-format specification. RGB colormap semantics, bit depth, alpha, ICC/profile policy and built-in-vs-host palette ownership remain open; ICW-396 is the decision gate.
+
+
 * [ICW-065] Add viewport scrollbars and make zoom controls drive viewport navigation. See [docs/tasks/tickets/ICW-065-viewport-scrollbars-and-zoom-navigation.md](tickets/ICW-065-viewport-scrollbars-and-zoom-navigation.md).
 * [ICW-076] Add background tile mip-level fetching for zoomed-out views. See [docs/tasks/tickets/ICW-076-background-tile-mip-levels.md](tickets/ICW-076-background-tile-mip-levels.md).
 * [ICW-066] Expose background tile noise and defect-circle tuning through runtime settings. See [docs/tasks/tickets/ICW-066-configurable-background-noise-tuning.md](tickets/ICW-066-configurable-background-noise-tuning.md).
