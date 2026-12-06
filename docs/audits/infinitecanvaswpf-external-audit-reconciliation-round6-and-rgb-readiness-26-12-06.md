@@ -1,8 +1,8 @@
 # InfiniteCanvasWPF — External Audit Reconciliation and Round 6 Review
 
-**Review date:** 2026-12-06  
-**Code fixed point:** `ed4b41c1e4e23003b454c02546b4c2ef886a8613`  
-**Audit identity:** `ede223f755c304e9c6e58c5f19be57f4f2d6c3445175faceba30de13e1cfa24d`  
+**Review date:** 2026-12-06
+**Code fixed point:** `ed4b41c1e4e23003b454c02546b4c2ef886a8613`
+**Audit identity:** `ede223f755c304e9c6e58c5f19be57f4f2d6c3445175faceba30de13e1cfa24d`
 **Method:** Current-source/task review plus inspection of the supplied audit ZIP and Round 6 report. Static only; no local .NET/UI tests run. No application code changed.
 
 ## Executive summary
