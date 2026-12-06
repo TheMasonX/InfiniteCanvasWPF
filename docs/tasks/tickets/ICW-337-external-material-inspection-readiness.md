@@ -178,3 +178,9 @@ Do not infer whether top/bottom represent separate sessions or coordinate frames
 Top and bottom webmaps can use separate sources with a shared downweb interval. A detail pane can use the selected side's provider and frame an item's world bounds at its own size and aspect ratio. The host chooses grid layout, overlays, readout visibility, and whether a second detail pane follows selection or stays pinned.
 
 The three-pane Windows fixture lays out controls at different sizes, navigates from both maps, checks independent crossweb extents and selection, and disposes the link. A separate raster fixture uses the same station ID on both surfaces and checks distinct pixel values for the two maps and the higher-resolution top-side detail. These are integration checks; simultaneous multi-pane frame latency and sustained acquisition throughput remain separate performance gates.
+
+
+
+## RGB and display-mapping decision link, 2026-12-06
+
+The external agent transcribed the high-level request for RGB, arbitrary mono/RGB colormaps and mono/RGB/ eventual HSV readout. ICW-395..405 are now proposed. This resolves feature direction only; it does not select Gray16/float, alpha/premultiplication, ICC handling, physical units or the meaning of a colormap on RGB. ICW-396 owns the source-format/precision decision; retain the source-neutral, per-view display-mapping boundary.
