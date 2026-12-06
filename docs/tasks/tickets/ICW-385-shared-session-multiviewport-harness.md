@@ -94,3 +94,9 @@ The app's primary Follow Live checkbox is not pane-local and the tile-grid visua
 ## Implementation update 2026-12-04
 
 See docs/handoffs/2026-12-04-per-viewport-follow-controls.md for initial publication guards and pane failure isolation. Deterministic host acceptance remains open.
+
+
+
+## External Round 6 reconciliation, 2026-12-06
+
+Add a two-source fixture with distinct pane report/overlay data and verify no cross-source contamination. Measure edge-overlay invalidation on a paused pane whose viewport does not intersect newly appended rows; the external audit confirmed the revision-driven invalidation mechanism but did not benchmark its cost. Extend this harness rather than adding a general overlay plugin framework.
