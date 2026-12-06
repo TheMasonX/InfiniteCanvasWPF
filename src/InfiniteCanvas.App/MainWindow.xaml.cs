@@ -565,7 +565,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         try
         {
             if (pane is null)
-                await Task.WhenAll(_paneRenderActions.Keys.ToArray().Select(RequestPaneRenderAsync));
+                await Task.WhenAll(_paneRenderActions.Keys.Select(RequestPaneRenderAsync));
             else
                 await RequestPaneRenderAsync(pane);
         }
@@ -579,8 +579,14 @@ public partial class MainWindow : Window, ICanvasSceneSource
     {
         if (!_paneRenderActions.TryGetValue(pane, out var action)) return;
         try { await action.RequestAsync(); }
-        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested || !_paneRenderActions.ContainsKey(pane)) { }
-        catch (ObjectDisposedException) when (_lifetime.IsCancellationRequested || !_paneRenderActions.ContainsKey(pane)) { }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested || !_paneRenderActions.ContainsKey(pane))
+        {
+            return;
+        }
+        catch (ObjectDisposedException) when (_lifetime.IsCancellationRequested || !_paneRenderActions.ContainsKey(pane))
+        {
+            return;
+        }
     }
 
     private void RegisterPaneRenderer(CanvasControl pane)

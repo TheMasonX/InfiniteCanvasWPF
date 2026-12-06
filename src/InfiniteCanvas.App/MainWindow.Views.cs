@@ -132,10 +132,12 @@ public partial class MainWindow
 
         private Task? _preparation;
 
-        public Task EnsureRowsAsync() =>
-            _preparation is { IsCompleted: false }
-                ? _preparation
-                : _preparation = PrepareRowsAsync(owner._lifetime.Token);
+        public Task EnsureRowsAsync()
+        {
+            if (_preparation is { IsCompleted: false }) return _preparation;
+            _preparation = PrepareRowsAsync(owner._lifetime.Token);
+            return _preparation;
+        }
 
         private async Task PrepareRowsAsync(CancellationToken token)
         {
