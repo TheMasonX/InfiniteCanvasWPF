@@ -88,3 +88,9 @@ Add two concrete engineering gates:
 - Add deterministic Windows STA input tests for LostMouseCapture across left/right/region/scrollbar gestures and cumulative 1px-step drag classification.
 
 The render/failure tests in this ticket should also cover stale camera-frame rejection and bounded materialization retry. Avoid source-text-only assertions where a behavior test can force the interleaving directly.
+
+
+
+## External audit reconciliation, 2026-12-06
+
+Add deterministic behavior tests for: (1) nested hit-target tie-break and the explicit hidden-box policy (ICW-394); (2) tile-grid state remaining aligned with the prior accepted frame when publication is rejected or throws (ICW-340); and (3) supported format/mip/readout/accounting combinations (ICW-395..405). Replace source-text tests only in modules touched by these features; avoid an unrelated wholesale rewrite.
