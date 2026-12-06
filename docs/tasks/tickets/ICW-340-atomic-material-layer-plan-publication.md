@@ -134,3 +134,9 @@ This is distinct from the existing test, which verifies only ViewModel item pres
 The earlier Agent Guidance described the preparation callback as running after freshness identity and hit-test state were committed. That ordering is stale: the callback currently runs first, after shell creation but before identity/hit-test mutation. Its catch still clears all registered item visuals, including prior accepted tooltip registrations.
 
 A separate atomicity gap follows a successful preparation callback: `PublishFrame` commits `_lastPublishedIdentity` and `_hitTestFrame`, then invokes `UpdateAnnotationLayer`. That method calls host-provided `CanProvide`, `GetSeverity`, `GetPriority`, and `GetVisual` methods before the raster and ViewModel are advanced. A throwing provider can therefore leave a mixed frame. Add failure-injection coverage for both boundaries.
+
+
+
+## External Round 6 reconciliation, 2026-12-06
+
+The pane tile-grid viewport is currently updated before `PublishFrame`, while edge/slit overlays update from `FramePublished`. Include the grid in the accepted-frame publication transaction: stage its next viewport and commit only after the control accepts the frame. Add a reject/throw test asserting grid and raster retain the same accepted identity. Treat 1px grid snapping as a separate visual regression. This is an extension of ICW-340, not a new publication owner.
