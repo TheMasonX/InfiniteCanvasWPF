@@ -125,10 +125,11 @@ public partial class MainWindow
         public int TotalItemCount => Index.Count;
         public event EventHandler<CanvasSceneChangedEventArgs>? SceneChanged;
         public void NotifyChanged() => SceneChanged?.Invoke(this, new CanvasSceneChangedEventArgs(Identity));
-        public IReadOnlyList<ICanvasItem> QueryVisible(SpatialBounds region) => Index.Query(region);
-        public IReadOnlyList<ICanvasItem> QueryPoint(double x, double y) => QueryVisible(new SpatialBounds(x, y, 0.01, 0.01));
-        public bool TryReadResidentPixel(double x, double y, int mip, out CanvasPixelSample sample) =>
-            owner.TryReadPixel(this, Tiles, x, y, mip, out sample);
+        public IReadOnlyList<ICanvasItem> QueryVisible(SpatialBounds viewport) => Index.Query(viewport);
+        public IReadOnlyList<ICanvasItem> QueryPoint(double worldX, double worldY) =>
+            QueryVisible(new SpatialBounds(worldX, worldY, 0.01, 0.01));
+        public bool TryReadResidentPixel(double worldX, double worldY, int mipLevel, out CanvasPixelSample sample) =>
+            owner.TryReadPixel(this, Tiles, worldX, worldY, mipLevel, out sample);
 
         private Task? _preparation;
 

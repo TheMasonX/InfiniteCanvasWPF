@@ -3,7 +3,7 @@ id: ICW-408
 author: Copilot
 key: ICW-408
 title: Correct tile request validation and exception reporting
-status: Proposed
+status: Done
 type: Improvement
 priority: P2
 tags:
@@ -25,7 +25,7 @@ updated: 2026-12-06
 
 ## Summary
 
-Review the two SonarCloud findings on `BackgroundTileRequest`. The byte-length property currently throws for oversized descriptors and names a property as an argument.
+Resolve the two SonarCloud findings on `BackgroundTileRequest`. Its byte-length validation now uses a method and a valid unnamed range exception.
 
 ## Scope
 
@@ -36,20 +36,21 @@ Review the two SonarCloud findings on `BackgroundTileRequest`. The byte-length p
 
 ## Acceptance Criteria
 
-- Report oversized dimensions with a valid argument name and exception contract.
-- Move validation out of a throwing property getter if the public contract requires a method.
+- Report oversized dimensions without naming a non-argument property.
+- Move validation out of a throwing property getter.
 - Preserve checked byte-length validation before allocation and reservation.
 - Test boundary dimensions and exception details.
 
 ## Validation
 
-- Command: `dotnet test tests/InfiniteCanvas.Tests -c Release`
-- Result: Not started.
+- `dotnet test tests/InfiniteCanvas.Tests -c Release --filter "FullyQualifiedName~BackgroundTileMaterializerTests|FullyQualifiedName~TileWorkCoordinatorTests"`: passed, 73 tests.
+- `dotnet build src/InfiniteCanvas.App -c Release`: passed with 0 warnings and 0 errors.
+- `git diff --check`: passed.
 
 ## Notes
 
-- `ByteLength` is used by materialization, decoding, payload validation, and tests.
-- Preserve the managed-array limit and checked arithmetic while changing the API.
+- `GetByteLength()` preserves the managed-array limit and checked arithmetic.
+- The oversized-payload test verifies that the exception has no invalid parameter name.
 
 ## Related Tasks
 

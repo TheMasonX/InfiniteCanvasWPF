@@ -16,7 +16,7 @@ public class BackgroundTileMaterializerTests
             Assert.That(rgb.CacheKey, Is.Not.EqualTo(gray.CacheKey));
             Assert.That(rgb.Descriptor.PixelFormat, Is.EqualTo(BackgroundTilePixelFormat.Rgb24));
             Assert.That(rgb.RowStride, Is.EqualTo(12));
-            Assert.That(rgb.ByteLength, Is.EqualTo(24));
+            Assert.That(rgb.GetByteLength(), Is.EqualTo(24));
             Assert.That(() => new BackgroundTilePayload(rgb, new byte[8]), Throws.ArgumentException);
         });
         var bytes = Enumerable.Range(0, 24).Select(value => (byte)value).ToArray();
@@ -62,8 +62,9 @@ public class BackgroundTileMaterializerTests
         var source = new CountingSource();
         using var coordinator = new TileWorkCoordinator();
         using var cache = new BackgroundTileMaterializer(source, coordinator, long.MaxValue);
-        Assert.That(() => cache.Request(request, new object(), CancellationToken.None),
-            Throws.TypeOf<ArgumentOutOfRangeException>());
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            cache.Request(request, new object(), CancellationToken.None));
+        Assert.That(exception!.ParamName, Is.Null);
         Assert.That(source.RequestCount, Is.Zero);
         Assert.That(cache.UsedBytes, Is.Zero);
     }
@@ -664,7 +665,7 @@ public class BackgroundTileMaterializerTests
         public ValueTask<BackgroundTilePayload> ResolveAsync(BackgroundTileRequest request, CancellationToken cancellationToken = default)
         {
             Interlocked.Increment(ref RequestCount);
-            return ValueTask.FromResult(new BackgroundTilePayload(request, new byte[request.ByteLength]));
+            return ValueTask.FromResult(new BackgroundTilePayload(request, new byte[request.GetByteLength()]));
         }
     }
 

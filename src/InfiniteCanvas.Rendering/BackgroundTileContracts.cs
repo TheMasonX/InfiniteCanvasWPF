@@ -170,17 +170,14 @@ public readonly record struct BackgroundTileRequest
         _ => throw new NotSupportedException("Unsupported material pixel format.")
     };
 
-    /// <summary>Validates that this packed variant fits in one managed byte array.</summary>
-    public int ByteLength
+    /// <summary>Returns the validated packed byte length for this mip.</summary>
+    public int GetByteLength()
     {
-        get
-        {
-            var (width, height) = CanonicalDimensions;
-            var stride = (long)width * BytesPerPixel;
-            if (stride > Array.MaxLength / (long)height)
-                throw new ArgumentOutOfRangeException(nameof(Descriptor), "The tile mip exceeds the managed array limit.");
-            return (int)(stride * height);
-        }
+        var (width, height) = CanonicalDimensions;
+        var stride = (long)width * BytesPerPixel;
+        if (stride > Array.MaxLength / (long)height)
+            throw new ArgumentOutOfRangeException(null, "The tile mip exceeds the managed array limit.");
+        return (int)(stride * height);
     }
 }
 
@@ -207,7 +204,7 @@ public sealed class BackgroundTilePayload
     {
         ArgumentNullException.ThrowIfNull(pixels);
         var (width, height) = request.CanonicalDimensions;
-        var expectedLength = request.ByteLength;
+        var expectedLength = request.GetByteLength();
         if (pixels.Length != expectedLength)
         {
             throw new ArgumentException("Payload length does not match the requested mip dimensions and pixel format.", nameof(pixels));

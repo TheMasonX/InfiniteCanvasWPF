@@ -579,13 +579,13 @@ public partial class MainWindow : Window, ICanvasSceneSource
     {
         if (!_paneRenderActions.TryGetValue(pane, out var action)) return;
         try { await action.RequestAsync(); }
-        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested || !_paneRenderActions.ContainsKey(pane))
+        catch (OperationCanceledException exception) when (_lifetime.IsCancellationRequested || !_paneRenderActions.ContainsKey(pane))
         {
-            return;
+            Log.Debug(exception, "Ignoring pane render cancellation during pane retirement");
         }
-        catch (ObjectDisposedException) when (_lifetime.IsCancellationRequested || !_paneRenderActions.ContainsKey(pane))
+        catch (ObjectDisposedException exception) when (_lifetime.IsCancellationRequested || !_paneRenderActions.ContainsKey(pane))
         {
-            return;
+            Log.Debug(exception, "Ignoring disposed pane render action during pane retirement");
         }
     }
 
@@ -662,7 +662,10 @@ public partial class MainWindow : Window, ICanvasSceneSource
         var viewport = camera.GetViewportBounds(width, height);
         var feed = source as GeneratedView;
         if (!_paneTileRevisions.TryGetValue(pane, out var tileRevision))
-            _paneTileRevisions.Add(pane, tileRevision = new PaneTileRevision());
+        {
+            tileRevision = new PaneTileRevision();
+            _paneTileRevisions.Add(pane, tileRevision);
+        }
         var state = new PaneFrameState(camera, width, height, source.Identity, Interlocked.Read(ref tileRevision.Value));
         if (_publishedPanes.TryGetValue(pane, out var previous) && state == previous) return;
         var stopwatch = Stopwatch.StartNew();
@@ -1575,7 +1578,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         _lifetime.Cancel();
 
         await Task.WhenAll(_paneRenderActions.Keys.ToArray().Select(RetirePaneRendererAsync));
-        await _generationGate.WaitAsync();
+        await _generationGate.WaitAsync(CancellationToken.None);
         _generationGate.Release();
         CanvasSurface.DetachFrameShell();
         foreach (var registration in _paneInterest.Values) registration.Dispose();

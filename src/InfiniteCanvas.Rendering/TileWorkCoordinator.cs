@@ -564,7 +564,8 @@ public sealed class TileWorkCoordinator : IDisposable
             }
             finally
             {
-                item.ReleaseClaimants();
+                try { item.ReleaseClaimants(); }
+                finally { item.DisposeWorkCancellationSource(); }
             }
         }, CancellationToken.None, TaskCreationOptions.DenyChildAttach, _workerScheduler).Unwrap();
     }
@@ -674,10 +675,17 @@ public sealed class TileWorkCoordinator : IDisposable
     {
         foreach (var item in items)
         {
-            var error = new OperationCanceledException("Tile work was canceled before execution");
-            item.DispatchWorkFailed(error);
-            item.DispatchFailed(error);
-            item.ReleaseClaimants();
+            try
+            {
+                var error = new OperationCanceledException("Tile work was canceled before execution");
+                item.DispatchWorkFailed(error);
+                item.DispatchFailed(error);
+                item.ReleaseClaimants();
+            }
+            finally
+            {
+                item.DisposeWorkCancellationSource();
+            }
         }
     }
 
@@ -831,12 +839,16 @@ public sealed class TileWorkCoordinator : IDisposable
         private readonly List<ClaimantEntry> _claimants = new();
         private readonly Lock _claimantLock = new();
         private readonly CancellationTokenSource _workCts = new();
+        private readonly Lock _workCtsLock = new();
         private readonly ICacheReservation? _reservation;
         private readonly Func<BackgroundTileCacheKey, bool>? _cancelWhenNoClaimants;
         private readonly Action<BackgroundTileCacheKey, byte[]>? _onWorkCompleted;
         private readonly Action<BackgroundTileCacheKey, Exception>? _onWorkFailed;
         private int _running;
         private int _reservationDisposed;
+        private int _activeCancelCalls;
+        private bool _workFinished;
+        private bool _workCtsDisposed;
 
         public TileWorkItem(
             BackgroundTileCacheKey cacheKey,
@@ -965,8 +977,38 @@ public sealed class TileWorkCoordinator : IDisposable
         /// </summary>
         public void CancelWork()
         {
+            lock (_workCtsLock)
+            {
+                if (_workFinished || _workCtsDisposed) return;
+                _activeCancelCalls++;
+            }
+
             try { _workCts.Cancel(); }
             catch (AggregateException error) { ReportCallbackFailure(CacheKey, error, "cancellation"); }
+            finally
+            {
+                lock (_workCtsLock)
+                {
+                    _activeCancelCalls--;
+                    DisposeWorkCancellationSourceIfReady();
+                }
+            }
+        }
+
+        public void DisposeWorkCancellationSource()
+        {
+            lock (_workCtsLock)
+            {
+                _workFinished = true;
+                DisposeWorkCancellationSourceIfReady();
+            }
+        }
+
+        private void DisposeWorkCancellationSourceIfReady()
+        {
+            if (!_workFinished || _activeCancelCalls != 0 || _workCtsDisposed) return;
+            _workCts.Dispose();
+            _workCtsDisposed = true;
         }
 
         /// <summary>

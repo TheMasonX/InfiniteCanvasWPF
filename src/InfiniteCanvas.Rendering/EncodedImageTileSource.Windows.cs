@@ -21,7 +21,7 @@ public sealed class EncodedImageTileSource(
         cancellationToken.ThrowIfCancellationRequested();
         if (request.Descriptor.PixelFormat != BackgroundTilePixelFormat.Gray8)
             throw new NotSupportedException("This encoded image source supports Gray8 requests.");
-        var byteLength = request.ByteLength;
+        var byteLength = request.GetByteLength();
         using var stream = await _openTile(request.Descriptor, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnDemand);

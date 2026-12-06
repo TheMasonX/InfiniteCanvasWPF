@@ -166,7 +166,7 @@ public sealed class BackgroundTileMaterializer : IDisposable
     {
         ArgumentNullException.ThrowIfNull(claimantId);
 
-        var byteCost = request.ByteLength;
+        var byteCost = request.GetByteLength();
         BackgroundTilePayload residentPayload;
         lock (_gate)
         {

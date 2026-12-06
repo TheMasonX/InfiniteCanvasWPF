@@ -2,7 +2,7 @@
 id: ICW-407
 author: Copilot
 key: ICW-407
-title: Reduce complexity in SonarCloud-flagged methods
+title: Reduce complexity in SonarCloud findings on main
 status: Proposed
 type: Improvement
 priority: P2
@@ -23,22 +23,21 @@ created: 2026-12-06
 updated: 2026-12-06
 ---
 
-# ICW-407 - Reduce complexity in SonarCloud-flagged methods
+# ICW-407 - Reduce complexity in SonarCloud findings on main
 
 ## Summary
 
-Refactor the five methods that exceed the SonarCloud cognitive-complexity threshold. Preserve current behavior and improve local test coverage where needed.
+Refactor the 19 methods and functions that exceed the SonarCloud cognitive-complexity threshold on main. Preserve behavior and improve focused test coverage where needed.
 
 ## Scope
 
-- `src/InfiniteCanvas.App/MainWindow.Views.cs`, complexity 17.
-- `src/InfiniteCanvas.App/MainWindow.xaml.cs`, complexity 45.
-- `src/InfiniteCanvas.Controls/CanvasControl.Annotations.cs`, complexity 21 and 38.
-- `src/InfiniteCanvas.Rendering/BackgroundTileMaterializer.cs`, complexity 20.
+- 17 C# methods across App, Controls, Core, Rendering, and the FastNoise2 submodule.
+- 2 PowerShell functions in `scripts/Validate-TaskTracker.ps1`.
 
 ## Acceptance Criteria
 
-- Reduce each flagged method to a cognitive-complexity score of 15 or less.
+- Reduce each owned flagged method to a cognitive-complexity score of 15 or less.
+- Record upstream-owned findings without editing the submodule.
 - Preserve existing app, annotation, and tile-materialization behavior.
 - Add focused tests for any changed behavior boundaries.
 - Pass the affected project builds and test suites.
@@ -51,8 +50,10 @@ Refactor the five methods that exceed the SonarCloud cognitive-complexity thresh
 
 ## Notes
 
-- Use the SonarCloud report for exact issue locations. Line numbers can change after the low-risk cleanup.
+- Main reports 17 C# and 2 PowerShell complexity findings. The pull request list has a smaller overlapping subset.
+- Use the issue listing for exact locations. Line numbers can change after cleanup.
 - Keep extraction local. Do not introduce new abstractions unless a method boundary requires them.
+- ICW-411 tracks the full main-branch issue set.
 
 ## Related Tasks
 
