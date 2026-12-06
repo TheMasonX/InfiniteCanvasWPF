@@ -1,7 +1,7 @@
 # External agent Round 3 — RGB, Colormap, and Readout Readiness (reviewed summary)
 
-**Source fixed point:** `ed4b41c` (2026-12-04)  
-**Source:** uploaded `InfiniteCanvasWPF-audits.zip`, entry `InfiniteCanvasWPF-audit-round3.md`  
+**Source fixed point:** `ed4b41c` (2026-12-04)
+**Source:** uploaded `InfiniteCanvasWPF-audits.zip`, entry `InfiniteCanvasWPF-audit-round3.md`
 **Note:** This repository document is a review summary, not a verbatim replacement for the source report. The original bundle remains the authoritative copy of the agent's full text.
 
 ## Main claim
