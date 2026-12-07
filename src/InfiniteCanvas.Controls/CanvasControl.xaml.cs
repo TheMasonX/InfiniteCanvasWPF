@@ -34,6 +34,8 @@ public partial class CanvasControl : UserControl
     private double _pendingPointerPanX;
     private double _pendingPointerPanY;
     private bool _scrollbarAwaitingFrame;
+    private ViewportScrollbarAxis? _pendingScrollbarAxis;
+    private double? _pendingScrollbarPosition;
     private ViewportScrollbarAxis? _scrollbarDragAxis;
     private double _scrollbarDragPointerOffset;
     private readonly DispatcherTimer _anchorPanTimer;
@@ -357,8 +359,10 @@ public partial class CanvasControl : UserControl
             _scrollbarAwaitingFrame = false;
             if (_pendingPointerPanX != 0 || _pendingPointerPanY != 0)
                 Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(ApplyPendingPointerPan));
-            if (_pendingAnchorPanX != 0 || _pendingAnchorPanY != 0)
+            if (IsAnchorPanning && (_pendingAnchorPanX != 0 || _pendingAnchorPanY != 0))
                 Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(ApplyPendingAnchorPan));
+            if (_pendingScrollbarPosition is not null)
+                Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(ApplyPendingScrollbarPan));
         }
         SetOverlayVisibility(Visibility.Visible);
         FramePublished?.Invoke(this, frame);
@@ -492,12 +496,17 @@ public partial class CanvasControl : UserControl
         if (ReferenceEquals(sender, e.OriginalSource) && !ReferenceEquals(sender, Mouse.Captured))
         {
             var scrollbarWasScrubbing = _scrollbarDragAxis is not null;
+            if (IsAnchorPanning)
+            {
+                _pendingAnchorPanX = 0;
+                _pendingAnchorPanY = 0;
+            }
             CancelPointerGesture(
-                preservePendingAnchorFrame: _anchorPanAwaitingFrame || _pendingAnchorPanX != 0 || _pendingAnchorPanY != 0,
+                preservePendingAnchorFrame: _anchorPanAwaitingFrame,
                 preservePendingPointerPan: _pointerPanAwaitingFrame || _pendingPointerPanX != 0 || _pendingPointerPanY != 0,
-                preserveScrollbarFrame: _scrollbarAwaitingFrame);
-            if (scrollbarWasScrubbing && _scrollbarAwaitingFrame)
-                ViewportChanged?.Invoke(this, EventArgs.Empty);
+                preserveScrollbarFrame: _scrollbarAwaitingFrame || _pendingScrollbarPosition is not null);
+            if (scrollbarWasScrubbing && !_scrollbarAwaitingFrame)
+                ApplyPendingScrollbarPan();
         }
     }
 
@@ -677,7 +686,9 @@ public partial class CanvasControl : UserControl
             return;
         }
 
-        var waitForCompleteFrame = _anchorPanAwaitingFrame || _pendingAnchorPanX != 0 || _pendingAnchorPanY != 0;
+        _pendingAnchorPanX = 0;
+        _pendingAnchorPanY = 0;
+        var waitForCompleteFrame = _anchorPanAwaitingFrame;
         CancelPointerGesture(preservePendingAnchorFrame: waitForCompleteFrame);
         e.Handled = true;
     }
@@ -778,6 +789,11 @@ public partial class CanvasControl : UserControl
             _pendingPointerPanY = 0;
         }
         if (!preserveScrollbarFrame) _scrollbarAwaitingFrame = false;
+        if (!preserveScrollbarFrame)
+        {
+            _pendingScrollbarAxis = null;
+            _pendingScrollbarPosition = null;
+        }
         _lastPointerPosition = null;
         _pointerMovedDuringDrag = false;
         _scrollbarDragAxis = null;
@@ -849,16 +865,29 @@ public partial class CanvasControl : UserControl
     {
         if (_scrollbarDragAxis is not null)
         {
-            CancelPointerGesture(preserveScrollbarFrame: true);
-            ViewportChanged?.Invoke(this, EventArgs.Empty);
+            var frameIsPending = _scrollbarAwaitingFrame;
+            CancelPointerGesture(preserveScrollbarFrame: frameIsPending || _pendingScrollbarPosition is not null);
+            if (!frameIsPending) ApplyPendingScrollbarPan();
         }
         e.Handled = true;
     }
 
     private void PanToScrollbarPosition(ViewportScrollbarAxis axis, double targetPosition)
     {
+        _pendingScrollbarAxis = axis;
+        _pendingScrollbarPosition = Math.Clamp(targetPosition, 0, 1);
+        NotifyManualNavigation();
+        ApplyPendingScrollbarPan();
+    }
+
+    private void ApplyPendingScrollbarPan()
+    {
+        if (_scrollbarAwaitingFrame || _pendingScrollbarAxis is not ViewportScrollbarAxis axis ||
+            _pendingScrollbarPosition is not double targetPosition) return;
+
+        var before = ViewModel.Camera.Capture();
         var delta = ViewportScrollbarPolicy.ComputePanDelta(
-            ViewModel.Camera.Capture(),
+            before,
             ViewModel.SceneBounds,
             Math.Max(1, ViewportHost.ActualWidth),
             Math.Max(1, ViewportHost.ActualHeight),
@@ -866,22 +895,27 @@ public partial class CanvasControl : UserControl
             targetPosition);
         if (delta == 0)
         {
+            _pendingScrollbarAxis = null;
+            _pendingScrollbarPosition = null;
             return;
         }
 
-        var before = ViewModel.Camera.Capture();
         ViewModel.Pan(axis == ViewportScrollbarAxis.Horizontal ? delta : 0,
             axis == ViewportScrollbarAxis.Vertical ? delta : 0,
-            ViewportHost.ActualWidth,
-            ViewportHost.ActualHeight);
-        _scrollbarAwaitingFrame |= ViewModel.Camera.Capture() != before;
-        NotifyManualNavigation();
+            Math.Max(1, ViewportHost.ActualWidth),
+            Math.Max(1, ViewportHost.ActualHeight));
+        if (ViewModel.Camera.Capture() == before)
+        {
+            _pendingScrollbarAxis = null;
+            _pendingScrollbarPosition = null;
+            return;
+        }
+
+        _pendingScrollbarAxis = null;
+        _pendingScrollbarPosition = null;
+        _scrollbarAwaitingFrame = true;
         UpdateViewportScrollbars();
-        // During a thumb scrub, keep the displayed raster stable and request
-        // only the final target on release. This avoids queuing a render for
-        // every intermediate scrollbar coordinate and keeps the UI thread free.
-        if (_scrollbarDragAxis is null)
-            ViewportChanged?.Invoke(this, EventArgs.Empty);
+        ViewportChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void UpdateViewportScrollbars()

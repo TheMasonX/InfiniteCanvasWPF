@@ -177,7 +177,14 @@ internal static class Probe
         var pointer = typeof(CanvasControl).GetField("_anchorPanPointer", fields)!;
         var clock = Stopwatch.StartNew();
         var frames = new List<(double Time, double Y)>();
-        primary.FramePublished += (_, frame) => frames.Add((clock.Elapsed.TotalMilliseconds, frame.Viewport.Y));
+        var releaseFrame = new TaskCompletionSource<double>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var released = false;
+        primary.FramePublished += (_, frame) =>
+        {
+            frames.Add((clock.Elapsed.TotalMilliseconds, frame.Viewport.Y));
+            if (released && !primary.RequiresCompleteFrame && !primary.IsAnchorPanning)
+                releaseFrame.TrySetResult(clock.Elapsed.TotalMilliseconds);
+        };
         process.Refresh();
         var startCpu = process.TotalProcessorTime;
         var startAllocated = GC.GetTotalAllocatedBytes(precise: true);
@@ -194,7 +201,18 @@ internal static class Probe
         pulses.Start();
         await Task.Delay(TimeSpan.FromSeconds(durationSeconds));
         pulses.Stop();
-        origin.SetValue(primary, null);
+        var releaseAt = clock.Elapsed.TotalMilliseconds;
+        var framesAtRelease = frames.Count;
+        released = true;
+        typeof(CanvasControl).GetMethod("OnViewportMouseRightButtonUp", fields)!
+            .Invoke(primary, [primary, new System.Windows.Input.MouseButtonEventArgs(
+                System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Right)
+            {
+                RoutedEvent = UIElement.MouseRightButtonUpEvent
+            }]);
+        if (!primary.RequiresCompleteFrame && !primary.IsAnchorPanning)
+            releaseFrame.TrySetResult(clock.Elapsed.TotalMilliseconds);
+        var releaseFrameTime = await releaseFrame.Task.WaitAsync(TimeSpan.FromSeconds(15));
         clock.Stop();
 
         var gaps = frames.Select((frame, index) => frame.Time - (index == 0 ? 0 : frames[index - 1].Time)).Order().ToArray();
@@ -202,8 +220,8 @@ internal static class Probe
         process.Refresh();
         var cpuMilliseconds = (process.TotalProcessorTime - startCpu).TotalMilliseconds;
         var allocatedBytes = GC.GetTotalAllocatedBytes(precise: true) - startAllocated;
-        Console.WriteLine("frames,distinct_positions,gap_p50_ms,gap_p95_ms,gap_max_ms,world_movement,cpu_ms,allocated_bytes,private_bytes,working_set_bytes,worker_count,duration_seconds");
-        Console.WriteLine($"{frames.Count},{frames.Select(frame => frame.Y).Distinct().Count()},{Percentile(.50):F1},{Percentile(.95):F1},{Percentile(1):F1},{frames.LastOrDefault().Y - frames.FirstOrDefault().Y:F1},{cpuMilliseconds:F1},{allocatedBytes},{process.PrivateMemorySize64},{process.WorkingSet64},{workerCount},{durationSeconds}");
+        Console.WriteLine("frames,distinct_positions,gap_p50_ms,gap_p95_ms,gap_max_ms,world_movement,post_release_frames,release_to_complete_ms,cpu_ms,allocated_bytes,private_bytes,working_set_bytes,worker_count,duration_seconds");
+        Console.WriteLine($"{frames.Count},{frames.Select(frame => frame.Y).Distinct().Count()},{Percentile(.50):F1},{Percentile(.95):F1},{Percentile(1):F1},{frames.LastOrDefault().Y - frames.FirstOrDefault().Y:F1},{frames.Count - framesAtRelease},{releaseFrameTime - releaseAt:F1},{cpuMilliseconds:F1},{allocatedBytes},{process.PrivateMemorySize64},{process.WorkingSet64},{workerCount},{durationSeconds}");
     }
 
     private static async Task RunPointerPanAsync(MainWindow window, CanvasControl primary, Process process,
@@ -279,6 +297,7 @@ internal static class Probe
         var ticks = 0;
         var totalTicks = Math.Max(1, durationSeconds * 60);
         var stopwatch = Stopwatch.StartNew();
+        var frames = new List<double>();
         var heartbeatGaps = new List<double>();
         var previousHeartbeat = 0d;
         var heartbeat = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(10) };
@@ -299,20 +318,37 @@ internal static class Probe
             seek.Invoke(primary, [ViewportScrollbarAxis.Vertical, fraction]);
         };
         var finalFrame = new TaskCompletionSource<double>(TaskCreationOptions.RunContinuationsAsynchronously);
-        void OnFrame(object? sender, CanvasFrame frame) => finalFrame.TrySetResult(stopwatch.Elapsed.TotalMilliseconds);
+        var released = false;
+        var pendingScrollbarPosition = typeof(CanvasControl).GetField("_pendingScrollbarPosition", fields)!;
+        var settleProbe = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(10) };
+        settleProbe.Tick += (_, _) =>
+        {
+            if (released && !primary.RequiresCompleteFrame && pendingScrollbarPosition.GetValue(primary) is null)
+            {
+                finalFrame.TrySetResult(stopwatch.Elapsed.TotalMilliseconds);
+                settleProbe.Stop();
+            }
+        };
+        void OnFrame(object? sender, CanvasFrame frame) => frames.Add(stopwatch.Elapsed.TotalMilliseconds);
         primary.FramePublished += OnFrame;
         heartbeat.Start();
         scrub.Start();
         await Task.Delay(TimeSpan.FromSeconds(durationSeconds));
         scrub.Stop();
         var scrubCompletedAt = stopwatch.Elapsed.TotalMilliseconds;
+        var framesBeforeRelease = frames.Count;
+        released = true;
         typeof(CanvasControl).GetMethod("OnScrollbarThumbMouseLeftButtonUp", fields)!
             .Invoke(primary, [primary.FindName("VerticalScrollbarThumb"), new System.Windows.Input.MouseButtonEventArgs(
                 System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left)
             {
                 RoutedEvent = UIElement.MouseLeftButtonUpEvent
             }]);
+        settleProbe.Start();
+        if (!primary.RequiresCompleteFrame && pendingScrollbarPosition.GetValue(primary) is null)
+            finalFrame.TrySetResult(stopwatch.Elapsed.TotalMilliseconds);
         var finalFrameMs = await finalFrame.Task.WaitAsync(TimeSpan.FromSeconds(45));
+        settleProbe.Stop();
         heartbeat.Stop();
         primary.FramePublished -= OnFrame;
         stopwatch.Stop();
@@ -321,7 +357,7 @@ internal static class Probe
         var cpu = (process.TotalProcessorTime - startCpu).TotalMilliseconds;
         var allocated = GC.GetTotalAllocatedBytes(precise: true) - startAllocated;
         double Percentile(double percentile) => sortedGaps.Length == 0 ? 0 : sortedGaps[Math.Clamp((int)Math.Ceiling(percentile * sortedGaps.Length) - 1, 0, sortedGaps.Length - 1)];
-        Console.WriteLine("scrub_ticks,scrub_seconds,final_frame_ms,heartbeat_p95_ms,heartbeat_max_ms,cpu_ms,allocated_bytes,private_bytes,working_set_bytes");
-        Console.WriteLine($"{ticks},{durationSeconds},{finalFrameMs - scrubCompletedAt:F1},{Percentile(.95):F1},{Percentile(1):F1},{cpu:F1},{allocated},{process.PrivateMemorySize64},{process.WorkingSet64}");
+        Console.WriteLine("scrub_ticks,scrub_frames,post_release_frames,scrub_seconds,release_to_complete_ms,heartbeat_p95_ms,heartbeat_max_ms,cpu_ms,allocated_bytes,private_bytes,working_set_bytes");
+        Console.WriteLine($"{ticks},{framesBeforeRelease},{frames.Count - framesBeforeRelease},{durationSeconds},{finalFrameMs - scrubCompletedAt:F1},{Percentile(.95):F1},{Percentile(1):F1},{cpu:F1},{allocated},{process.PrivateMemorySize64},{process.WorkingSet64}");
     }
 }

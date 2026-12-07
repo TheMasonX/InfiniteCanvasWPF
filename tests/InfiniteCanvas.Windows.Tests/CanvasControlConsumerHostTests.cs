@@ -1082,8 +1082,12 @@ public sealed class CanvasControlConsumerHostTests
             Assert.That(control.IsAnchorPanning, Is.False);
             Assert.That(control.RequiresCompleteFrame, Is.True, "Releasing the mouse must not permit a partial replacement.");
 
+            var releasedCamera = control.ViewModel.Camera.Capture();
             PublishCurrentFrame(2);
+            window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
             Assert.That(control.RequiresCompleteFrame, Is.False, "The final complete frame must release the pan hold.");
+            Assert.That(control.ViewModel.Camera.Capture(), Is.EqualTo(releasedCamera),
+                "Mouse-up must discard queued anchor velocity instead of moving the viewport through follow-up frames.");
         }
         finally { window.Close(); }
     }
@@ -1121,7 +1125,7 @@ public sealed class CanvasControlConsumerHostTests
     }
 
     [Test]
-    public void ScrollbarNavigationKeepsTheDisplayedFrameUntilTheTargetFrameIsReady()
+    public void ScrollbarScrubPublishesLatestCompleteTargetBetweenPositions()
     {
         var control = new CanvasControl();
         var window = new Window { Content = control, Width = 310, Height = 250, ShowInTaskbar = false };
@@ -1133,13 +1137,18 @@ public sealed class CanvasControlConsumerHostTests
             control.SetViewportSize(control.GetViewportSize().Width, control.GetViewportSize().Height);
 
             const System.Reflection.BindingFlags members = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-            typeof(CanvasControl).GetMethod("PanToScrollbarPosition", members)!
-                .Invoke(control, [ViewportScrollbarAxis.Vertical, 0.5]);
-            Assert.That(control.RequiresCompleteFrame, Is.True,
-                "Scrollbar seeks must hold the last complete raster while visible tile payloads load.");
-
             typeof(CanvasControl).GetField("_scrollbarDragAxis", members)!
                 .SetValue(control, ViewportScrollbarAxis.Vertical);
+            typeof(CanvasControl).GetMethod("PanToScrollbarPosition", members)!
+                .Invoke(control, [ViewportScrollbarAxis.Vertical, 0.2]);
+            var firstCamera = control.ViewModel.Camera.Capture();
+            Assert.That(control.RequiresCompleteFrame, Is.True,
+                "Scrollbar movement must hold the last complete raster while visible tile payloads load.");
+            typeof(CanvasControl).GetMethod("PanToScrollbarPosition", members)!
+                .Invoke(control, [ViewportScrollbarAxis.Vertical, 0.4]);
+            Assert.That(control.ViewModel.Camera.Capture(), Is.EqualTo(firstCamera),
+                "New thumb positions coalesce while the current complete frame is in flight.");
+
             typeof(CanvasControl).GetMethod("OnScrollbarThumbMouseLeftButtonUp", members)!
                 .Invoke(control, [control.FindName("VerticalScrollbarThumb"), new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
                 {
@@ -1153,8 +1162,17 @@ public sealed class CanvasControlConsumerHostTests
             var height = (int)Math.Ceiling(size.Height);
             var viewport = control.ViewModel.Camera.GetViewportBounds(width, height);
             control.PublishFrame(new CanvasFrame(CreateFrozenRaster(width, height), [], viewport, 0, CanvasFrameIdentity.Default(1)));
+            window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+            var secondCamera = control.ViewModel.Camera.Capture();
+            Assert.That(secondCamera, Is.Not.EqualTo(firstCamera),
+                "A complete frame lets the control advance to the latest thumb position while scrubbing.");
+            Assert.That(control.RequiresCompleteFrame, Is.True,
+                "The latest thumb position must also hold until its full frame is ready.");
+
+            viewport = control.ViewModel.Camera.GetViewportBounds(width, height);
+            control.PublishFrame(new CanvasFrame(CreateFrozenRaster(width, height), [], viewport, 0, CanvasFrameIdentity.Default(2)));
             Assert.That(control.RequiresCompleteFrame, Is.False,
-                "Only the matching complete frame releases the scrollbar hold.");
+                "The final matching complete frame releases the scrollbar hold.");
         }
         finally { window.Close(); }
     }

@@ -28,14 +28,15 @@ updated: 2026-12-06
 
 ## Summary
 
-Every navigation mode must keep the prior frozen raster until all visible material tiles for the target viewport are resident. The control must not expose partial tile frames during a drag, scrollbar seek, or after button release. Scrollbar thumb scrubbing must not queue a render for every intermediate coordinate.
+Every navigation mode keeps the prior frozen raster until all visible material tiles for a target viewport are resident. The control never exposes partial tile frames during a drag, scrollbar seek, or after button release. Scrollbar thumb scrubbing coalesces coordinates while rendering and publishes each latest complete target during movement.
 
 ## Scope
 
 - Gate complete frame publication during pointer and anchor pan and scrollbar navigation.
-- Keep the hold until the final matching frame arrives after release.
+- Keep the hold until each matching complete frame arrives.
 - Pace camera movement while preserving accumulated pointer movement.
-- Coalesce scrollbar thumb scrubs into one final viewport request after release.
+- Coalesce scrollbar thumb positions during frame work and display complete intermediate targets while scrubbing.
+- Discard unapplied anchor-pan velocity on release so camera steps do not continue after the current frame.
 - Prefetch a bounded area in the pan direction, below visible tile priority.
 - Measure the 4 × 4096 material fixture with the repeatable live profile.
 
@@ -44,7 +45,9 @@ Every navigation mode must keep the prior frozen raster until all visible materi
 - Every published frame replaces the prior viewport snapshot atomically.
 - Right-button pan, left-button drag, and scrollbar navigation do not publish a frame with missing visible material tiles.
 - Left-button drag input advances only after the matching complete frame arrives.
-- Scrollbar thumb scrubbing requests only the final target frame on release.
+- Scrollbar thumb scrubbing shows complete coalesced target frames while the thumb moves.
+- Release finishes at most the latest pending scrollbar target.
+- Right-anchor release discards unapplied pan velocity and waits only for its current in-flight frame.
 - Mouse release and capture loss do not clear a pending complete-frame hold.
 - Visible tile work remains above directional prefetch work.
 - Windows tests cover camera pacing and final-frame release.
@@ -58,13 +61,16 @@ Every navigation mode must keep the prior frozen raster until all visible materi
 - `pwsh -NoProfile -File scripts/Run-LiveViewportProfile.ps1 -AnchorPan -Rows 4096 -Workers 4 -DurationSeconds 30`: the prefetch repaint run produced 465 frames, with 61.8 ms median, 102.5 ms p95, and 149.1 ms maximum gaps.
 - The traced profile produced 418 frames under profiler overhead, with 73.5 ms median and 94.5 ms p95 gaps. Its largest gap was 262.8 ms.
 - The rebuilt Release UI was tested with direct mouse input on the 4 × 4096 fixture: a thumb drag from the end toward the start, a track click back to the end, and left-button canvas drag. The AX status showed 24/24 visible background tiles after scrollbar moves and 28/28 after left drag; screenshots showed complete texture with no gray partial bands.
-- The 30-second scrollbar scrub profile sent 1,189 thumb positions and issued only its final viewport request after release. The final full frame arrived in 207 ms; dispatcher heartbeat p95 was 16.3 ms.
+- The updated Release UI was tested with two direct thumb scrubs. World Y changed from 629,509 to 1,383,340 and then 2,302,734. Both sampled frames showed complete texture across the canvas.
+- The initial 30-second scrollbar scrub profile sent 1,189 thumb positions and issued only its final viewport request after release. The final full frame arrived in 207 ms; dispatcher heartbeat p95 was 16.3 ms.
 - `pwsh -NoProfile -File scripts/Validate-TaskTracker.ps1 -Path docs/tasks`: validated 298 task files.
 - `git diff --check`: passed after the final code edit.
 
 The matched 4 × 4096 pointer-pan profile ran for 30 seconds with 422 complete frames and 422 distinct viewport positions. Frame gaps were 74.9 ms median, 92.9 ms p95, and 280.1 ms maximum; the 10 ms input-priority heartbeat measured 32.0 ms p95 and 124.4 ms maximum. The run traveled 693,450 world pixels, used 35.0 CPU seconds, allocated 567 MB, and ended at 540 MB working set.
 
-The matched scrollbar-scrub profile ran for 30 seconds and delivered 1,189 thumb-position updates while keeping the displayed frame unchanged. The final complete frame arrived 207 ms after release. The dispatcher heartbeat measured 16.3 ms p95 and 141 ms maximum during the final render. The run used 2.2 CPU seconds, allocated 29 MB, and ended at 459 MB working set. A five-second harness smoke run also completed with a 210 ms final-frame latency.
+The initial scrollbar-scrub profile kept the displayed frame unchanged for 1,189 thumb-position updates and completed 207 ms after release. The follow-up live scrub profile delivered 182 complete frames during a 30-second sweep, followed by one frame 117 ms after release. Its dispatcher heartbeat measured 50.3 ms p95 and 132.3 ms maximum; the run allocated 3.56 GB and reached 1.62 GB working set while traversing the long material.
+
+The matched 30-second anchor-pan profile produced 426 complete frames, with 75.6 ms median, 95.5 ms p95, and 137.2 ms maximum frame gaps. It traveled 1.70 million world pixels. Only one frame arrived after right-button release, 34.6 ms later. The run allocated 1.21 GB and ended at 666 MB working set.
 
 ## Notes
 

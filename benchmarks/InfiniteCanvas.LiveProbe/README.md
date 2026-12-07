@@ -26,7 +26,7 @@ Use `-Trace` to collect managed stacks and GC events during the same pan. Use `-
 
 ## Pointer pan and scrollbar scrub
 
-Use `-PointerPan` to send an 8 ms stream of left-drag deltas through the control's input path. It records complete-frame gaps, dispatcher heartbeat gaps, world travel, CPU, allocations, and memory. Use `-ScrollbarScrub` to move the thumb across the full material range, hold all intermediate frame requests, then measure the final complete-frame latency after release.
+Use `-PointerPan` to send an 8 ms stream of left-drag deltas through the control's input path. It records complete-frame gaps, dispatcher heartbeat gaps, world travel, CPU, allocations, and memory. Use `-ScrollbarScrub` to move the thumb across the full material range. The control coalesces thumb positions while a complete frame renders, publishes the latest target as the thumb moves, and records complete frames during the scrub plus release-to-settled latency.
 
 ```powershell
 pwsh -NoProfile -File scripts/Run-LiveViewportProfile.ps1 -PointerPan -Rows 4096 -Workers 4 -DurationSeconds 30
