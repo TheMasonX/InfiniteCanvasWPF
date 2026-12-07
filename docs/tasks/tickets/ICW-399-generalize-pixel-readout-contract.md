@@ -58,3 +58,9 @@ Run focused Core/Windows tests, Release build, relevant benchmarks, and task-tra
 ## Related Tasks
 
 ICW-395, ICW-396, ICW-397, ICW-398, ICW-399, ICW-400, ICW-401, ICW-402, ICW-403, ICW-404, ICW-405, ICW-337, ICW-343
+
+## Pane readouts
+
+Each map and the detail viewer show world X and Y and the sampled pixel in the header. Pixel details controls the tile, mip, resolution, and defect breakdown for that pane. The probe projects through the accepted frame, reads resident data, and coalesces pointer and frame events into a 33 ms refresh. The optional display color supports RGB values from a compatible host source. The demo uses Gray8 imagery.
+
+Computer Use verified the primary map, the View 2 tile and mip breakdown, and the detail viewer. The desktop check also verified light labels on dark headers. The Release build and 353 tests passed.

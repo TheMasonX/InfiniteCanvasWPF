@@ -8,6 +8,21 @@ namespace InfiniteCanvas.Tests;
 public sealed class CanvasViewModelTests
 {
     [Test]
+    public void AlignToSceneEndUsesNewBoundsWithoutChangingCrosswebPosition()
+    {
+        var model = new CanvasViewModel();
+        model.SetSceneBounds(new SpatialBounds(0, 0, 500, 1000));
+        model.Camera.Pan(-50, -20);
+        model.SetSceneBounds(new SpatialBounds(0, 0, 500, 2000));
+
+        model.AlignToSceneEnd(100, 250);
+
+        var viewport = model.Camera.GetViewportBounds(100, 250);
+        Assert.That(viewport.X, Is.EqualTo(50));
+        Assert.That(viewport.Bottom, Is.EqualTo(2000));
+    }
+
+    [Test]
     public void ZoomFloorTreatsSmallScalesWithDifferentRatiosAsAnisotropic()
     {
         var viewModel = new CanvasViewModel();

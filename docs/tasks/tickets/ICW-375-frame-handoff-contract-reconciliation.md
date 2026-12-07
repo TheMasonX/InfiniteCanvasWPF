@@ -3,7 +3,7 @@ id: ICW-375
 author: Copilot
 key: ICW-375
 title: Reconcile the active frame handoff with its architecture contract
-status: Proposed
+status: Done
 type: Improvement
 priority: P2
 tags:
@@ -18,18 +18,20 @@ related:
 links:
   - src/InfiniteCanvas.App/MainWindow.xaml.cs
   - src/InfiniteCanvas.Controls/CanvasFrame.cs
-  - src/InfiniteCanvas.Rendering/FrameBufferPool.Windows.cs
+  - src/InfiniteCanvas.Rendering/ZeroCopyBitmapFactory.Windows.cs
+  - tests/InfiniteCanvas.Windows.Tests/ZeroCopyBitmapFactoryTests.cs
   - docs/ADR/0004-zero-copy-buffer-lifecycle-and-handoff-policy.md
+  - docs/handoffs/2026-12-06-multi-viewport-render-latency.md
   - docs/requirements/functional-requirements-and-invariants.md
 created: 2026-12-02
-updated: 2026-12-02
+updated: 2026-12-06
 ---
 
 # ICW-375 Reconcile the active frame handoff with its architecture contract
 
 ## Summary
 
-The app publishes a frozen bitmap copy, while ADR-0004 and frame documentation describe the composition-fenced zero-copy pool.
+The app draws each frame directly into its own WPF bitmap and freezes it before publication. ADR-0004 and `CanvasFrame` describe this ownership contract.
 
 ## Scope
 
@@ -46,13 +48,14 @@ The app publishes a frozen bitmap copy, while ADR-0004 and frame documentation d
 
 ## Validation
 
-- Command: `dotnet test tests/InfiniteCanvas.Windows.Tests/InfiniteCanvas.Windows.Tests.csproj --configuration Release --filter FullyQualifiedName~Frame`
-- Result: Not run. This ticket records an audit finding.
+- `dotnet test InfiniteCanvasWPF.slnx -c Release -m:1` passed 276 Core tests and 78 Windows tests.
+- The snapshot regression compares the production raster routine against the previous path. It reads the published pixels after factory reuse and disposal.
+- A matched Release raster probe measured 18–20% lower median raster time across three frame sizes.
 
 ## Notes
 
-- The source confirms snapshot copying. The audit did not measure its performance cost.
-- Keep the architecture choice open until the required evidence exists.
+- The live probe showed similar median publication time under different system load. It did not establish a reduction in dispatcher stalls.
+- Measure presentation during sustained live pan under ICW-385.
 
 ## Related Tasks
 

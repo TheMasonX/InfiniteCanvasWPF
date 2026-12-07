@@ -7,6 +7,169 @@ namespace InfiniteCanvas.Tests;
 public class BackgroundTileMaterializerTests
 {
     [Test]
+    public void PackedRgbPayloadRequiresThreeBytesPerPixelAndHasSeparateIdentity()
+    {
+        var gray = CreateRequest("camera", "station", 3, 1);
+        var rgb = CreateRgbRequest(1);
+        Assert.Multiple(() =>
+        {
+            Assert.That(rgb.CacheKey, Is.Not.EqualTo(gray.CacheKey));
+            Assert.That(rgb.Descriptor.PixelFormat, Is.EqualTo(BackgroundTilePixelFormat.Rgb24));
+            Assert.That(rgb.RowStride, Is.EqualTo(12));
+            Assert.That(rgb.GetByteLength(), Is.EqualTo(24));
+            Assert.That(() => new BackgroundTilePayload(rgb, new byte[8]), Throws.ArgumentException);
+        });
+        var bytes = Enumerable.Range(0, 24).Select(value => (byte)value).ToArray();
+        var payload = new BackgroundTilePayload(rgb, bytes);
+        bytes[0] = 255;
+        Assert.That(payload.Pixels[0], Is.Zero);
+        Assert.That(payload.Pixels[1], Is.EqualTo(1));
+        Assert.That(payload.Pixels[2], Is.EqualTo(2));
+    }
+
+    [Test]
+    public void FormatCostAppliesToPinnedVariantsAndOversizedAdmissionDoesNotEvict()
+    {
+        var source = new CountingSource();
+        using var coordinator = new TileWorkCoordinator();
+        using var cache = new BackgroundTileMaterializer(source, coordinator, 32);
+        var gray = CreateRequest("camera", "station", 3, 1);
+        var rgb = CreateRgbRequest(1);
+        using var ready = new CountdownEvent(2);
+        Assert.That(cache.Request(gray, new object(), CancellationToken.None, _ => ready.Signal()), Is.True);
+        Assert.That(cache.Request(rgb, new object(), CancellationToken.None, _ => ready.Signal()), Is.True);
+        Assert.That(ready.Wait(TimeSpan.FromSeconds(5)), Is.True);
+        Assert.That(cache.TryGetResident(gray, out _), Is.True);
+        Assert.That(cache.TryGetResident(rgb, out var payload), Is.True);
+        Assert.That(payload.ByteCost, Is.EqualTo(24));
+        Assert.That(cache.UsedBytes, Is.EqualTo(32));
+        Assert.That(cache.Request(CreateRgbRequest(0), new object(), CancellationToken.None), Is.False);
+        Assert.That(cache.ResidentCount, Is.EqualTo(2));
+        Assert.That(cache.EvictionCount, Is.Zero);
+        cache.SetPinnedKeys([gray.CacheKey, rgb.CacheKey]);
+        Assert.That(cache.Request(CreateRequest("camera", "other", 3, 1), new object(), CancellationToken.None), Is.False);
+        Assert.That(cache.UsedBytes, Is.EqualTo(32));
+    }
+
+    [Test]
+    public void VeryLargeMipDimensionsRoundUpAndOversizedPackedPayloadFailsBeforeAdmission()
+    {
+        Assert.That(BackgroundTileMipPolicy.GetDimensions(int.MaxValue, 3, 1),
+            Is.EqualTo((1_073_741_824, 2)));
+        var descriptor = new BackgroundTileDescriptor("camera", "station", 3, BackgroundTilePixelFormat.Rgb24,
+            new SpatialBounds(0, 0, 8, 4), int.MaxValue, int.MaxValue);
+        var request = new BackgroundTileRequest(descriptor, 0);
+        var source = new CountingSource();
+        using var coordinator = new TileWorkCoordinator();
+        using var cache = new BackgroundTileMaterializer(source, coordinator, long.MaxValue);
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            cache.Request(request, new object(), CancellationToken.None));
+        Assert.That(exception!.ParamName, Is.Null);
+        Assert.That(source.RequestCount, Is.Zero);
+        Assert.That(cache.UsedBytes, Is.Zero);
+    }
+
+    [Test]
+    public void SameKeyRequestDuringWorkPublicationCoalescesAndNotifiesBothClaimants()
+    {
+        using var sourceReady = new ManualResetEventSlim();
+        using var publish = new ManualResetEventSlim();
+        var source = new CountingSource();
+        using var coordinator = new TileWorkCoordinator(2, TaskScheduler.Default, _ =>
+        {
+            sourceReady.Set();
+            publish.Wait(TimeSpan.FromSeconds(5));
+        });
+        using var cache = new BackgroundTileMaterializer(source, coordinator, 32);
+        var request = CreateRequest("camera", "station", 3, 0);
+        using var callbacks = new CountdownEvent(2);
+        var first = 0;
+        var second = 0;
+        try
+        {
+            Assert.That(cache.Request(request, new object(), CancellationToken.None, _ =>
+            {
+                Interlocked.Increment(ref first);
+                callbacks.Signal();
+            }), Is.True);
+            Assert.That(sourceReady.Wait(TimeSpan.FromSeconds(2)), Is.True);
+            Assert.That(cache.Request(request, new object(), CancellationToken.None, _ =>
+            {
+                Interlocked.Increment(ref second);
+                callbacks.Signal();
+            }), Is.True);
+            Assert.That(coordinator.GetCounters().AdmittedCount, Is.EqualTo(1));
+        }
+        finally { publish.Set(); }
+        Assert.That(callbacks.Wait(TimeSpan.FromSeconds(5)), Is.True);
+        Assert.That((first, second, source.RequestCount), Is.EqualTo((1, 1, 1)));
+        Assert.That(cache.TryGetResident(request, out _), Is.True);
+        Assert.That(cache.GetDiagnosticsSnapshot().InFlightCount, Is.Zero);
+        Assert.That(cache.UsedBytes, Is.EqualTo(32));
+    }
+
+    [Test]
+    public void RequestAtFailurePublicationSharesFailureAndCannotBypassBackoff()
+    {
+        using var sourceReady = new ManualResetEventSlim();
+        using var publish = new ManualResetEventSlim();
+        using var coordinator = new TileWorkCoordinator(2, TaskScheduler.Default, _ =>
+        {
+            sourceReady.Set();
+            publish.Wait(TimeSpan.FromSeconds(5));
+        });
+        var clock = new TestClock();
+        using var cache = new BackgroundTileMaterializer(new MismatchedSource(), coordinator, 32, clock);
+        var request = CreateRequest("camera", "station", 3, 0);
+        using var failures = new CountdownEvent(2);
+        try
+        {
+            Assert.That(cache.Request(request, new object(), CancellationToken.None, onFailed: _ => failures.Signal()), Is.True);
+            Assert.That(sourceReady.Wait(TimeSpan.FromSeconds(2)), Is.True);
+            Assert.That(cache.Request(request, new object(), CancellationToken.None, onFailed: _ => failures.Signal()), Is.True);
+            Assert.That(coordinator.GetCounters().AdmittedCount, Is.EqualTo(1));
+        }
+        finally { publish.Set(); }
+        Assert.That(failures.Wait(TimeSpan.FromSeconds(5)), Is.True);
+        Assert.That(cache.Request(request, new object(), CancellationToken.None), Is.False);
+        Assert.That(cache.GetRetryDelay(request.CacheKey), Is.EqualTo(TimeSpan.FromMilliseconds(250)));
+        Assert.That(cache.UsedBytes, Is.Zero);
+    }
+
+    [Test]
+    public void EvictionDuringNotificationDoesNotLoseLaterClaimant()
+    {
+        var source = new BlockingSource();
+        using var coordinator = new TileWorkCoordinator();
+        using var cache = new BackgroundTileMaterializer(source, coordinator, 32);
+        var original = CreateRequest("camera", "station-1", 3, 0);
+        var replacement = CreateRequest("camera", "station-2", 3, 0);
+        var secondClaimant = new TaskCompletionSource<BackgroundTilePayload>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var accepted = false;
+        BackgroundTilePayload? firstResult = null;
+        try
+        {
+            cache.Request(original, new object(), CancellationToken.None, payload =>
+            {
+                firstResult = payload;
+                accepted = cache.Request(replacement, new object(), CancellationToken.None);
+            });
+            Assert.That(source.Started.Wait(TimeSpan.FromSeconds(2)), Is.True);
+            cache.Request(original, new object(), CancellationToken.None, payload => secondClaimant.TrySetResult(payload));
+        }
+        finally { source.Release.Set(); }
+
+        Assert.That(secondClaimant.Task.Wait(TimeSpan.FromSeconds(5)), Is.True);
+        Assert.That(accepted, Is.True);
+        Assert.That(secondClaimant.Task.Result, Is.SameAs(firstResult));
+        Assert.That(cache.TryGetResident(original, out _), Is.False);
+    }
+
+    private static BackgroundTileRequest CreateRgbRequest(int mipLevel) =>
+        new(new BackgroundTileDescriptor("camera", "station", 3, BackgroundTilePixelFormat.Rgb24,
+            new SpatialBounds(0, 0, 8, 4), 8, 4), mipLevel);
+
+    [Test]
     public void PersistentFailureBacksOffAndStopsAfterThreeAttemptsUntilSceneReset()
     {
         using var coordinator = new TileWorkCoordinator();
@@ -502,8 +665,7 @@ public class BackgroundTileMaterializerTests
         public ValueTask<BackgroundTilePayload> ResolveAsync(BackgroundTileRequest request, CancellationToken cancellationToken = default)
         {
             Interlocked.Increment(ref RequestCount);
-            var (width, height) = request.CanonicalDimensions;
-            return ValueTask.FromResult(new BackgroundTilePayload(request, new byte[width * height]));
+            return ValueTask.FromResult(new BackgroundTilePayload(request, new byte[request.GetByteLength()]));
         }
     }
 

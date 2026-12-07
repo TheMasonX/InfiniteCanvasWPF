@@ -1,0 +1,3316 @@
+src/InfiniteCanvas.Rendering/TileWorkCoordinator.cs
+
+
+Dispose '_workCts' when it is no longer needed.
+
+Intentionality
+Reliability
+
+
+1
+Blocker
+
+cwe
+denial-of-service
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L837
+10min effort
+1 day ago
+src/InfiniteCanvas.App/MainWindow.LiveSimulation.cs
+
+
+Pass the 'this._lifetime.Token' to this method to allow cancellation of the operation, or use 'CancellationToken.None' to opt out explicitly.
+
+Intentionality
+Reliability
+
+
+4
+High
+
+async
+concurrency
+...
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L40
+1min effort
+1 day ago
+src/InfiniteCanvas.App/MainWindow.xaml.cs
+
+
+Pass the 'this._lifetime.Token' to this method to allow cancellation of the operation, or use 'CancellationToken.None' to opt out explicitly.
+
+Intentionality
+Reliability
+
+
+4
+High
+
+async
+concurrency
+...
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L1548
+1min effort
+3 days ago
+src/InfiniteCanvas.App/DemoMaterialReports.cs
+
+
+Use a cryptographically strong random number generator.
+
+Responsibility
+Security
+
+
+2
+Medium
+
+cryptography
+cwe
+...
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L42
+10min effort
+2 days ago
+src/InfiniteCanvas.App/MainWindow.LiveSimulation.cs
+
+
+Await WaitAsync instead.
+
+Intentionality
+Reliability
+
+
+2
+Medium
+
+async-await
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L40
+5min effort
+1 day ago
+src/InfiniteCanvas.App/MainWindow.xaml.cs
+
+
+Await CancelAsync instead.
+
+Intentionality
+Reliability
+
+
+2
+Medium
+
+async-await
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L1545
+5min effort
+4 months ago
+src/InfiniteCanvas.App/SafeAsyncEventHandler.cs
+
+
+Return 'Task' instead.
+
+Consistency
+Reliability
+
+
+2
+Medium
+
+async-await
+multi-threading
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L7
+15min effort
+3 months ago
+src/InfiniteCanvas.Controls/CanvasControl.Region.cs
+
+
+Do not check floating point equality with exact values, use a range instead.
+
+Intentionality
+Reliability
+
+
+2
+Medium
+
+No tags
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L56
+5min effort
+3 days ago
+
+
+Do not check floating point equality with exact values, use a range instead.
+
+Intentionality
+Reliability
+
+
+2
+Medium
+
+No tags
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L57
+5min effort
+3 days ago
+src/InfiniteCanvas.Controls/CanvasControl.xaml.cs
+
+
+Do not check floating point equality with exact values, use a range instead.
+
+Intentionality
+Reliability
+
+
+2
+Medium
+
+No tags
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L393
+5min effort
+2 days ago
+
+
+Do not check floating point equality with exact values, use a range instead.
+
+Intentionality
+Reliability
+
+
+2
+Medium
+
+No tags
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L393
+5min effort
+2 days ago
+
+
+Do not check floating point inequality with exact values, use a range instead.
+
+Intentionality
+Reliability
+
+
+2
+Medium
+
+No tags
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L838
+5min effort
+3 days ago
+src/InfiniteCanvas.Core/CanvasUserSettings.cs
+
+
+Do not check floating point equality with exact values, use a range instead.
+
+Intentionality
+Reliability
+
+
+2
+Medium
+
+No tags
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L193
+5min effort
+1 day ago
+src/InfiniteCanvas.Core/CoalescingAsyncAction.cs
+
+
+Await CancelAsync instead.
+
+Intentionality
+Reliability
+
+
+2
+Medium
+
+async-await
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L55
+5min effort
+1 day ago
+src/InfiniteCanvas.Core/ViewportZoomPolicy.cs
+
+
+Change this condition so that it does not always evaluate to 'False'. Some code paths are unreachable.
+
+Intentionality
+Reliability
+
+
+2
+Medium
+
+cwe
+pitfall
+...
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L49
+15min effort
+4 months ago
+
+
+Change this condition so that it does not always evaluate to 'False'. Some code paths are unreachable.
+
+Intentionality
+Reliability
+
+
+2
+Medium
+
+cwe
+pitfall
+...
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L53
+15min effort
+4 months ago
+submodules/FastNoise2Bindings/CSharp/FastNoise2.cs
+
+
+Move 'FastNoise' into a named namespace.
+
+Adaptability
+Reliability
+
+
+2
+Medium
+
+No tags
++
+
+
+Open
+
+Not assigned
+
+L7
+5min effort
+4 months ago
+submodules/FastNoise2Bindings/CSharp/FastNoiseNodeEditorIpc.cs
+
+
+Move 'FastNoiseNodeEditorIpc' into a named namespace.
+
+Adaptability
+Reliability
+
+
+2
+Medium
+
+No tags
++
+
+
+Open
+
+Not assigned
+
+L8
+5min effort
+4 months ago
+submodules/FastNoise2Bindings/CSharp/test/BitmapGenerator.cs
+
+
+Move 'BitmapGenerator' into a named namespace.
+
+Adaptability
+Reliability
+
+
+2
+Medium
+
+No tags
++
+
+
+Open
+
+Not assigned
+
+L4
+5min effort
+4 months ago
+scripts/Validate-TaskTracker.ps1
+
+
+Refactor this function to reduce its Cognitive Complexity from 26 to the 15 allowed.
+
+Adaptability
+Maintainability
+
+
+4
+High
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L13
+6min effort
+4 months ago
+
+
+Refactor this function to reduce its Cognitive Complexity from 16 to the 15 allowed.
+
+Adaptability
+Maintainability
+
+
+4
+High
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L52
+6min effort
+3 months ago
+src/InfiniteCanvas.App/MainWindow.LiveSimulation.cs
+
+
+Refactor this method to reduce its Cognitive Complexity from 16 to the 15 allowed.
+
+Adaptability
+Maintainability
+
+
+4
+High
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L36
+6min effort
+1 day ago
+src/InfiniteCanvas.App/MainWindow.Views.cs
+
+
+Rename parameter 'region' to 'viewport' to match the interface declaration.
+
+Consistency
+Maintainability
+
+
+4
+High
+
+suspicious
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L129
+10min effort
+2 days ago
+
+
+Rename parameter 'x' to 'worldX' to match the interface declaration.
+
+Consistency
+Maintainability
+
+
+4
+High
+
+suspicious
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L130
+10min effort
+2 days ago
+
+
+Rename parameter 'y' to 'worldY' to match the interface declaration.
+
+Consistency
+Maintainability
+
+
+4
+High
+
+suspicious
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L130
+10min effort
+2 days ago
+
+
+Rename parameter 'x' to 'worldX' to match the interface declaration.
+
+Consistency
+Maintainability
+
+
+4
+High
+
+suspicious
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L131
+10min effort
+2 days ago
+
+
+Rename parameter 'y' to 'worldY' to match the interface declaration.
+
+Consistency
+Maintainability
+
+
+4
+High
+
+suspicious
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L131
+10min effort
+2 days ago
+
+
+Rename parameter 'mip' to 'mipLevel' to match the interface declaration.
+
+Consistency
+Maintainability
+
+
+4
+High
+
+suspicious
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L131
+10min effort
+2 days ago
+
+
+Refactor this method to reduce its Cognitive Complexity from 17 to the 15 allowed.
+
+Adaptability
+Maintainability
+
+
+4
+High
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L134
+6min effort
+2 days ago
+src/InfiniteCanvas.App/MainWindow.xaml.cs
+
+
+Remove this unread private field '_lastFrameTicks' or refactor the code to use its value.
+
+Intentionality
+Maintainability
+
+
+4
+High
+
+cwe
+unused
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L81
+5min effort
+4 months ago
+
+
+Refactor this method to reduce its Cognitive Complexity from 44 to the 15 allowed.
+
+Adaptability
+Maintainability
+
+
+4
+High
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L631
+6min effort
+2 days ago
+src/InfiniteCanvas.App/SlitOverlay.cs
+
+
+Refactor this method to reduce its Cognitive Complexity from 19 to the 15 allowed.
+
+Adaptability
+Maintainability
+
+
+4
+High
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L31
+6min effort
+3 days ago
+src/InfiniteCanvas.App/WebEdgeOverlay.cs
+
+
+Refactor this method to reduce its Cognitive Complexity from 21 to the 15 allowed.
+
+Adaptability
+Maintainability
+
+
+4
+High
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L30
+6min effort
+3 days ago
+src/InfiniteCanvas.Controls/CanvasControl.Annotations.cs
+
+
+Refactor this method to reduce its Cognitive Complexity from 19 to the 15 allowed.
+
+Adaptability
+Maintainability
+
+
+4
+High
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L28
+6min effort
+1 day ago
+
+
+Refactor this method to reduce its Cognitive Complexity from 33 to the 15 allowed.
+
+Adaptability
+Maintainability
+
+
+4
+High
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L80
+6min effort
+3 days ago
+src/InfiniteCanvas.Controls/CanvasControl.Region.cs
+
+
+Refactor this method to reduce its Cognitive Complexity from 23 to the 15 allowed.
+
+Adaptability
+Maintainability
+
+
+4
+High
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L39
+6min effort
+3 days ago
+
+
+Use curly braces or indentation to denote the code conditionally executed by this 'foreach'
+
+Consistency
+Maintainability
+
+
+4
+High
+
+confusing
+suspicious
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L49
+10min effort
+3 days ago
+
+
+Refactor this method to reduce its Cognitive Complexity from 25 to the 15 allowed.
+
+Adaptability
+Maintainability
+
+
+4
+High
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L138
+6min effort
+3 days ago
+src/InfiniteCanvas.Core/CanvasUserSettings.cs
+
+
+Refactor this method to reduce its Cognitive Complexity from 27 to the 15 allowed.
+
+Adaptability
+Maintainability
+
+
+4
+High
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L160
+6min effort
+1 day ago
+src/InfiniteCanvas.Core/ViewportZoomPolicy.cs
+
+
+Refactor this method to reduce its Cognitive Complexity from 39 to the 15 allowed.
+
+Adaptability
+Maintainability
+
+
+4
+High
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L5
+6min effort
+4 months ago
+src/InfiniteCanvas.Rendering/BackgroundTileMaterializer.cs
+
+
+Refactor this method to reduce its Cognitive Complexity from 20 to the 15 allowed.
+
+Adaptability
+Maintainability
+
+
+4
+High
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L164
+6min effort
+3 months ago
+src/InfiniteCanvas.Rendering/SampleImageTile.cs
+
+
+Refactor this method to reduce its Cognitive Complexity from 20 to the 15 allowed.
+
+Adaptability
+Maintainability
+
+
+4
+High
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L587
+6min effort
+4 months ago
+
+
+Refactor this method to reduce its Cognitive Complexity from 19 to the 15 allowed.
+
+Adaptability
+Maintainability
+
+
+4
+High
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L792
+6min effort
+4 months ago
+src/InfiniteCanvas.Rendering/TileWorkCoordinator.cs
+
+
+Refactor this method to reduce its Cognitive Complexity from 23 to the 15 allowed.
+
+Adaptability
+Maintainability
+
+
+4
+High
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L493
+6min effort
+3 days ago
+src/InfiniteCanvas.Rendering/ViewportInterestRegistry.cs
+
+
+Refactor this method to reduce its Cognitive Complexity from 22 to the 15 allowed.
+
+Adaptability
+Maintainability
+
+
+4
+High
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L25
+6min effort
+2 days ago
+submodules/FastNoise2Bindings/CSharp/FastNoise2.cs
+
+
+Refactor this constructor to reduce its Cognitive Complexity from 16 to the 15 allowed.
+
+Adaptability
+Maintainability
+
+
+4
+High
+
+brain-overload
++
+
+
+Open
+
+Not assigned
+
+L378
+6min effort
+4 months ago
+src/InfiniteCanvas.App/MainWindow.xaml.cs
+
+
+Either remove or fill this block of code.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+suspicious
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L565
+5min effort
+4 months ago
+
+
+Either remove or fill this block of code.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+suspicious
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L568
+5min effort
+4 months ago
+
+
+Extract the assignment of 'tileRevision' from this expression.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+cwe
+suspicious
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L651
+5min effort
+1 day ago
+
+
+Remove this unused method parameter 'sender'.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+unused
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L987
+5min effort
+3 months ago
+
+
+Remove this unused method parameter 'e'.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+unused
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L987
+5min effort
+3 months ago
+
+
+Remove this unused method parameter 'sender'.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+unused
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L1013
+5min effort
+3 months ago
+
+
+Remove this unused method parameter 'e'.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+unused
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L1013
+5min effort
+3 months ago
+
+
+Remove this unused method parameter 'sender'.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+unused
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L1035
+5min effort
+3 months ago
+
+
+Remove this unused method parameter 'e'.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+unused
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L1035
+5min effort
+3 months ago
+
+
+Remove this unused method parameter 'sender'.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+unused
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L1071
+5min effort
+3 months ago
+
+
+Remove this unused method parameter 'e'.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+unused
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L1071
+5min effort
+3 months ago
+
+
+Remove this unused method parameter 'sender'.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+unused
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L1110
+5min effort
+3 months ago
+
+
+Either remove or fill this block of code.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+suspicious
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L1233
+5min effort
+4 months ago
+
+
+Remove this unused method parameter 'sender'.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+unused
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L1265
+5min effort
+3 months ago
+
+
+Remove this unused method parameter 'e'.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+unused
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L1265
+5min effort
+3 months ago
+src/InfiniteCanvas.Controls/CanvasControl.xaml.cs
+
+
+Remove the unused event 'PointerMoved' or invoke it.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+unused
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L226
+10min effort
+4 months ago
+
+
+Remove the unused event 'PointerWheel' or invoke it.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+unused
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L227
+10min effort
+4 months ago
+
+
+Method has 8 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L743
+20min effort
+4 months ago
+src/InfiniteCanvas.Controls/CanvasFrame.cs
+
+
+Constructor has 10 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L31
+20min effort
+4 months ago
+src/InfiniteCanvas.Core/CoalescingAsyncAction.cs
+
+
+Either remove or fill this block of code.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+suspicious
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L63
+5min effort
+4 months ago
+
+
+Either remove or fill this block of code.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+suspicious
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L123
+5min effort
+4 months ago
+src/InfiniteCanvas.Core/TileGridIndexLookup.cs
+
+
+Method has 8 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L5
+20min effort
+4 months ago
+
+
+Change this condition so that it does not always evaluate to 'False'.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+cwe
+redundant
+...
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L48
+10min effort
+4 months ago
+src/InfiniteCanvas.Core/ViewportZoomPolicy.cs
+
+
+Change this condition so that it does not always evaluate to 'True'.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+cwe
+redundant
+...
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L53
+10min effort
+4 months ago
+src/InfiniteCanvas.Rendering/AnnotationFeaturePresenter.cs
+
+
+Extract this nested ternary operation into an independent statement.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+confusing
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L17
+5min effort
+3 months ago
+src/InfiniteCanvas.Rendering/AnnotationLabelProvider.cs
+
+
+Method has 8 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L176
+20min effort
+3 days ago
+src/InfiniteCanvas.Rendering/BackgroundTileContracts.cs
+
+
+Constructor has 8 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L11
+20min effort
+3 days ago
+src/InfiniteCanvas.Rendering/BackgroundTileMaterializer.cs
+
+
+Merge this if statement with the enclosing one.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+clumsy
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L263
+5min effort
+3 months ago
+src/InfiniteCanvas.Rendering/RenderingDiagnostics.cs
+
+
+Use 'System.Threading.Lock' for field '_mipGate'.
+
+Consistency
+Maintainability
+
+
+2
+Medium
+
+modernization
+performance
+...
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L57
+5min effort
+3 months ago
+
+
+Remove this unused method parameter 'mipLevel'.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+unused
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L131
+5min effort
+3 months ago
+src/InfiniteCanvas.Rendering/SampleImageGenerator.cs
+
+
+Method has 17 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L64
+20min effort
+4 months ago
+
+
+The parameter name 'imageCount' is not declared in the argument list.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+No tags
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L128
+2min effort
+4 months ago
+
+
+The parameter name 'pixelWidth' is not declared in the argument list.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+No tags
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L133
+2min effort
+4 months ago
+
+
+The parameter name 'pixelHeight' is not declared in the argument list.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+No tags
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L138
+2min effort
+4 months ago
+
+
+The parameter name 'objectsPerTile' is not declared in the argument list.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+No tags
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L143
+2min effort
+4 months ago
+
+
+The parameter name 'columns' is not declared in the argument list.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+No tags
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L148
+2min effort
+4 months ago
+
+
+The parameter name 'defectPoolSize' is not declared in the argument list.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+No tags
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L153
+2min effort
+4 months ago
+
+
+The parameter name 'rows' is not declared in the argument list.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+No tags
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L158
+2min effort
+4 months ago
+
+
+The parameter name 'rows' is not declared in the argument list.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+No tags
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L164
+2min effort
+3 months ago
+
+
+The parameter name 'imageCount' is not declared in the argument list.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+No tags
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L170
+2min effort
+4 months ago
+
+
+The parameter name 'imageCount' is not declared in the argument list.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+No tags
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L177
+2min effort
+3 months ago
+
+
+Method has 13 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L238
+20min effort
+4 months ago
+
+
+Method has 12 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L270
+20min effort
+4 months ago
+
+
+Method has 13 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L287
+20min effort
+4 months ago
+
+
+Method has 10 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L351
+20min effort
+4 months ago
+
+
+Remove this unused method parameter 'tileLabel'.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+unused
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L360
+5min effort
+4 months ago
+
+
+Method has 9 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L538
+20min effort
+4 months ago
+
+
+Method has 9 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L564
+20min effort
+4 months ago
+
+
+Method has 12 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L578
+20min effort
+4 months ago
+src/InfiniteCanvas.Rendering/SampleImageTile.cs
+
+
+Constructor has 11 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L56
+20min effort
+4 months ago
+
+
+Extract this nested ternary operation into an independent statement.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+confusing
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L94
+5min effort
+4 months ago
+
+
+Extract this nested ternary operation into an independent statement.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+confusing
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L164
+5min effort
+3 months ago
+
+
+Either remove or fill this block of code.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+suspicious
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L680
+5min effort
+4 months ago
+
+
+Either remove or fill this block of code.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+suspicious
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L892
+5min effort
+4 months ago
+
+
+Constructor has 12 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L976
+20min effort
+3 days ago
+src/InfiniteCanvas.Rendering/TileWorkCoordinator.cs
+
+
+Method has 10 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L170
+20min effort
+3 months ago
+
+
+Extract this nested ternary operation into an independent statement.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+confusing
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L724
+5min effort
+4 months ago
+src/InfiniteCanvas.Spatial/ISpatialIndexService.cs
+
+
+Add the 'out' keyword to parameter 'T' to make it 'covariant'.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+api-design
++
+
+
+Open
+
+Not assigned
+
+L5
+5min effort
+4 months ago
+submodules/FastNoise2Bindings/CSharp/FastNoise2.cs
+
+
+Method has 8 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Not assigned
+
+L190
+20min effort
+4 months ago
+
+
+Method has 11 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Not assigned
+
+L207
+20min effort
+4 months ago
+
+
+Method has 14 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Not assigned
+
+L225
+20min effort
+4 months ago
+
+
+Method has 8 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Not assigned
+
+L280
+20min effort
+4 months ago
+
+
+Method has 10 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Not assigned
+
+L303
+20min effort
+4 months ago
+
+
+Make 'mMetadataId' 'readonly'.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+confusing
++
+
+
+Open
+
+Not assigned
+
+L343
+2min effort
+4 months ago
+
+
+Method has 10 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Not assigned
+
+L510
+20min effort
+4 months ago
+
+
+Method has 13 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Not assigned
+
+L517
+20min effort
+4 months ago
+
+
+Method has 16 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Not assigned
+
+L524
+20min effort
+4 months ago
+
+
+Method has 8 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Not assigned
+
+L531
+20min effort
+4 months ago
+
+
+Method has 9 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Not assigned
+
+L537
+20min effort
+4 months ago
+
+
+Method has 11 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Not assigned
+
+L543
+20min effort
+4 months ago
+
+
+Method has 13 parameters, which is greater than the 7 authorized.
+
+Adaptability
+Maintainability
+
+
+2
+Medium
+
+brain-overload
++
+
+
+Open
+
+Not assigned
+
+L549
+20min effort
+4 months ago
+submodules/FastNoise2Bindings/CSharp/test/BitmapGenerator.cs
+
+
+Add a 'protected' constructor or the 'static' keyword to the class declaration.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+design
++
+
+
+Open
+
+Not assigned
+
+L4
+10min effort
+4 months ago
+
+
+Remove this commented out code.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+unused
++
+
+
+Open
+
+Not assigned
+
+L21
+5min effort
+4 months ago
+tests/InfiniteCanvas.Tests/SampleImageTileTests.cs
+
+
+Do not use 'Thread.Sleep()' in a test.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+bad-practice
+tests
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L253
+20min effort
+4 months ago
+tests/InfiniteCanvas.Tests/TileWorkCoordinatorTests.cs
+
+
+Do not use 'Thread.Sleep()' in a test.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+bad-practice
+tests
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L596
+20min effort
+4 months ago
+
+
+Do not use 'Thread.Sleep()' in a test.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+bad-practice
+tests
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L630
+20min effort
+4 months ago
+
+
+Do not use 'Thread.Sleep()' in a test.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+bad-practice
+tests
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L693
+20min effort
+4 months ago
+
+
+Do not use 'Thread.Sleep()' in a test.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+bad-practice
+tests
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L733
+20min effort
+4 months ago
+
+
+Do not use 'Thread.Sleep()' in a test.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+bad-practice
+tests
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L796
+20min effort
+4 months ago
+
+
+Do not use 'Thread.Sleep()' in a test.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+bad-practice
+tests
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L825
+20min effort
+4 months ago
+
+
+Do not use 'Thread.Sleep()' in a test.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+bad-practice
+tests
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L872
+20min effort
+4 months ago
+
+
+Do not use 'Thread.Sleep()' in a test.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+bad-practice
+tests
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L901
+20min effort
+4 months ago
+
+
+Do not use 'Thread.Sleep()' in a test.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+bad-practice
+tests
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L931
+20min effort
+4 months ago
+
+
+Do not use 'Thread.Sleep()' in a test.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+bad-practice
+tests
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L969
+20min effort
+4 months ago
+
+
+Do not use 'Thread.Sleep()' in a test.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+bad-practice
+tests
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L978
+20min effort
+4 months ago
+
+
+Do not use 'Thread.Sleep()' in a test.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+bad-practice
+tests
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L1012
+20min effort
+4 months ago
+
+
+Do not use 'Thread.Sleep()' in a test.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+bad-practice
+tests
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L1047
+20min effort
+4 months ago
+
+
+Do not use 'Thread.Sleep()' in a test.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+bad-practice
+tests
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L1057
+20min effort
+4 months ago
+
+
+Do not use 'Thread.Sleep()' in a test.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+bad-practice
+tests
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L1099
+20min effort
+4 months ago
+
+
+Do not use 'Thread.Sleep()' in a test.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+bad-practice
+tests
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L1103
+20min effort
+4 months ago
+
+
+Do not use 'Thread.Sleep()' in a test.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+bad-practice
+tests
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L1149
+20min effort
+4 months ago
+
+
+Do not use 'Thread.Sleep()' in a test.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+bad-practice
+tests
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L1193
+20min effort
+4 months ago
+
+
+Do not use 'Thread.Sleep()' in a test.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+bad-practice
+tests
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L1229
+20min effort
+4 months ago
+
+
+Do not use 'Thread.Sleep()' in a test.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+bad-practice
+tests
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L1258
+20min effort
+4 months ago
+
+
+Do not use 'Thread.Sleep()' in a test.
+
+Intentionality
+Maintainability
+
+
+2
+Medium
+
+bad-practice
+tests
++
+
+
+Open
+
+Lucas Norr
+Lucas Norr
+
+L1295
+20min effort
+4 months ago
+141 of 141 shown

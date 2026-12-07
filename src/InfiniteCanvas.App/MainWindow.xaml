@@ -95,7 +95,8 @@
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                         <TextBlock Text="DEFECT VIEWER" Foreground="{StaticResource AccentBrush}" />
-                        <Grid Height="175" Margin="0,4">
+                        <WrapPanel x:Name="DefectPixelometerHeader" />
+                        <Grid x:Name="DefectPointerSurface" Background="Transparent" Height="175" Margin="0,4">
                             <controls:CanvasControl x:Name="DefectViewport" IsHitTestVisible="False" Focusable="False" ReadoutVisibility="Collapsed"
                                 FollowLiveIdleResumeEnabled="False" AnimateSelection="False" Visibility="Hidden" />
                             <TextBlock x:Name="DefectPrompt" Text="Select a defect in any viewport."
@@ -251,7 +252,7 @@
                             </Expander.Header>
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock x:Name="ViewCountText" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="ViewCountText" Foreground="{StaticResource PrimaryTextBrush}" VerticalAlignment="Center" />
                                     <Button Content="+" ToolTip="Add view" Click="OnAddView" Margin="4,0" />
                                     <Button x:Name="RemoveViewButton" Content="-" ToolTip="Remove last view" Click="OnRemoveView" Margin="0,0,12,0" />
                                 </StackPanel>
@@ -329,9 +330,18 @@
         <Border Grid.Row="3" Background="{StaticResource PanelBackgroundBrush}"
                 BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Grid.RowSpan="2">
             <Grid Margin="10,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
                 <TextBlock x:Name="StatusText" VerticalAlignment="Center" FontFamily="Cascadia Mono"
-                           FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" />
-                <TextBlock x:Name="SceneSummaryText" Text="64 TILE INSPECTION SCENE (2 x 32)" HorizontalAlignment="Right" VerticalAlignment="Center"
+                           FontSize="11" Foreground="{StaticResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="RasterModeText" Grid.Column="1" Margin="12,0"
+                           VerticalAlignment="Center" FontFamily="Cascadia Mono" FontSize="11"
+                           Foreground="{StaticResource PrimaryTextBrush}"
+                           ToolTip="Selected CPU path for expanding aligned grayscale raster rows." />
+                <TextBlock x:Name="SceneSummaryText" Grid.Column="2" Text="64 TILE INSPECTION SCENE (2 x 32)" HorizontalAlignment="Right" VerticalAlignment="Center"
                            FontFamily="Cascadia Mono" FontSize="11" FontWeight="SemiBold"
                            Foreground="{StaticResource AccentBrush}" />
             </Grid>

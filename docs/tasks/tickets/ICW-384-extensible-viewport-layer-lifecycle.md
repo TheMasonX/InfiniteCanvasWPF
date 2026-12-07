@@ -90,3 +90,9 @@ Every map projects its own tile grid. Secondary frames report pane layer visibil
 The frame plan contains separate `Annotations` and `Labels` visibility entries, but `CanvasControl.UpdateAnnotationLayer` does not apply them. The sample visual provider remains enabled when either labels or boxes are enabled; in labels-only mode it returns `CanvasItemFillMode.Outline`, and the control always assigns an outline stroke. The raster path hides annotation boxes, but the WPF annotation overlay can still draw rectangles.
 
 Add Windows STA tests for (a) labels on / boxes off (label visible, rectangle absent), (b) boxes on / labels off (rectangle visible, label absent), and (c) a consumer frame whose layer plan omits one of those layers even when the provider returns visual data. Ensure the plan or neutral visual contract is the single authority for each layer's visibility.
+
+## December 6 implementation
+
+Enforce independent label and box flags, including omitted layers, in the WPF presenter. The extension API remains open.
+
+See [batch review](../../handoffs/2026-12-06-viewport-audit-batch.md) for verification and remaining scope.

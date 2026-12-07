@@ -21,6 +21,104 @@ namespace InfiniteCanvas.Windows.Tests;
 public sealed class CanvasControlConsumerHostTests
 {
     [Test]
+    public void PixelometerProjectsTheDisplayedFrameWhileTheCameraMoves()
+    {
+        var control = new CanvasControl();
+        var window = new Window { Content = control, Width = 310, Height = 250, ShowInTaskbar = false };
+        try
+        {
+            window.Show();
+            var viewport = new SpatialBounds(100, 1000, 200, 4000);
+            var frame = new CanvasFrame(CreateFrozenRaster(64, 48), [], viewport, 0, CanvasFrameIdentity.Default(1));
+            control.PublishFrame(frame);
+            window.UpdateLayout();
+            var presenter = (FrameworkElement)control.FindName("FramePresenter");
+            var host = (FrameworkElement)control.FindName("ViewportHost");
+            var local = presenter.TranslatePoint(new Point(presenter.ActualWidth / 4, presenter.ActualHeight / 2), host);
+
+            control.ViewModel.Camera.Pan(-50, -50);
+            Assert.That(control.TryProjectDisplayedPoint(local, out var accepted, out var world), Is.True);
+            Assert.That(accepted, Is.SameAs(frame));
+            Assert.That(world.X, Is.EqualTo(150).Within(1e-8));
+            Assert.That(world.Y, Is.EqualTo(3000).Within(1e-8));
+            control.ClearFrame();
+            Assert.That(control.TryProjectDisplayedPoint(local, out _, out _), Is.False);
+        }
+        finally { window.Close(); }
+    }
+
+    [Test]
+    public void AnnotationRankingIsReusedUntilProviderRevisionChanges()
+    {
+        var providers = new NeutralProviderSet();
+        var control = new CanvasControl { ProviderSet = providers };
+        ICanvasItem[] items = [new HostItem("mark", new SpatialBounds(10, 10, 2, 2))];
+        control.PublishFrame(CreateFrame(items, 1));
+        var reads = providers.VisualProvider.PriorityReads;
+        Assert.That(reads, Is.Positive);
+
+        control.PublishFrame(CreateFrame(items, 2));
+        Assert.That(providers.VisualProvider.PriorityReads, Is.EqualTo(reads));
+
+        providers.VisualProvider.ApplyOptions("updated", null, true);
+        control.PublishFrame(CreateFrame(items, 3));
+        Assert.That(providers.VisualProvider.PriorityReads, Is.GreaterThan(reads));
+    }
+
+    [Test]
+    public void ClickPrefersSmallerConcentricBoxAndClearsSelectionWhenAnnotationsAreHidden()
+    {
+        var large = new HostItem("a-large", new SpatialBounds(20, 20, 60, 60));
+        var small = new HostItem("z-small", new SpatialBounds(40, 40, 20, 20));
+        var control = new CanvasControl { SceneSource = new HostSceneSource() };
+        var host = new Window { Content = control, Width = 310, Height = 250, ShowInTaskbar = false };
+        try
+        {
+            host.Show();
+            control.PublishFrame(CreateFrame([large, small], 1));
+            host.UpdateLayout();
+            var presenter = (FrameworkElement)control.FindName("FramePresenter");
+            var viewport = (FrameworkElement)control.FindName("ViewportHost");
+            var click = presenter.TranslatePoint(new Point(presenter.ActualWidth / 2, presenter.ActualHeight / 2), viewport);
+            control.SelectAtViewportPoint(click);
+            Assert.That(control.SelectedItem, Is.SameAs(small));
+
+            var hidden = new CanvasFrame(CreateFrozenRaster(64, 48), [large, small], new SpatialBounds(0, 0, 100, 100),
+                2, CanvasFrameIdentity.Default(2), new CanvasLayerPlan([new(CanvasLayerKind.Raster, true, 2)]));
+            control.PublishFrame(hidden);
+            control.SelectAtViewportPoint(click);
+            Assert.That(control.SelectedItem, Is.Null);
+        }
+        finally { host.Close(); }
+    }
+
+    [Test]
+    public void FrameLayerChangesIndependentlyToggleRetainedBoxesAndLabels()
+    {
+        var item = new HostItem("item", new SpatialBounds(25, 30, 40, 40));
+        var control = new CanvasControl { ProviderSet = new NeutralProviderSet() };
+        CanvasFrame Frame(int revision, bool showBoxes, bool showLabels) => new(
+            CreateFrozenRaster(64, 48), [item], new SpatialBounds(0, 0, 100, 100), 1,
+            CanvasFrameIdentity.Default(revision), new CanvasLayerPlan([
+                new(CanvasLayerKind.Annotations, showBoxes, revision),
+                new(CanvasLayerKind.Labels, showLabels, revision)
+            ]));
+
+        control.PublishFrame(Frame(1, true, false));
+        Assert.That(control.AnnotationLayer!.Children.OfType<Border>().Select(element => element.Child),
+            Has.Exactly(1).TypeOf<Rectangle>());
+        Assert.That(control.AnnotationLayer.Children.OfType<Border>().Select(element => element.Child),
+            Has.None.TypeOf<TextBlock>());
+        control.PublishFrame(Frame(2, false, true));
+        Assert.That(control.AnnotationLayer.Children.OfType<Border>().Select(element => element.Child),
+            Has.None.TypeOf<Rectangle>());
+        Assert.That(control.AnnotationLayer.Children.OfType<Border>().Select(element => element.Child),
+            Has.Exactly(1).TypeOf<TextBlock>());
+        control.PublishFrame(Frame(3, false, false));
+        Assert.That(control.AnnotationLayer.Children, Is.Empty);
+    }
+
+    [Test]
     public void OverviewClickUsesAcceptedFrameAndRespectsHiddenBoxes()
     {
         var bounds = new SpatialBounds(500, 500, 0.1, 0.1);
@@ -313,17 +411,24 @@ public sealed class CanvasControlConsumerHostTests
     [Test]
     public void ConsumerHost_LayerPreparationFailurePreservesAcceptedFrameAndCleansRegistrations()
     {
+        var provider = new NeutralProviderSet();
         var control = new CanvasControl
         {
-            SceneSource = new HostSceneSource()
+            SceneSource = new HostSceneSource(),
+            ProviderSet = provider
         };
-        var acceptedFrame = CreateFrame(new HostItem("accepted", new SpatialBounds(0, 0, 10, 10)), 1);
+        var acceptedItem = new HostItem("accepted", new SpatialBounds(0, 0, 10, 10));
+        var acceptedFrame = CreateFrame(acceptedItem, 1);
         control.PublishFrame(acceptedFrame);
+        var acceptedVisual = FindAnnotationVisual(control, acceptedItem);
+        var acceptedTooltip = acceptedVisual.ToolTip;
+        Assert.That(acceptedTooltip, Is.Not.Null);
         var temporaryVisual = new Border();
         var failedFrame = CreateFrame(new HostItem("failed", new SpatialBounds(20, 20, 10, 10)), 2);
         control.FrameLayersPublishing += (_, _) =>
         {
             control.RegisterItemVisual(temporaryVisual, "temporary");
+            control.UnregisterItemVisual(acceptedVisual);
             throw new InvalidOperationException("layer preparation failed");
         };
 
@@ -334,9 +439,30 @@ public sealed class CanvasControlConsumerHostTests
             Assert.That(control.ViewModel.VisibleItems.Single().Id, Is.EqualTo("accepted"));
             Assert.That(control.ViewModel.VisibleItemCount, Is.EqualTo(1));
             Assert.That(temporaryVisual.ToolTip, Is.Null);
+            Assert.That(acceptedVisual.ToolTip, Is.SameAs(acceptedTooltip));
             Assert.That(control.AnnotationLayer!.Children.OfType<Border>(),
                 Has.None.SameAs(temporaryVisual));
         });
+    }
+
+    [Test]
+    public void ThrowingOverlayProviderLeavesPreviouslyAcceptedFrameAndItsIdentityIntact()
+    {
+        var provider = new NeutralProviderSet();
+        var control = new CanvasControl { ProviderSet = provider };
+        var accepted = new HostItem("accepted", new SpatialBounds(10, 20, 30, 10));
+        control.PublishFrame(CreateFrame(accepted, 1));
+        var oldVisual = FindAnnotationVisual(control, accepted);
+        var tooltip = oldVisual.ToolTip;
+        provider.VisualProvider.ThrowOnVisual = true;
+        var rejected = new HostItem("candidate", new SpatialBounds(20, 30, 10, 10));
+        Assert.Throws<InvalidOperationException>(() => control.PublishFrame(CreateFrame(rejected, 3)));
+        Assert.That(control.ViewModel.VisibleItems.Single(), Is.SameAs(accepted));
+        Assert.That(oldVisual.ToolTip, Is.SameAs(tooltip));
+
+        provider.VisualProvider.ThrowOnVisual = false;
+        control.PublishFrame(CreateFrame(rejected, 2));
+        Assert.That(control.ViewModel.VisibleItems.Single(), Is.SameAs(rejected));
     }
 
     [Test]
@@ -906,6 +1032,67 @@ public sealed class CanvasControlConsumerHostTests
     }
 
     [Test]
+    public void AnchorPanWaitsForAFullFrameBeforeApplyingTheNextStep()
+    {
+        var control = new CanvasControl();
+        var window = new Window { Content = control, Width = 310, Height = 250, ShowInTaskbar = false };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            control.SetSceneBounds(new SpatialBounds(0, 0, 100_000, 100_000));
+            control.SetViewportSize(control.GetViewportSize().Width, control.GetViewportSize().Height);
+
+            const System.Reflection.BindingFlags fields = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            typeof(CanvasControl).GetField("_anchorPanOrigin", fields)!.SetValue(control, new Point(10, 10));
+            typeof(CanvasControl).GetField("_anchorPanPointer", fields)!.SetValue(control, new Point(10, 700));
+            var tick = typeof(CanvasControl).GetMethod("OnAnchorPanTick", fields)!;
+            var initial = control.ViewModel.Camera.Capture();
+
+            tick.Invoke(control, [null, EventArgs.Empty]);
+            var firstStep = control.ViewModel.Camera.Capture();
+            Assert.That(firstStep.OffsetY, Is.Not.EqualTo(initial.OffsetY));
+            Assert.That(Math.Abs(firstStep.OffsetY - initial.OffsetY), Is.LessThanOrEqualTo(control.GetViewportSize().Height * 0.1875 + 1));
+
+            tick.Invoke(control, [null, EventArgs.Empty]);
+            Assert.That(control.ViewModel.Camera.Capture(), Is.EqualTo(firstStep), "A pending frame must block another camera step.");
+
+            void PublishCurrentFrame(int revision)
+            {
+                var size = control.GetViewportSize();
+                var width = (int)Math.Ceiling(size.Width);
+                var height = (int)Math.Ceiling(size.Height);
+                var viewport = control.ViewModel.Camera.GetViewportBounds(width, height);
+                control.PublishFrame(new CanvasFrame(CreateFrozenRaster(width, height), [], viewport, 0, CanvasFrameIdentity.Default(revision)));
+            }
+
+            PublishCurrentFrame(1);
+
+            tick.Invoke(control, [null, EventArgs.Empty]);
+            Assert.That(control.ViewModel.Camera.Capture().OffsetY, Is.Not.EqualTo(firstStep.OffsetY), "A matching full frame must release the next step.");
+            Assert.That(control.RequiresCompleteFrame, Is.True);
+
+            var viewportHost = (FrameworkElement)control.FindName("ViewportHost");
+            Assert.That(viewportHost.CaptureMouse(), Is.True);
+            typeof(CanvasControl).GetMethod("OnViewportMouseRightButtonUp", fields)!
+                .Invoke(control, [viewportHost, new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Right)
+                {
+                    RoutedEvent = UIElement.MouseRightButtonUpEvent
+                }]);
+            Assert.That(control.IsAnchorPanning, Is.False);
+            Assert.That(control.RequiresCompleteFrame, Is.True, "Releasing the mouse must not permit a partial replacement.");
+
+            var releasedCamera = control.ViewModel.Camera.Capture();
+            PublishCurrentFrame(2);
+            window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+            Assert.That(control.RequiresCompleteFrame, Is.False, "The final complete frame must release the pan hold.");
+            Assert.That(control.ViewModel.Camera.Capture(), Is.EqualTo(releasedCamera),
+                "Mouse-up must discard queued anchor velocity instead of moving the viewport through follow-up frames.");
+        }
+        finally { window.Close(); }
+    }
+
+    [Test]
     public void SlowPointerPanDoesNotSelectOnRelease()
     {
         var selected = new HostItem("original", new SpatialBounds(10, 10, 10, 10));
@@ -933,6 +1120,121 @@ public sealed class CanvasControlConsumerHostTests
             Assert.That(control.ViewModel.Camera.Capture(), Is.Not.EqualTo(before));
             Raise(UIElement.MouseLeftButtonUpEvent);
             Assert.That(control.SelectedItem, Is.SameAs(selected));
+        }
+        finally { window.Close(); }
+    }
+
+    [Test]
+    public void ScrollbarScrubPublishesLatestCompleteTargetBetweenPositions()
+    {
+        var control = new CanvasControl();
+        var window = new Window { Content = control, Width = 310, Height = 250, ShowInTaskbar = false };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            control.SetSceneBounds(new SpatialBounds(0, 0, 100_000, 100_000));
+            control.SetViewportSize(control.GetViewportSize().Width, control.GetViewportSize().Height);
+
+            const System.Reflection.BindingFlags members = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            typeof(CanvasControl).GetField("_scrollbarDragAxis", members)!
+                .SetValue(control, ViewportScrollbarAxis.Vertical);
+            typeof(CanvasControl).GetMethod("PanToScrollbarPosition", members)!
+                .Invoke(control, [ViewportScrollbarAxis.Vertical, 0.2]);
+            var firstCamera = control.ViewModel.Camera.Capture();
+            Assert.That(control.RequiresCompleteFrame, Is.True,
+                "Scrollbar movement must hold the last complete raster while visible tile payloads load.");
+            typeof(CanvasControl).GetMethod("PanToScrollbarPosition", members)!
+                .Invoke(control, [ViewportScrollbarAxis.Vertical, 0.4]);
+            Assert.That(control.ViewModel.Camera.Capture(), Is.EqualTo(firstCamera),
+                "New thumb positions coalesce while the current complete frame is in flight.");
+
+            typeof(CanvasControl).GetMethod("OnScrollbarThumbMouseLeftButtonUp", members)!
+                .Invoke(control, [control.FindName("VerticalScrollbarThumb"), new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+                {
+                    RoutedEvent = UIElement.MouseLeftButtonUpEvent
+                }]);
+            Assert.That(control.RequiresCompleteFrame, Is.True,
+                "Releasing a scrollbar thumb must preserve its final-target frame hold.");
+
+            var size = control.GetViewportSize();
+            var width = (int)Math.Ceiling(size.Width);
+            var height = (int)Math.Ceiling(size.Height);
+            var viewport = control.ViewModel.Camera.GetViewportBounds(width, height);
+            control.PublishFrame(new CanvasFrame(CreateFrozenRaster(width, height), [], viewport, 0, CanvasFrameIdentity.Default(1)));
+            window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+            var secondCamera = control.ViewModel.Camera.Capture();
+            Assert.That(secondCamera, Is.Not.EqualTo(firstCamera),
+                "A complete frame lets the control advance to the latest thumb position while scrubbing.");
+            Assert.That(control.RequiresCompleteFrame, Is.True,
+                "The latest thumb position must also hold until its full frame is ready.");
+
+            viewport = control.ViewModel.Camera.GetViewportBounds(width, height);
+            control.PublishFrame(new CanvasFrame(CreateFrozenRaster(width, height), [], viewport, 0, CanvasFrameIdentity.Default(2)));
+            Assert.That(control.RequiresCompleteFrame, Is.False,
+                "The final matching complete frame releases the scrollbar hold.");
+        }
+        finally { window.Close(); }
+    }
+
+    [Test]
+    public void PointerPanQueuesInputUntilEachCompleteFrameIsPublished()
+    {
+        var control = new CanvasControl();
+        var window = new Window { Content = control, Width = 310, Height = 250, ShowInTaskbar = false };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            control.SetSceneBounds(new SpatialBounds(0, 0, 100_000, 100_000));
+            control.SetViewportSize(control.GetViewportSize().Width, control.GetViewportSize().Height);
+            var viewportHost = (FrameworkElement)control.FindName("ViewportHost");
+            Assert.That(viewportHost.CaptureMouse(), Is.True);
+            typeof(CanvasControl).GetField("_lastPointerPosition", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .SetValue(control, new Point(100, 100));
+            var initial = control.ViewModel.Camera.Capture();
+
+            control.UpdatePointerPan(new Point(100, -100));
+            var first = control.ViewModel.Camera.Capture();
+            Assert.That(first, Is.Not.EqualTo(initial));
+            Assert.That(Math.Abs(first.OffsetY - initial.OffsetY),
+                Is.LessThanOrEqualTo(control.GetViewportSize().Height * 0.1875 + 1));
+
+            control.UpdatePointerPan(new Point(100, -300));
+            Assert.That(control.ViewModel.Camera.Capture(), Is.EqualTo(first),
+                "Incoming drag deltas accumulate without invalidating the in-flight complete frame.");
+
+            var size = control.GetViewportSize();
+            var width = (int)Math.Ceiling(size.Width);
+            var height = (int)Math.Ceiling(size.Height);
+            var viewport = control.ViewModel.Camera.GetViewportBounds(width, height);
+            control.PublishFrame(new CanvasFrame(CreateFrozenRaster(width, height), [], viewport, 0, CanvasFrameIdentity.Default(1)));
+            window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+            Assert.That(control.RequiresCompleteFrame, Is.True,
+                "Queued drag motion advances only after a complete frame and immediately requests the next one.");
+            Assert.That(control.ViewModel.Camera.Capture(), Is.Not.EqualTo(first));
+        }
+        finally { window.Close(); }
+    }
+
+    [Test]
+    public void PointerPanAtSceneBoundaryDoesNotWaitForAFrameThatCannotChange()
+    {
+        var control = new CanvasControl();
+        var window = new Window { Content = control, Width = 310, Height = 250, ShowInTaskbar = false };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            control.SetSceneBounds(new SpatialBounds(0, 0, 100_000, 100_000));
+            control.SetViewportSize(control.GetViewportSize().Width, control.GetViewportSize().Height);
+            typeof(CanvasControl).GetField("_lastPointerPosition", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .SetValue(control, new Point(100, 100));
+
+            control.UpdatePointerPan(new Point(100, 200));
+
+            Assert.That(control.RequiresCompleteFrame, Is.False,
+                "A pan clamped at the scene boundary must not leave a completion hold waiting for an unchanged frame.");
         }
         finally { window.Close(); }
     }
@@ -1062,9 +1364,18 @@ public sealed class CanvasControlConsumerHostTests
 
         public bool CanProvide(ICanvasItem item) => item is HostItem;
 
-        public double GetPriority(ICanvasItem item) => 1;
+        public int PriorityReads { get; private set; }
 
-        public CanvasItemVisual GetVisual(ICanvasItem item) => new(
+        public double GetPriority(ICanvasItem item)
+        {
+            PriorityReads++;
+            return 1;
+        }
+
+        public bool ThrowOnVisual { get; set; }
+
+        public CanvasItemVisual GetVisual(ICanvasItem item) => ThrowOnVisual
+            ? throw new InvalidOperationException("Visual provider failed.") : new(
             Blue: 32,
             Green: 160,
             Red: 220,

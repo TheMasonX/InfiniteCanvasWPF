@@ -83,7 +83,7 @@ public class FrameShellWiringTests
                 "The host must not attach the Viewbox child directly (ICW-315).");
             Assert.That(MainWindowCodeBehind, Does.Not.Contain("private void EnsureFrameShell()"),
                 "The shell must live in the control, not the host.");
-            Assert.That(MainWindowCodeBehind, Does.Contain("CanvasSurface.PublishFrame(frame)"),
+            Assert.That(MainWindowCodeBehind, Does.Contain("pane.PublishFrame(frame)"),
                 "The host must publish through the control boundary.");
         }
     }

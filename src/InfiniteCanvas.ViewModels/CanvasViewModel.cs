@@ -194,4 +194,12 @@ public partial class CanvasViewModel : ObservableObject
         var scaleYDelta = currentScaleY < minimumScaleY ? minimumScaleY / currentScaleY : 1;
         Camera.Zoom(scaleXDelta, scaleYDelta, origin);
     }
+
+    /// <summary>Aligns the viewport with the downweb end using its current zoom.</summary>
+    public void AlignToSceneEnd(double viewportWidth, double viewportHeight)
+    {
+        var delta = ViewportScrollbarPolicy.ComputePanDelta(Camera.Capture(), SceneBounds,
+            viewportWidth, viewportHeight, ViewportScrollbarAxis.Vertical, 1);
+        if (delta != 0) Camera.Pan(0, delta);
+    }
 }

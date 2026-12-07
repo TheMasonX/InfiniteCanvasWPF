@@ -89,3 +89,9 @@ ViewportInterestRegistry now unions per-view visible/prefetch demand and visible
 ## Latest audit reconciliation, 2026-12-03
 
 The current `main` implementation registers one `ViewportInterestRegistry.View` per app pane and unions key demand/pins. This is meaningful implementation progress, not completion of the Epic's acceptance criteria. The registry's host-thread contract, aggregate priorities, same-key coalescing, source reset, and disposal interleavings still need dedicated deterministic tests. The active tracker was stale at `Proposed`; status is now `In Progress`.
+
+## December 6 implementation
+
+Verify source replacement, pane detach, priority, and shared pins with a held scheduler. Withdraw old demand on source switch.
+
+See [batch review](../../handoffs/2026-12-06-viewport-audit-batch.md) for verification and remaining scope.

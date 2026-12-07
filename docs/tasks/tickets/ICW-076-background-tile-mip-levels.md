@@ -219,3 +219,9 @@ A same-key request in that interval sees the old materializer attempt but no cor
 Add a deterministic barrier after coordinator item removal and before DispatchWorkCompleted. Submit a same-key request while the barrier is held, then release it. Assert both the original and new claimant callbacks are delivered exactly once, the intended equal-key coalescing contract is preserved without silently losing a waiter, the correct payload becomes resident, and reservation bytes are released exactly once. Do not increase the existing two-second test timeout as a substitute for testing this interleaving.
 
 **Existing owners:** ICW-076 owns the materializer and completion semantics; ICW-386 owns deterministic scheduler/barrier seams. No duplicate task is required.
+
+## December 6 implementation
+
+Keep materializer ownership through the same-key terminal handoff. A held completion tests requests that arrive during publication.
+
+See [batch review](../../handoffs/2026-12-06-viewport-audit-batch.md) for verification and remaining scope.

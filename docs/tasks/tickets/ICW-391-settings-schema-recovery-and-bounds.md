@@ -2,7 +2,7 @@
 id: ICW-391-settings-schema-recovery-and-bounds
 key: ICW-391
 title: Preserve rejected settings files and bound persisted viewport assignments
-status: In Progress
+status: Done
 type: Bug
 priority: P2
 tags:
@@ -78,3 +78,9 @@ Keep flat and nested version 1 coverage.
 Reopened because the nested version-1 schema bypasses the legacy minimum sparse-tile-size migration. Historical schema v1 saved the nested `{ Version, Display, DemoSimulation }` shape and contained `MinimumSparseTilePixelSize = 96`. Current `LoadForEditing` applies the 96-to-zero migration only in its flat version-1 branch; the nested branch deserializes and advances the schema version without migrating. The present regression fixture is flat-only.
 
 Add a fixture matching the historical nested-v1 layout and assert that 96 migrates to the current default. Keep a separate current-version nested fixture with a deliberate 96 to prove the migration does not rewrite intentional current settings. Do not close until both layouts are covered.
+
+## December 6 implementation
+
+Migrate the old threshold for flat and nested version 1. Preserve a deliberate threshold of 96 in version 2.
+
+See [batch review](../../handoffs/2026-12-06-viewport-audit-batch.md) for verification and remaining scope.

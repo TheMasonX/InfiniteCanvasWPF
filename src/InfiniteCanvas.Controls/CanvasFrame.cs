@@ -8,9 +8,8 @@ namespace InfiniteCanvas.Controls;
 /// The frame boundary between the host render pipeline and the canvas
 /// (ICW-315, ADR-0007). It carries the frozen raster plus the items,
 /// viewport, and counts that describe one published frame.
-/// The canvas displays the raster and never touches its backing memory
-/// section, so the zero-copy buffer handoff stays intact
-/// (ICW-P0-BUFFER-REUSE-SYNC, ICW-318).
+/// The publisher must keep the raster's backing pixels valid and unchanged
+/// while WPF can display the frame (ADR-0004).
 /// </summary>
 public sealed class CanvasFrame
 {

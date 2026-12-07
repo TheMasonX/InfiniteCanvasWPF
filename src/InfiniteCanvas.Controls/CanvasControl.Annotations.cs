@@ -13,10 +13,14 @@ public partial class CanvasControl
     private readonly Dictionary<(byte Blue, byte Green, byte Red, byte Alpha), SolidColorBrush> _annotationOutlineBrushes = new();
     private readonly Dictionary<(CanvasItemFillMode Mode, byte Blue, byte Green, byte Red, byte Alpha), Brush> _annotationFillBrushes = new();
     private IReadOnlyList<ICanvasItem>? _lastAnnotationItems;
+    private IReadOnlyList<ICanvasItem>? _lastAnnotationSourceItems;
     private AnnotationLayout? _lastAnnotationLayout;
     private ICanvasItemVisualProvider? _lastAnnotationProvider;
     private readonly record struct AnnotationLayout(
-        SpatialBounds Viewport, int Width, int Height, string? SelectionId, long ProviderRevision);
+        SpatialBounds Viewport, int Width, int Height, string? SelectionId, long ProviderRevision,
+        bool ShowBoxes, bool ShowLabels);
+    private sealed record AnnotationPreparation(
+        ICanvasItemVisualProvider Provider, ICanvasItem[] Items, AnnotationLayout Layout, CanvasItemVisual[]? Visuals);
     private int _annotationUpdateVersion;
 
     private const int MaxDetachedAnnotationOverlayStates = 256;
@@ -34,9 +38,13 @@ public partial class CanvasControl
         var viewport = frame.Viewport;
         var scaleX = width / viewport.Width;
         var scaleY = height / viewport.Height;
-        var rasterBoxesVisible = RasterVisible && frame.LayerPlan.IsVisible(CanvasLayerKind.Annotations);
+        var boxesVisible = frame.LayerPlan.IsVisible(CanvasLayerKind.Annotations);
+        var labelsVisible = frame.LayerPlan.IsVisible(CanvasLayerKind.Labels);
+        if (!boxesVisible && !labelsVisible) return null;
+        var rasterBoxesVisible = RasterVisible && frame.LayerPlan.IsVisible(CanvasLayerKind.Raster) && boxesVisible;
         ICanvasItem? selected = null;
         var bestDistance = double.PositiveInfinity;
+        var bestArea = double.PositiveInfinity;
         var bestCenterDistance = double.PositiveInfinity;
         foreach (var item in frame.Items)
         {
@@ -49,7 +57,8 @@ public partial class CanvasControl
             var centerX = (left + right) / 2;
             var centerY = (top + bottom) / 2;
             var hasVisibleBox = rasterBoxesVisible ||
-                (_annotationOverlayStates.TryGetValue(item.Id, out var overlay) && ReferenceEquals(overlay.Item, item));
+                (boxesVisible && _annotationOverlayStates.TryGetValue(item.Id, out var overlay) &&
+                 ReferenceEquals(overlay.Item, item) && overlay.Element.Parent == _annotationLayer);
             var halfWidth = (right - left) / 2;
             var halfHeight = (bottom - top) / 2;
             if (hasVisibleBox)
@@ -64,54 +73,94 @@ public partial class CanvasControl
             var boxDx = Math.Max(left - pointer.X, Math.Max(0, pointer.X - right));
             var boxDy = Math.Max(top - pointer.Y, Math.Max(0, pointer.Y - bottom));
             var distance = boxDx * boxDx + boxDy * boxDy;
+            var area = distance == 0 ? bounds.Width * bounds.Height : 0;
             var centerDistance = dx * dx + dy * dy;
-            if (selected is null || distance < bestDistance ||
-                (distance == bestDistance && (centerDistance < bestCenterDistance ||
-                 (centerDistance == bestCenterDistance && string.CompareOrdinal(item.Id, selected.Id) < 0))))
+            var rank = (distance, area, centerDistance);
+            var comparison = rank.CompareTo((bestDistance, bestArea, bestCenterDistance));
+            if (selected is null || comparison < 0 ||
+                (comparison == 0 && string.CompareOrdinal(item.Id, selected.Id) < 0))
             {
                 selected = item;
                 bestDistance = distance;
+                bestArea = area;
                 bestCenterDistance = centerDistance;
             }
         }
         return selected;
     }
 
-    private void UpdateAnnotationLayer(CanvasFrame frame)
+    private AnnotationPreparation? PrepareAnnotationLayer(CanvasFrame frame)
     {
         var viewport = frame.Viewport;
+        var showBoxes = frame.LayerPlan.IsVisible(CanvasLayerKind.Annotations);
+        var showLabels = frame.LayerPlan.IsVisible(CanvasLayerKind.Labels);
         if (_annotationLayer is null || viewport.Width == 0 || viewport.Height == 0
+            || (!showBoxes && !showLabels)
             || ProviderSet?.AnnotationVisualProvider is not { IsEnabled: true } provider)
+        {
+            return null;
+        }
+
+        var layout = new AnnotationLayout(viewport, frame.Width, frame.Height, SelectedItem?.Id,
+            provider.Revision, showBoxes, showLabels);
+        var sameProvider = ReferenceEquals(provider, _lastAnnotationProvider)
+            && _lastAnnotationLayout?.ProviderRevision == layout.ProviderRevision;
+        var displayedItems = sameProvider && _lastAnnotationItems is ICanvasItem[] previousItems
+            && AreEquivalentAnnotationItems(_lastAnnotationSourceItems, frame.Items)
+            ? previousItems
+            : frame.Items
+                .Where(provider.CanProvide)
+                .Where(item => provider.GetSeverity(item) <= provider.MaximumSeverity)
+                .OrderByDescending(provider.GetPriority)
+                .ThenBy(item => item.Id, StringComparer.Ordinal)
+                .Take(Math.Max(0, provider.MaxItems))
+                .ToArray();
+        if (sameProvider && _lastAnnotationLayout == layout
+            && AreEquivalentAnnotationItems(_lastAnnotationItems, displayedItems))
+        {
+            return new AnnotationPreparation(provider, displayedItems, layout, null);
+        }
+
+        var visuals = new CanvasItemVisual[displayedItems.Length];
+        for (var index = 0; index < displayedItems.Length; index++)
+        {
+            var item = displayedItems[index];
+            if (item.Bounds.Width <= 0 || item.Bounds.Height <= 0) continue;
+            var visual = sameProvider && _annotationOverlayStates.TryGetValue(item.Id, out var state)
+                && ReferenceEquals(state.Item, item) && state.Visual is { } retained ? retained : provider.GetVisual(item);
+            if (showBoxes && !Shape.StrokeThicknessProperty.IsValidValue(visual.OutlineThickness))
+                throw new ArgumentException("The annotation provider returned an invalid outline thickness.");
+            if (showLabels && !string.IsNullOrEmpty(visual.Label) && !TextBlock.FontSizeProperty.IsValidValue(visual.LabelSize))
+                throw new ArgumentException("The annotation provider returned an invalid label size.");
+            visuals[index] = visual;
+        }
+        return new AnnotationPreparation(provider, displayedItems, layout, visuals);
+    }
+
+    private void UpdateAnnotationLayer(CanvasFrame frame, AnnotationPreparation? preparation)
+    {
+        if (_annotationLayer is not { } annotationLayer || preparation is null)
         {
             ClearAnnotationLayer();
             return;
         }
 
-        var displayedItems = frame.Items
-            .Where(provider.CanProvide)
-            .Where(item => provider.GetSeverity(item) <= provider.MaximumSeverity)
-            .OrderByDescending(provider.GetPriority)
-            .ThenBy(item => item.Id, StringComparer.Ordinal)
-            .Take(Math.Max(0, provider.MaxItems))
-            .ToArray();
-
-        var layout = new AnnotationLayout(viewport, frame.Width, frame.Height, SelectedItem?.Id, provider.Revision);
-        if (ReferenceEquals(provider, _lastAnnotationProvider) && _lastAnnotationLayout == layout
-            && AreEquivalentAnnotationItems(_lastAnnotationItems, displayedItems))
+        var (provider, displayedItems, layout, visuals) = preparation;
+        _lastAnnotationSourceItems = frame.Items;
+        if (visuals is null)
         {
             foreach (var state in _annotationOverlayStates.Values)
             {
-                RegisterItemVisual(state.Element, state.TooltipContent);
+                if (layout.ShowBoxes) RegisterItemVisual(state.Element, state.TooltipContent);
             }
-
             return;
         }
 
-        var sameProvider = ReferenceEquals(provider, _lastAnnotationProvider)
-            && _lastAnnotationLayout?.ProviderRevision == layout.ProviderRevision;
+        var viewport = frame.Viewport;
         var updateVersion = unchecked(++_annotationUpdateVersion);
-        foreach (var item in displayedItems)
+        for (var index = 0; index < displayedItems.Length; index++)
         {
+            var item = displayedItems[index];
             var topLeft = frame.WorldToRaster(item.Bounds.X, item.Bounds.Y);
             var width = item.Bounds.Width / viewport.Width * frame.Width;
             var height = item.Bounds.Height / viewport.Height * frame.Height;
@@ -134,38 +183,36 @@ public partial class CanvasControl
                 _annotationOverlayStates.Add(item.Id, state);
             }
 
-            if (!sameProvider || !ReferenceEquals(state.Item, item) || state.Visual is null)
-            {
-                state.Visual = provider.GetVisual(item);
-            }
-            var visual = state.Visual.Value;
-            var color = (visual.Blue, visual.Green, visual.Red, visual.Alpha);
+            var visual = visuals[index];
+            state.Visual = visual;
             state.LastSeenVersion = updateVersion;
             state.Item = item;
             state.Element.Tag = item;
-            state.Element.Width = width;
-            state.Element.Height = height;
-            state.Outline.Width = width;
-            state.Outline.Height = height;
-            state.Outline.Stroke = GetOutlineBrush(color);
-            state.Outline.Fill = GetFillBrush(visual.FillMode, color);
-            state.Outline.StrokeThickness = visual.OutlineThickness;
             state.TooltipContent = visual.Tooltip;
-            Canvas.SetZIndex(
-                state.Element,
-                item.Id == SelectedItem?.Id ? SelectedAnnotationZIndex : 0);
 
-            if (state.Element.Parent != _annotationLayer)
+            if (layout.ShowBoxes)
             {
-                _annotationLayer.Children.Add(state.Element);
+                var color = (visual.Blue, visual.Green, visual.Red, visual.Alpha);
+                state.Element.Width = width;
+                state.Element.Height = height;
+                state.Outline.Width = width;
+                state.Outline.Height = height;
+                state.Outline.Stroke = GetOutlineBrush(color);
+                state.Outline.Fill = GetFillBrush(visual.FillMode, color);
+                state.Outline.StrokeThickness = visual.OutlineThickness;
+                Canvas.SetZIndex(state.Element, item.Id == SelectedItem?.Id ? SelectedAnnotationZIndex : 0);
+                if (state.Element.Parent != annotationLayer) annotationLayer.Children.Add(state.Element);
+                RegisterItemVisual(state.Element, state.TooltipContent);
+                Canvas.SetLeft(state.Element, topLeft.X);
+                Canvas.SetTop(state.Element, topLeft.Y);
+            }
+            else if (state.Element.Parent == annotationLayer)
+            {
+                UnregisterItemVisual(state.Element);
+                annotationLayer.Children.Remove(state.Element);
             }
 
-            RegisterItemVisual(state.Element, state.TooltipContent);
-            Canvas.SetLeft(state.Element, topLeft.X);
-            Canvas.SetTop(state.Element, topLeft.Y);
-            UpdateAnnotationLabel(state, visual.Label, topLeft, visual.LabelSize);
-
-
+            UpdateAnnotationLabel(state, layout.ShowLabels ? visual.Label : string.Empty, topLeft, visual.LabelSize);
         }
 
         foreach (var pair in _annotationOverlayStates.ToArray())
@@ -177,14 +224,14 @@ public partial class CanvasControl
 
             UnregisterItemVisual(pair.Value.Element);
 
-            if (pair.Value.Element.Parent == _annotationLayer)
+            if (pair.Value.Element.Parent == annotationLayer)
             {
-                _annotationLayer.Children.Remove(pair.Value.Element);
+                annotationLayer.Children.Remove(pair.Value.Element);
             }
 
-            if (pair.Value.LabelPanel?.Parent == _annotationLayer)
+            if (pair.Value.LabelPanel?.Parent == annotationLayer)
             {
-                _annotationLayer.Children.Remove(pair.Value.LabelPanel);
+                annotationLayer.Children.Remove(pair.Value.LabelPanel);
             }
 
             pair.Value.PrepareForPool();
@@ -203,6 +250,7 @@ public partial class CanvasControl
 
     private void ClearAnnotationLayer()
     {
+        _lastAnnotationSourceItems = null;
         _lastAnnotationItems = null;
         _lastAnnotationLayout = null;
         _lastAnnotationProvider = null;

@@ -100,3 +100,17 @@ See docs/handoffs/2026-12-04-per-viewport-follow-controls.md for initial publica
 ## External Round 6 reconciliation, 2026-12-06
 
 Add a two-source fixture with distinct pane report/overlay data and verify no cross-source contamination. Measure edge-overlay invalidation on a paused pane whose viewport does not intersect newly appended rows; the external audit confirmed the revision-driven invalidation mechanism but did not benchmark its cost. Extend this harness rather than adding a general overlay plugin framework.
+
+## December 6 measured pane isolation
+
+See the [matched WPF probe](../../handoffs/2026-12-06-multi-viewport-render-latency.md) for pan latency during cold feed preparation. Sustained presentation and live ingestion evidence remain open.
+
+## Dev branch container evidence
+
+A WPF probe hid and detached the secondary map. The map released tile interest and stopped publishing while hidden. It resumed after attachment to a separate WPF window. The primary map rendered independently. See the [dispatcher review](../../handoffs/2026-12-06-multi-viewport-render-latency.md).
+
+## Repeatable live profiling
+
+The [live WPF benchmark](../../../benchmarks/InfiniteCanvas.LiveProbe/README.md) uses a fixed three-map fixture, a separate settings file, and four cold source switches during live acquisition. The runner records trial timing, process CPU time, managed allocation totals, private memory, and working set. The trace option adds managed sample stacks and GC events. The remaining performance work includes sustained pan and compositor presentation.
+
+The runner also accepts `-WindowsTrace` for WPR CPU, GPU, and desktop composition events. The local capture attempt returned `0xc5585011` before recording. The next capture requires an elevated Windows session with system profiling rights.
