@@ -70,6 +70,9 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
 
     public int Height => _layout.Height;
 
+    /// <summary>The selected instruction set for aligned grayscale row expansion.</summary>
+    public static string AlignedRasterMode => Avx2.IsSupported ? "AVX2" : Sse2.IsSupported ? "SSE2" : "Scalar";
+
     ~ZeroCopyBitmapFactory()
     {
         Dispose(false);
@@ -234,6 +237,38 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
         }
     }
 
+    /// <summary>Draws inspection material and defects into an owned frozen frame.</summary>
+    public unsafe BitmapSource RenderInspectionSnapshot(
+        IReadOnlyList<SampleImageTile> tiles, IReadOnlyList<SampleAnnotation> annotations,
+        CameraSnapshot camera, IReadOnlyDictionary<BackgroundTileCacheKey, BackgroundTilePayload> residentPayloads,
+        bool drawMaterial, bool showSparseImageTiles, bool showAnnotationBoxes,
+        AnnotationBoxRenderMode annotationBoxRenderMode, double annotationOutlineThickness,
+        bool interpolateMinifiedNativePixels)
+    {
+        ArgumentNullException.ThrowIfNull(tiles);
+        ArgumentNullException.ThrowIfNull(annotations);
+        ArgumentNullException.ThrowIfNull(residentPayloads);
+        lock (_lifetimeGate)
+        {
+            ObjectDisposedException.ThrowIf(_section is null, this);
+            var snapshot = new WriteableBitmap(Width, Height, 96, 96, PixelFormats.Bgra32, null);
+            snapshot.Lock();
+            try
+            {
+                DrawResidentFrame((byte*)snapshot.BackBuffer, tiles.Select(tile => tile.CreateBackgroundTileRequest(0).Descriptor),
+                    camera, residentPayloads, annotations, drawMaterial, showSparseImageTiles, showAnnotationBoxes,
+                    annotationBoxRenderMode, annotationOutlineThickness, interpolateMinifiedNativePixels);
+                snapshot.AddDirtyRect(new System.Windows.Int32Rect(0, 0, Width, Height));
+            }
+            finally
+            {
+                snapshot.Unlock();
+            }
+            snapshot.Freeze();
+            return snapshot;
+        }
+    }
+
     private unsafe InteropBitmap ComposeResidentTiles(IEnumerable<BackgroundTileDescriptor> descriptors,
         CameraSnapshot camera, IReadOnlyDictionary<BackgroundTileCacheKey, BackgroundTilePayload> residentPayloads,
         IReadOnlyList<SampleAnnotation> annotations, bool drawMaterial, bool showSparseImageTiles,
@@ -245,26 +280,9 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
         lock (_lifetimeGate)
         {
             ObjectDisposedException.ThrowIf(_section is null, this);
-            NativeMemory.Clear((void*)_view, (nuint)_layout.ByteCount);
-
-            var pixels = (byte*)_view;
-            if (drawMaterial)
-            {
-                DrawMaterial(pixels, descriptors, camera, residentPayloads, interpolateMinifiedNativePixels);
-            }
-
-            if (showSparseImageTiles)
-            {
-                foreach (var annotation in annotations)
-                {
-                    DrawDefectPatch(pixels, annotation, camera);
-                }
-            }
-
-            if (showAnnotationBoxes)
-            {
-                DrawAnnotationBoxes(pixels, annotations, camera, annotationBoxRenderMode, annotationOutlineThickness);
-            }
+            DrawResidentFrame((byte*)_view, descriptors, camera, residentPayloads, annotations, drawMaterial,
+                showSparseImageTiles, showAnnotationBoxes, annotationBoxRenderMode, annotationOutlineThickness,
+                interpolateMinifiedNativePixels);
 
             var bitmap = (InteropBitmap)Imaging.CreateBitmapSourceFromMemorySection(
                 _section.DangerousGetHandle(),
@@ -277,6 +295,21 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
             bitmap.Freeze();
             return bitmap;
         }
+    }
+
+    private unsafe void DrawResidentFrame(byte* pixels, IEnumerable<BackgroundTileDescriptor> descriptors,
+        CameraSnapshot camera, IReadOnlyDictionary<BackgroundTileCacheKey, BackgroundTilePayload> residentPayloads,
+        IReadOnlyList<SampleAnnotation> annotations, bool drawMaterial, bool showSparseImageTiles,
+        bool showAnnotationBoxes, AnnotationBoxRenderMode annotationBoxRenderMode, double annotationOutlineThickness,
+        bool interpolateMinifiedNativePixels)
+    {
+        NativeMemory.Clear(pixels, (nuint)_layout.ByteCount);
+        if (drawMaterial)
+            DrawMaterial(pixels, descriptors, camera, residentPayloads, interpolateMinifiedNativePixels);
+        if (showSparseImageTiles)
+            foreach (var annotation in annotations) DrawDefectPatch(pixels, annotation, camera);
+        if (showAnnotationBoxes)
+            DrawAnnotationBoxes(pixels, annotations, camera, annotationBoxRenderMode, annotationOutlineThickness);
     }
 
     private unsafe void DrawMaterial(byte* pixels, IEnumerable<BackgroundTileDescriptor> descriptors,
@@ -321,19 +354,22 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
 
         var request = new BackgroundTileRequest(tile, BackgroundTileMipPolicy.SelectMipLevel(camera, tile));
         TryGetBestResidentPayload(request, residentPayloads, out var payload);
-        var hasSourcePixels = payload is not null;
-        var sourcePixels = hasSourcePixels ? payload!.OwnedPixels : default;
-        var sourceWidth = hasSourcePixels ? payload!.Width : 1;
-        var sourceHeight = hasSourcePixels ? payload!.Height : 1;
-        var residentMipLevel = payload?.Request.MipLevel ?? 0;
+        if (payload is null)
+        {
+            FillGrayRectangle(destination, left, top, right, bottom, tile.PlaceholderValue);
+            return;
+        }
+
+        var sourcePixels = payload.OwnedPixels;
+        var sourceWidth = payload.Width;
+        var sourceHeight = payload.Height;
+        var residentMipLevel = payload.Request.MipLevel;
         // Native payloads can also be minified before the next mip is selected or resident.
-        var useMipInterpolation = hasSourcePixels
-            && (residentMipLevel > 0
-                || (interpolateMinifiedNativePixels && (camera.ScaleX * tile.Bounds.Width < tile.NativePixelWidth
-                    || camera.ScaleY * tile.Bounds.Height < tile.NativePixelHeight)));
+        var useMipInterpolation = residentMipLevel > 0
+            || (interpolateMinifiedNativePixels && (camera.ScaleX * tile.Bounds.Width < tile.NativePixelWidth
+                || camera.ScaleY * tile.Bounds.Height < tile.NativePixelHeight));
         var maxSourceX = sourceWidth - 1;
         var maxSourceY = sourceHeight - 1;
-        var placeholder = tile.PlaceholderValue;
         var cameraOffsetX = camera.OffsetX;
         var cameraOffsetY = camera.OffsetY;
         var cameraScaleX = camera.ScaleX;
@@ -362,11 +398,7 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
                     && (uint)y0 < (uint)sourceHeight)
                 {
                     var row = pixels.Slice(y0 * sourceWidth + (int)firstSourceX, right - left);
-                    foreach (var gray in row)
-                    {
-                        WritePackedGrayPixel(destination, destinationOffset, gray);
-                        destinationOffset += 4;
-                    }
+                    ExpandGrayRow(row, destination + destinationOffset);
                     continue;
                 }
 
@@ -378,12 +410,7 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
                     var start = y0 * sourceWidth + (int)firstSourceX;
                     var upper = pixels.Slice(start, right - left);
                     var lower = pixels.Slice(start + sourceWidth, right - left);
-                    for (var i = 0; i < upper.Length; i++)
-                    {
-                        var gray = (byte)(upper[i] + (lower[i] - upper[i]) * fy + 0.5);
-                        WritePackedGrayPixel(destination, destinationOffset, gray);
-                        destinationOffset += 4;
-                    }
+                    BlendGrayRows(upper, lower, fy, destination + destinationOffset);
                     continue;
                 }
 
@@ -420,18 +447,16 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
 
             for (var x = left; x < right; x++)
             {
-                var value = hasSourcePixels
-                    ? GetResidentTilePixelValue(
-                        x,
-                        cameraOffsetX,
-                        cameraScaleX,
-                        tileX,
-                        tileWidth,
-                        sourceWidth,
-                        maxSourceX,
-                        sourcePixels,
-                        sourceRowOffset)
-                    : placeholder;
+                var value = GetResidentTilePixelValue(
+                    x,
+                    cameraOffsetX,
+                    cameraScaleX,
+                    tileX,
+                    tileWidth,
+                    sourceWidth,
+                    maxSourceX,
+                    sourcePixels,
+                    sourceRowOffset);
                 WritePackedGrayPixel(destination, destinationOffset, value);
                 destinationOffset += 4;
             }
@@ -498,8 +523,12 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
                 out sourcePixels,
                 out residentMipLevel,
                 tryReserveCacheEntry is null ? null : (key, byteCost) => tryReserveCacheEntry(tile, key, byteCost));
+        if (!hasSourcePixels)
+        {
+            FillGrayRectangle(destination, left, top, right, bottom, tile.PlaceholderValue);
+            return;
+        }
         var sourceDimensions = BackgroundTileMipPolicy.GetDimensions(tile.PixelWidth, tile.PixelHeight, residentMipLevel);
-        var placeholder = tile.PlaceholderValue;
         var cameraOffsetX = camera.OffsetX;
         var cameraOffsetY = camera.OffsetY;
         var cameraScaleX = camera.ScaleX;
@@ -510,7 +539,7 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
         var tileHeight = tile.Bounds.Height;
         var sourceWidth = sourceDimensions.Width;
         var sourceHeight = sourceDimensions.Height;
-        var useMipInterpolation = hasSourcePixels && residentMipLevel > 0;
+        var useMipInterpolation = residentMipLevel > 0;
         var maxSourceX = sourceWidth - 1;
         var maxSourceY = sourceHeight - 1;
 
@@ -551,26 +580,6 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
             var sourceRowOffset = sourceY * sourceWidth;
 
             var x = left;
-            if (!hasSourcePixels)
-            {
-                if (Sse2.IsSupported)
-                {
-                    for (; x + 3 < right; x += 4)
-                    {
-                        WriteGrayPixels4(destination, destinationOffset, placeholder, placeholder, placeholder, placeholder);
-                        destinationOffset += 16;
-                    }
-                }
-
-                for (; x < right; x++)
-                {
-                    WritePackedGrayPixel(destination, destinationOffset, placeholder);
-                    destinationOffset += 4;
-                }
-
-                continue;
-            }
-
             if (Sse2.IsSupported)
             {
                 for (; x + 3 < right; x += 4)
@@ -986,6 +995,67 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
         *(uint*)(destination + offset) = 0xFF000000u | ((uint)value * 0x00010101u);
     }
 
+    private unsafe void FillGrayRectangle(byte* destination, int left, int top, int right, int bottom, byte value)
+    {
+        var gray = 0xFF000000u | ((uint)value * 0x00010101u);
+        for (var y = top; y < bottom; y++)
+            new Span<uint>(destination + y * _layout.Stride + left * 4, right - left).Fill(gray);
+    }
+
+    private static unsafe void ExpandGrayRow(ReadOnlySpan<byte> row, byte* destination)
+    {
+        var x = 0;
+        if (Avx2.IsSupported)
+        {
+            var shuffle = Vector256.Create(Vector128.Create(
+                (byte)0, 0, 0, 0x80, 1, 1, 1, 0x80, 2, 2, 2, 0x80, 3, 3, 3, 0x80));
+            var alpha = Vector256.Create(0xFF000000u).AsByte();
+            for (; x <= row.Length - 8; x += 8)
+            {
+                var lower = Vector128.CreateScalar(Unsafe.ReadUnaligned<uint>(ref Unsafe.AsRef(in row[x])));
+                var upper = Vector128.CreateScalar(Unsafe.ReadUnaligned<uint>(ref Unsafe.AsRef(in row[x + 4])));
+                var expanded = Avx2.Shuffle(Vector256.Create(lower, upper).AsByte(), shuffle);
+                Avx.Store(destination + x * 4, Avx2.Or(expanded, alpha));
+            }
+        }
+
+        if (Sse2.IsSupported)
+        {
+            for (; x <= row.Length - 4; x += 4)
+                WriteGrayPixels4(destination, x * 4, row[x], row[x + 1], row[x + 2], row[x + 3]);
+        }
+
+        for (; x < row.Length; x++)
+            WritePackedGrayPixel(destination, x * 4, row[x]);
+    }
+
+    private static unsafe void BlendGrayRows(ReadOnlySpan<byte> upper, ReadOnlySpan<byte> lower, double fraction, byte* destination)
+    {
+        var x = 0;
+        if (Avx2.IsSupported)
+        {
+            var blend = Vector256.Create(fraction);
+            var rounding = Vector256.Create(0.5);
+            fixed (byte* upperPixels = upper, lowerPixels = lower)
+            {
+                for (; x <= upper.Length - 4; x += 4)
+                {
+                    var a = Avx.ConvertToVector256Double(Sse41.ConvertToVector128Int32(upperPixels + x));
+                    var b = Avx.ConvertToVector256Double(Sse41.ConvertToVector128Int32(lowerPixels + x));
+                    var result = Avx.Add(Avx.Add(a, Avx.Multiply(Avx.Subtract(b, a), blend)), rounding);
+                    var gray = Avx.ConvertToVector128Int32WithTruncation(result);
+                    var packed = Sse2.PackUnsignedSaturate(Sse2.PackSignedSaturate(gray, gray), Vector128<short>.Zero);
+                    var channels = Sse2.UnpackLow(packed, packed);
+                    var bgra = Sse2.UnpackLow(channels, channels);
+                    Sse2.Store(destination + x * 4, Sse2.Or(bgra, Vector128.Create(0xFF000000u).AsByte()));
+                }
+            }
+        }
+
+        for (; x < upper.Length; x++)
+            WritePackedGrayPixel(destination, x * 4, (byte)(upper[x] + (lower[x] - upper[x]) * fraction + 0.5));
+    }
+
     private static unsafe void WriteGrayPixels4(
         byte* destination,
         int offset,
@@ -1001,23 +1071,7 @@ public sealed class ZeroCopyBitmapFactory : IDisposable
         var grayscale = Vector128.CreateScalar(packed).AsByte();
         var duplicatedChannels = Sse2.UnpackLow(grayscale, grayscale);
         var expanded = Sse2.UnpackLow(duplicatedChannels, duplicatedChannels);
-        var alpha = Vector128.Create(
-            (byte)0,
-            0,
-            0,
-            byte.MaxValue,
-            0,
-            0,
-            0,
-            byte.MaxValue,
-            0,
-            0,
-            0,
-            byte.MaxValue,
-            0,
-            0,
-            0,
-            byte.MaxValue);
+        var alpha = Vector128.Create(0xFF000000u).AsByte();
         Sse2.Store(destination + offset, Sse2.Or(expanded, alpha));
     }
 

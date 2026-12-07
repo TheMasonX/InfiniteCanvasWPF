@@ -42,7 +42,14 @@ public partial class MainWindow
 
     private void AddSelector(DockPanel host, CanvasControl pane, int initialIndex)
     {
-        var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4) };
+        var bar = new WrapPanel { Margin = new Thickness(4) };
+        bar.Children.Add(new TextBlock
+        {
+            Text = "View:",
+            Foreground = (System.Windows.Media.Brush)FindResource("PrimaryTextBrush"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 4, 0)
+        });
         var selector = new ComboBox { ItemsSource = _viewNumbers, MinWidth = 95, ItemStringFormat = "View {0}" };
         bar.Children.Add(selector);
         var follow = new Button { Margin = new Thickness(6, 0, 0, 0), MinWidth = 70 };
@@ -60,6 +67,7 @@ public partial class MainWindow
         follow.Style = style;
         follow.Click += (_, _) => pane.SetFollowLiveEnd(!pane.FollowLiveEnd);
         bar.Children.Add(follow);
+        AddPixelometer(bar, pane, pane, showDetails: pane == CanvasSurface);
         pane.SetBinding(CanvasControl.FollowLiveIdleResumeEnabledProperty,
             new System.Windows.Data.Binding("IsChecked") { Source = FollowLiveIdleResumeCheckBox });
         pane.SetBinding(CanvasControl.FollowLiveIdleResumeDelaySecondsProperty,

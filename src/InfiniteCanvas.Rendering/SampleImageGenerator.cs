@@ -1,4 +1,7 @@
 using System.Buffers;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 using InfiniteCanvas.Core;
 #if WINDOWS
 using System.Drawing;
@@ -511,10 +514,28 @@ public static class SampleImageGenerator
         }
 
         var destination = new byte[checked(destinationDimensions.Width * destinationDimensions.Height)];
+        var fullColumns = Math.Min(destinationDimensions.Width, sourceDimensions.Width / 2);
         for (var y = 0; y < destinationDimensions.Height; y++)
         {
             var sourceTop = y * 2;
-            for (var x = 0; x < destinationDimensions.Width; x++)
+            var x = 0;
+            if (Avx2.IsSupported && fullColumns >= 16 && sourceTop + 1 < sourceDimensions.Height)
+            {
+                var upper = source.Slice(sourceTop * sourceDimensions.Width, fullColumns * 2);
+                var lower = source.Slice((sourceTop + 1) * sourceDimensions.Width, fullColumns * 2);
+                var ones = Vector256.Create((sbyte)1);
+                var rounding = Vector256.Create((short)2);
+                for (; x <= fullColumns - 16; x += 16)
+                {
+                    var a = Vector256.LoadUnsafe(ref MemoryMarshal.GetReference(upper), (nuint)(2 * x));
+                    var b = Vector256.LoadUnsafe(ref MemoryMarshal.GetReference(lower), (nuint)(2 * x));
+                    var sum = Avx2.Add(Avx2.MultiplyAddAdjacent(a, ones), Avx2.MultiplyAddAdjacent(b, ones));
+                    var average = Avx2.ShiftRightLogical(Avx2.Add(sum, rounding).AsUInt16(), 2).AsInt16();
+                    Sse2.PackUnsignedSaturate(average.GetLower(), average.GetUpper())
+                        .StoreUnsafe(ref destination[y * destinationDimensions.Width + x]);
+                }
+            }
+            for (; x < destinationDimensions.Width; x++)
             {
                 var sourceLeft = x * 2;
                 var sum = 0;

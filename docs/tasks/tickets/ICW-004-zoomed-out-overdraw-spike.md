@@ -91,3 +91,13 @@ The memory capture reports 512 `SampleImageTile` instances using about 154 MiB i
 - ICW-097: synthetic Gray8 generation and CPU pixel processing
 - ICW-132: stage-level rendering performance instrumentation
 - ICW-150: mip-aware background generation and cache accounting
+
+## SIMD status and next candidates
+
+The demo status bar reports the selected aligned grayscale raster mode. The renderer shares its vectorized bulk placeholder fill across both tile paths.
+
+Track a future override for comparing Auto, AVX2, SSE2, and Scalar. Keep Auto as the default and restrict selection to modes the CPU supports.
+
+AVX2 now handles aligned mip row interpolation and the complete 2 × 2 interior of the managed box reducer. Scalar code handles remainders and odd edges. The live renderer uses the interpolation path. The box reducer remains a standalone library routine. The [SIMD probe](../../../benchmarks/InfiniteCanvas.LiveProbe/README.md) measures both paths with AVX2 enabled and disabled.
+
+General bilinear sampling accesses irregular locations near tile edges. Measure coordinate reuse before introducing a SIMD gather path.

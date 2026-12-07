@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.Windows.Media.Imaging;
 using InfiniteCanvas.Core;
 using InfiniteCanvas.Rendering;
 
@@ -317,6 +318,67 @@ public class ZeroCopyBitmapFactoryTests
     }
 
     [Test]
+    public void InspectionSnapshotFillsMissingMaterialWithOpaquePlaceholder()
+    {
+        var tiles = SampleImageGenerator.GenerateSet(imageCount: 1, pixelWidth: 32, pixelHeight: 32,
+            objectsPerTile: 0, columns: 1);
+        try
+        {
+            var descriptor = tiles[0].CreateBackgroundTileRequest(0).Descriptor;
+            using var factory = new ZeroCopyBitmapFactory(35, 33);
+            var frame = factory.RenderInspectionSnapshot(tiles, [], new CameraTransform().Capture(),
+                new Dictionary<BackgroundTileCacheKey, BackgroundTilePayload>(),
+                true, false, false, AnnotationBoxRenderMode.Outline, 1, true);
+            const int stride = 35 * 4;
+            var pixels = new byte[stride * 33];
+            frame.CopyPixels(pixels, stride, 0);
+            Assert.That(pixels.Skip(31 * stride + 31 * 4).Take(4),
+                Is.EqualTo(new byte[] { descriptor.PlaceholderValue, descriptor.PlaceholderValue, descriptor.PlaceholderValue, 255 }));
+            Assert.That(pixels.Skip(32 * stride).Take(4), Is.EqualTo(new byte[4]));
+        }
+        finally
+        {
+            SampleImageTile.DisposeDefectTemplatePools(tiles);
+        }
+    }
+
+    [Test]
+    public void InspectionSnapshotMatchesResidentCompositionAndSurvivesFactoryReuse()
+    {
+        var tiles = SampleImageGenerator.GenerateSet(imageCount: 1, pixelWidth: 32, pixelHeight: 32,
+            objectsPerTile: 1, columns: 1, defectPoolSize: 1);
+        var tile = tiles[0];
+        var request = tile.CreateBackgroundTileRequest(0);
+        var payload = new BackgroundTilePayload(request, Enumerable.Repeat((byte)77, 1024).ToArray());
+        var resident = new Dictionary<BackgroundTileCacheKey, BackgroundTilePayload> { [request.CacheKey] = payload };
+        var camera = new CameraTransform().Capture();
+        const int width = 31;
+        const int stride = width * 4;
+        var expected = new byte[stride * 32];
+        var actual = new byte[expected.Length];
+        BitmapSource first;
+        try
+        {
+            using var factory = new ZeroCopyBitmapFactory(width, 32);
+            factory.GenerateFrozenBitmap(tiles, tile.Annotations, camera, resident,
+                showAnnotationBoxes: true).CopyPixels(expected, stride, 0);
+            first = factory.RenderInspectionSnapshot(tiles, tile.Annotations, camera, resident,
+                true, true, true, AnnotationBoxRenderMode.Outline, 1, true);
+            factory.RenderInspectionSnapshot([], [], camera, resident, false, false, false,
+                AnnotationBoxRenderMode.Outline, 1, true);
+            factory.GenerateFrozenBitmap([], [], camera, resident);
+        }
+        finally
+        {
+            SampleImageTile.DisposeDefectTemplatePools(tiles);
+        }
+
+        Assert.That(first.IsFrozen, Is.True);
+        Task.Run(() => first.CopyPixels(actual, stride, 0)).GetAwaiter().GetResult();
+        Assert.That(actual, Is.EqualTo(expected));
+    }
+
+    [Test]
     public void GenerateFrozenBitmap_UsesMaterializerResidentPayload()
     {
         var tile = new SampleImageTile(
@@ -339,6 +401,49 @@ public class ZeroCopyBitmapFactoryTests
         bitmap.CopyPixels(output, 4 * 4, 0);
 
         Assert.That(ReadGray(output, 4, 2, 2), Is.EqualTo(77));
+    }
+
+    [Test]
+    public void AlignedResidentMipExpandsGrayAndAlphaAcrossVectorAndTailPixels()
+    {
+        const int width = 13;
+        var tile = new SampleImageTile("aligned-mip", new SpatialBounds(0, 0, 26, 2),
+            26, 2, () => new byte[52], []);
+        var gray = Enumerable.Range(0, width).Select(x => (byte)(17 * x)).ToArray();
+        var payload = new BackgroundTilePayload(tile.CreateBackgroundTileRequest(1), gray);
+        using var factory = new ZeroCopyBitmapFactory(width, 1);
+        var frame = factory.RenderMaterialSnapshot([payload.Request.Descriptor],
+            new CameraSnapshot(0.5, 0.5, 0, 0),
+            new Dictionary<BackgroundTileCacheKey, BackgroundTilePayload> { [payload.Request.CacheKey] = payload });
+        var result = new byte[width * 4];
+        frame.CopyPixels(result, width * 4, 0);
+        Assert.That(result, Is.EqualTo(gray.SelectMany(value => new byte[] { value, value, value, 255 })));
+    }
+
+    [Test]
+    public void AlignedMipInterpolatesVectorAndTailPixelsWithScalarRounding()
+    {
+        const int width = 13;
+        var tile = new SampleImageTile("blend", new SpatialBounds(0, 0, width * 2, 4),
+            width * 2, 4, () => new byte[width * 8], []);
+        var gray = new byte[width * 2];
+        new Random(117).NextBytes(gray);
+        var payload = new BackgroundTilePayload(tile.CreateBackgroundTileRequest(1), gray);
+        using var factory = new ZeroCopyBitmapFactory(width, 1);
+        var resident = new Dictionary<BackgroundTileCacheKey, BackgroundTilePayload> { [payload.Request.CacheKey] = payload };
+        var output = new byte[width * 4];
+        foreach (var fraction in new[] { 0.125, 0.5, 0.875 })
+        {
+            var frame = factory.RenderMaterialSnapshot([payload.Request.Descriptor],
+                new CameraSnapshot(0.5, 0.5, 0, -fraction), resident);
+            frame.CopyPixels(output, output.Length, 0);
+            var expected = Enumerable.Range(0, width).SelectMany(x =>
+            {
+                var value = (byte)(gray[x] + (gray[x + width] - gray[x]) * fraction + 0.5);
+                return new byte[] { value, value, value, 255 };
+            });
+            Assert.That(output, Is.EqualTo(expected));
+        }
     }
 
     [Test]

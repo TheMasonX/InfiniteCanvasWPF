@@ -108,3 +108,9 @@ See the [matched WPF probe](../../handoffs/2026-12-06-multi-viewport-render-late
 ## Dev branch container evidence
 
 A WPF probe hid and detached the secondary map. The map released tile interest and stopped publishing while hidden. It resumed after attachment to a separate WPF window. The primary map rendered independently. See the [dispatcher review](../../handoffs/2026-12-06-multi-viewport-render-latency.md).
+
+## Repeatable live profiling
+
+The [live WPF benchmark](../../../benchmarks/InfiniteCanvas.LiveProbe/README.md) uses a fixed three-map fixture, a separate settings file, and four cold source switches during live acquisition. The runner records trial timing, process CPU time, managed allocation totals, private memory, and working set. The trace option adds managed sample stacks and GC events. The remaining performance work includes sustained pan and compositor presentation.
+
+The runner also accepts `-WindowsTrace` for WPR CPU, GPU, and desktop composition events. The local capture attempt returned `0xc5585011` before recording. The next capture requires an elevated Windows session with system profiling rights.

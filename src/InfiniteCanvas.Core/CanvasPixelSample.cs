@@ -1,5 +1,7 @@
 namespace InfiniteCanvas.Core;
 
+public readonly record struct CanvasRgbSample(byte Red, byte Green, byte Blue);
+
 /// <summary>
 /// Result of a non-blocking resident pixel read. The source fills this value
 /// from already-resident payloads only. It never initiates tile acquisition
@@ -16,6 +18,9 @@ public readonly record struct CanvasPixelSample(
     string TileInfo)
 {
     private readonly byte? _displayValue;
+
+    /// <summary>Optional display color from a color-capable scene source.</summary>
+    public CanvasRgbSample? DisplayColor { get; init; }
 
     /// <summary>Gray8 value after overlay composition. Sources with a true black
     /// overlay can explicitly set this to zero to distinguish it from no defect.</summary>

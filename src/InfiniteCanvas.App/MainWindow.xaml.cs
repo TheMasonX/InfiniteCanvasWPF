@@ -32,7 +32,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
     private readonly CancellationTokenSource _lifetime = new();
     private readonly SemaphoreSlim _generationGate = new(1, 1);
     private readonly bool _canSaveSettings;
-    private readonly string _settingsPath = System.IO.Path.Combine(
+    private readonly string _settingsPath = AppContext.GetData("InfiniteCanvas.DemoSettingsPath") as string ?? System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "InfiniteCanvas",
         "settings.json");
@@ -59,7 +59,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
     private readonly DemoMaterialReports _materialReports = new();
     private readonly Dictionary<CanvasControl, (SlitOverlay Slits, WebEdgeOverlay Edges, TileGridOverlay TileGrid)> _mapOverlays = [];
 
-    private Point? _hoverPointerPosition;
     private AnnotationDisplayOptions _annotationDisplayOptions = AnnotationDisplayOptions.Default;
     private int _tileColumns = 2;
     private int _tileRows = 32;
@@ -103,14 +102,13 @@ public partial class MainWindow : Window, ICanvasSceneSource
     public MainWindow()
     {
         InitializeComponent();
+        RasterModeText.Text = $"Aligned raster: {ZeroCopyBitmapFactory.AlignedRasterMode}";
         AttachMapOverlays(CanvasSurface);
         FillOffwebCheckBox.Click += (_, _) => UpdateEdgeAppearance();
         ShowMissingCheckBox.Click += (_, _) => UpdateEdgeAppearance();
 
         _camera = CanvasSurface.ViewModel.Camera;
         CanvasSurface.ViewportChanged += OnCanvasViewportChanged;
-        CanvasSurface.PointerMoved += OnCanvasPointerMoved;
-        CanvasSurface.PointerWheel += OnCanvasPointerMoved;
         CanvasSurface.SelectionChanged += OnCanvasSelectionChanged;
         CanvasSurface.SizeChanged += OnViewportSizeChanged;
         // The canvas owns the frame shell and raster display (ICW-315). The
@@ -126,7 +124,10 @@ public partial class MainWindow : Window, ICanvasSceneSource
         // reuses it so user-edited settings never reset to defaults.
         DataContext = _mainViewModel;
         InitializeSpatialState();
-        _tileCoordinator = new TileWorkCoordinator();
+        var tileWorkerCount = AppContext.GetData("InfiniteCanvas.TileWorkerCount") is int configuredWorkers
+            ? Math.Clamp(configuredWorkers, 1, 4)
+            : TileWorkCoordinator.DefaultMaxConcurrency;
+        _tileCoordinator = new TileWorkCoordinator(tileWorkerCount);
         _backgroundTileMaterializer = new BackgroundTileMaterializer(
             _backgroundTileSource,
             _tileCoordinator,
@@ -134,6 +135,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         _interestRegistry = new ViewportInterestRegistry(_tileCoordinator, _backgroundTileMaterializer);
         _paneInterest.Add(CanvasSurface, _interestRegistry.Register());
         RegisterPane(DefectViewport);
+        AddPixelometer(DefectPixelometerHeader, DefectViewport, DefectPointerSurface, showDetails: false);
         AddSelector(PrimaryMapHost, CanvasSurface, 0);
         UpdateViewCount();
         DefectViewport.FramePublished += (_, _) => DefectViewport.RasterVisible = true;
@@ -144,7 +146,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
             IsEnabled = false
         };
 
-        CanvasSurface.SetPixelometerReadout("WORLD X --  Y --", "TILE --", "PIXEL --");
         ApplySettingsToUi(CanvasUserSettingsStore.LoadForEditing(_settingsPath, out _canSaveSettings));
         if (!_canSaveSettings)
         {
@@ -274,12 +275,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
         }
 
         await RequestRenderAsync(pane);
-    }
-
-    private void OnCanvasPointerMoved(object? sender, MouseEventArgs e)
-    {
-        _hoverPointerPosition = CanvasSurface.GetViewportPointer(e);
-        UpdatePixelometer(_hoverPointerPosition.Value);
     }
 
     private void OnAboutButtonClicked(object sender, RoutedEventArgs e)
@@ -629,38 +624,51 @@ public partial class MainWindow : Window, ICanvasSceneSource
     }
 
     private sealed record PreparedViewportTiles(SampleImageTile[] Visible, SampleImageTile[] Raster,
-        BackgroundTileRequest[] Requests, ViewportInterestSet Interest);
+        BackgroundTileRequest[] Requests, BackgroundTileRequest[] PrefetchRequests, ViewportInterestSet Interest);
 
     private static PreparedViewportTiles PrepareViewportTiles(SampleImageTile[] rows, SpatialBounds viewport,
-        CameraSnapshot camera, int width, int height, bool showBackgroundImages)
+        CameraSnapshot camera, int width, int height, bool showBackgroundImages, double minimumSparseTilePixels,
+        SpatialBounds? prefetchViewport = null)
     {
         var visible = new List<SampleImageTile>();
         var raster = new List<SampleImageTile>();
         var requests = new List<BackgroundTileRequest>();
+        var prefetchRequests = new List<BackgroundTileRequest>();
         var distances = new Dictionary<BackgroundTileCacheKey, double>();
+        var prefetchDistances = new Dictionary<BackgroundTileCacheKey, double>();
         var mipLevel = BackgroundTileMipPolicy.SelectMipLevel(camera);
         var centerX = viewport.X + viewport.Width / 2;
         var centerY = viewport.Y + viewport.Height / 2;
         foreach (var tile in rows)
         {
-            if (!tile.Bounds.Intersects(viewport)) continue;
-            visible.Add(tile);
+            var isVisible = tile.Bounds.Intersects(viewport);
+            var isPrefetch = !isVisible && prefetchViewport is { } prefetchBounds && tile.Bounds.Intersects(prefetchBounds);
+            if (!isVisible && !isPrefetch) continue;
+            if (isVisible) visible.Add(tile);
+            if (!showBackgroundImages) continue;
+            var request = tile.CreateBackgroundTileRequest(mipLevel);
+            var dx = tile.Bounds.X + tile.Bounds.Width / 2 - centerX;
+            var dy = tile.Bounds.Y + tile.Bounds.Height / 2 - centerY;
+            if (isPrefetch)
+            {
+                if (!tile.ShouldGenerateForPixelSize(camera, minimumSparseTilePixels)) continue;
+                prefetchRequests.Add(request);
+                prefetchDistances.Add(request.CacheKey, dx * dx + dy * dy);
+                continue;
+            }
+
             var start = camera.WorldToScreen(tile.Bounds.X, tile.Bounds.Y);
             var end = camera.WorldToScreen(tile.Bounds.Right, tile.Bounds.Bottom);
             if (Math.Max(0, Math.Ceiling(start.X - 0.5)) >= Math.Min(width, Math.Ceiling(end.X - 0.5)) ||
                 Math.Max(0, Math.Ceiling(start.Y - 0.5)) >= Math.Min(height, Math.Ceiling(end.Y - 0.5))) continue;
             raster.Add(tile);
-            if (!showBackgroundImages) continue;
-            var request = tile.CreateBackgroundTileRequest(mipLevel);
             requests.Add(request);
-            var dx = tile.Bounds.X + tile.Bounds.Width / 2 - centerX;
-            var dy = tile.Bounds.Y + tile.Bounds.Height / 2 - centerY;
             distances.Add(request.CacheKey, dx * dx + dy * dy);
         }
 
-        return new(visible.ToArray(), raster.ToArray(), requests.ToArray(),
-            new ViewportInterestSet(distances.Keys.ToHashSet(), ViewportInterestSet.Empty.PrefetchKeys, centerX, centerY, mipLevel,
-                key => distances.GetValueOrDefault(key)));
+        return new(visible.ToArray(), raster.ToArray(), requests.ToArray(), prefetchRequests.ToArray(),
+            new ViewportInterestSet(distances.Keys.ToHashSet(), prefetchDistances.Keys.ToHashSet(), centerX, centerY, mipLevel,
+                key => distances.GetValueOrDefault(key, prefetchDistances.GetValueOrDefault(key))));
     }
 
     private async Task RenderPaneAsync(CanvasControl pane, RenderRequestTracker sequence, CancellationToken token)
@@ -702,6 +710,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
             pane.RefreshScrollbars();
         }
         var camera = pane.ViewModel.Camera.Capture();
+        var requiresCompleteFrame = pane.RequiresCompleteFrame;
         var viewport = camera.GetViewportBounds(width, height);
         var feed = source as GeneratedView;
         if (!_paneTileRevisions.TryGetValue(pane, out var tileRevision))
@@ -727,9 +736,10 @@ public partial class MainWindow : Window, ICanvasSceneSource
 
         bool IsCurrentPaneFrame()
         {
+            var currentCamera = pane.ViewModel.Camera.Capture();
             if (!ReferenceEquals(source, pane.SceneSource) || !_paneInterest.ContainsKey(pane) ||
                 !pane.IsLoaded || !pane.IsVisible || pane.GetViewportSize() != viewportSize ||
-                pane.ViewModel.Camera.Capture() != camera || cacheId != _backgroundTileMaterializer.ActiveCacheId)
+                currentCamera != camera || cacheId != _backgroundTileMaterializer.ActiveCacheId)
                 return false;
 
             var current = source.Identity;
@@ -744,17 +754,40 @@ public partial class MainWindow : Window, ICanvasSceneSource
                 current.SelectionRevision == state.Content.SelectionRevision;
         }
 
-        var rows = CaptureViewportRows(viewport, feed?.Tiles ?? _tiles);
+        SpatialBounds? prefetchViewport = null;
+        if (requiresCompleteFrame && showBackgroundImages && _publishedPanes.TryGetValue(pane, out var priorFrame))
+        {
+            var priorViewport = priorFrame.Camera.GetViewportBounds(width, height);
+            var deltaX = viewport.X - priorViewport.X;
+            var deltaY = viewport.Y - priorViewport.Y;
+            if (deltaX != 0 || deltaY != 0)
+            {
+                prefetchViewport = new SpatialBounds(
+                    viewport.X + Math.Sign(deltaX) * viewport.Width / 2,
+                    viewport.Y + Math.Sign(deltaY) * viewport.Height / 2,
+                    viewport.Width,
+                    viewport.Height);
+            }
+        }
+
+        var rowBounds = prefetchViewport is { } prefetch
+            ? new SpatialBounds(
+                Math.Min(viewport.X, prefetch.X),
+                Math.Min(viewport.Y, prefetch.Y),
+                Math.Max(viewport.Right, prefetch.Right) - Math.Min(viewport.X, prefetch.X),
+                Math.Max(viewport.Bottom, prefetch.Bottom) - Math.Min(viewport.Y, prefetch.Y))
+            : viewport;
+        var rows = CaptureViewportRows(rowBounds, feed?.Tiles ?? _tiles);
         // A narrow view is cheaper to prepare here than to schedule another task.
         var tiles = rows.Length <= 128
-            ? PrepareViewportTiles(rows, viewport, camera, width, height, showBackgroundImages)
-            : await RenderRasterAsync(() => PrepareViewportTiles(rows, viewport, camera, width, height, showBackgroundImages),
+            ? PrepareViewportTiles(rows, viewport, camera, width, height, showBackgroundImages, sparsePixelFloor, prefetchViewport)
+            : await RenderRasterAsync(() => PrepareViewportTiles(rows, viewport, camera, width, height, showBackgroundImages, sparsePixelFloor, prefetchViewport),
                 cancellationToken);
         if (!sequence.IsCurrent(requestVersion) || !IsCurrentPaneFrame()) return;
 
         var interest = _paneInterest[pane];
         _paneInterest[pane].Publish(tiles.Interest);
-        if (showBackgroundImages)
+        async Task AdmitTilesAsync()
         {
             for (var i = 0; i < tiles.Requests.Length; i++)
             {
@@ -776,7 +809,29 @@ public partial class MainWindow : Window, ICanvasSceneSource
                         () => RetryBackgroundTileAsync(pane, request.CacheKey, interest, cacheId, error),
                         ReportAsyncEventFailure, "background tile retry"));
             }
+
+            for (var i = 0; i < tiles.PrefetchRequests.Length; i++)
+            {
+                if (i != 0 && i % 64 == 0)
+                {
+                    await Dispatcher.Yield(DispatcherPriority.Background);
+                    if (!sequence.IsCurrent(requestVersion) || !IsCurrentPaneFrame()) return;
+                }
+                var request = tiles.PrefetchRequests[i];
+                if (_backgroundTileMaterializer.TryGetResident(request, out _)) continue;
+
+                // Offscreen residency changes no visible pixels, so it must not invalidate the raster.
+                _backgroundTileMaterializer.Request(
+                    request,
+                    interest,
+                    _lifetime.Token,
+                    onFailed: error => SafeAsyncEventHandler.Handle(
+                        () => RetryBackgroundTileAsync(pane, request.CacheKey, interest, cacheId, error),
+                        ReportAsyncEventFailure, "background tile prefetch retry"));
+            }
         }
+
+        if (showBackgroundImages) await AdmitTilesAsync();
 
         if (!_paneBuffers.TryGetValue(pane, out var factory) || factory.Width != width || factory.Height != height)
         {
@@ -799,25 +854,24 @@ public partial class MainWindow : Window, ICanvasSceneSource
             var residentPayloads = residentCandidates
                 .ToDictionary(payload => payload.Request.CacheKey);
 
-            var bitmap = factory.GenerateFrozenBitmap(
+            var snapshot = factory.RenderInspectionSnapshot(
                 tiles.Raster,
                 visibleItems,
                 camera,
                 residentPayloads,
-                minimumSparseTilePixelSize: sparsePixelFloor,
-                showImageTiles: showImageTiles,
-                showBackgroundImages: showBackgroundImages,
+                drawMaterial: showImageTiles || showBackgroundImages,
                 showSparseImageTiles: showSparseImageTiles,
                 showAnnotationBoxes: displayOptions.ShowBoxes,
                 annotationBoxRenderMode: displayOptions.Mode,
                 annotationOutlineThickness: displayOptions.OutlineThickness,
                 interpolateMinifiedNativePixels: interpolateMinifiedNativePixels);
-            // The worker can redraw its scratch section as soon as this copy completes.
-            // WPF owns the pixels it presents, including while the UI thread is busy.
-            var snapshot = new WriteableBitmap(bitmap);
-            snapshot.Freeze();
             return (Bitmap: snapshot, VisibleItems: visibleItems, VisibleTiles: tiles.Visible, ResidentPayloads: residentPayloads);
         }, cancellationToken);
+
+        // During held navigation keep the last complete image on screen.
+        // Never replace it with a frame that contains gray missing-tile fills.
+        if (requiresCompleteFrame && showBackgroundImages && frame.ResidentPayloads.Count < tiles.Requests.Length)
+            return;
 
         // If a newer render request has started since we began, discard
         // this stale frame to prevent out-of-order publication.
@@ -901,10 +955,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
             _diagnosticsStopwatch.Restart();
         }
 
-        if (CanvasSurface.IsMouseOver && _hoverPointerPosition is Point hoverPointer)
-        {
-            UpdatePixelometer(hoverPointer);
-        }
     }
 
     private async Task<T> RenderRasterAsync<T>(Func<T> render, CancellationToken token)
@@ -1599,6 +1649,7 @@ public partial class MainWindow : Window, ICanvasSceneSource
         }
         _liveTimer.Stop();
         _resizeTimer.Stop();
+        _pixelometerTimer?.Stop();
         _lifetime.Cancel();
 
         await Task.WhenAll(_paneRenderActions.Keys.ToArray().Select(RetirePaneRendererAsync)
@@ -1687,38 +1738,6 @@ public partial class MainWindow : Window, ICanvasSceneSource
         {
             Serilog.Log.Warning(exception, "Unable to save canvas settings to {Path}", _settingsPath);
         }
-    }
-
-    private void UpdatePixelometer(Point screenPoint)
-    {
-        if (_tiles.Count == 0)
-        {
-            return;
-        }
-
-        var camera = _camera.Capture();
-        var worldX = (screenPoint.X - camera.OffsetX) / camera.ScaleX;
-        var worldY = (screenPoint.Y - camera.OffsetY) / camera.ScaleY;
-        var worldLine = $"WORLD X {worldX:F1}  Y {worldY:F1}";
-
-        var mipLevel = BackgroundTileMipPolicy.SelectMipLevel(camera);
-        // Read through the scene source contract so the read never initiates
-        // tile generation (ICW-312 closes ICW-P0-PIXELOMETER-READOUT). When
-        // another host supplies a different source, the pixelometer works
-        // against the same non-blocking contract.
-        var sceneSource = CanvasSurface.SceneSource;
-        if (sceneSource is not null
-            && sceneSource.TryReadResidentPixel(worldX, worldY, mipLevel, out var sample))
-        {
-            var finalValue = _showSparseImageTiles ? sample.DisplayValue : sample.Background;
-            CanvasSurface.SetPixelometerReadout(
-                worldLine,
-                sample.TileInfo,
-                $"PIXEL {finalValue}  ({sample.TileId}) bg {sample.Background} + defect {sample.Defect}");
-            return;
-        }
-
-        CanvasSurface.SetPixelometerReadout(worldLine, "TILE --", "PIXEL --");
     }
 
     private void BeginBusyOperation()

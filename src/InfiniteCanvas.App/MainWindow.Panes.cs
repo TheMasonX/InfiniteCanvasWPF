@@ -110,6 +110,7 @@ public partial class MainWindow
 
     private void SuspendPane(CanvasControl pane, ViewportInterestRegistry.View interest)
     {
+        ClearPixelometer(pane);
         if (_paneRenderActions.TryGetValue(pane, out var renderer)) renderer.Sequence.Advance();
         _publishedPanes.Remove(pane);
         interest.Publish(ViewportInterestSet.Empty);
@@ -152,6 +153,7 @@ public partial class MainWindow
         var host = (DockPanel)MapGrid.Children[MapGrid.Children.Count - 1];
         var pane = (CanvasControl)host.Children[1];
         _selectors.Remove(pane);
+        RemovePixelometer(pane);
         _mapOverlays.Remove(pane);
         pane.FramePublished -= UpdateMapOverlays;
         pane.SetSelection(null);

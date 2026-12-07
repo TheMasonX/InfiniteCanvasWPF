@@ -710,6 +710,25 @@ public class SampleImageGeneratorTests
     }
 
     [Test]
+    public void ReduceGray8Box_PreservesRoundingAcrossVectorBlocksAndOddEdges()
+    {
+        const int width = 67;
+        const int height = 5;
+        var source = new byte[width * height];
+        new Random(173).NextBytes(source);
+        var expected = new List<byte>();
+        for (var y = 0; y < height; y += 2)
+        for (var x = 0; x < width; x += 2)
+        {
+            var pixels = from row in Enumerable.Range(y, Math.Min(2, height - y))
+                         from column in Enumerable.Range(x, Math.Min(2, width - x))
+                         select (int)source[row * width + column];
+            expected.Add((byte)Math.Round(pixels.Average(), MidpointRounding.AwayFromZero));
+        }
+        Assert.That(SampleImageGenerator.ReduceGray8Box(source, (width, height), (34, 3)), Is.EqualTo(expected));
+    }
+
+    [Test]
     public void ReduceGray8Box_AveragesCoveredTexelsInsteadOfFloorSampling()
     {
         var reduced = SampleImageGenerator.ReduceGray8Box(
